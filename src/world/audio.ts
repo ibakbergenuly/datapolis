@@ -1,0 +1,44 @@
+// Procedural audio (no files): city ambience, birds by day, crickets by night, water near the quay,
+// footsteps, and interface cues. Starts after the first user gesture, as browsers require.
+export class Audio {
+  ctx: AudioContext | null = null; master!: GainNode; private amb!: GainNode; private water!: GainNode; private noise!: AudioBuffer;
+  enabled = true; volume = 0.7; private nextBird = 0; private nextCricket = 0;
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    try { this.ctx = new AudioContext(); } catch { return; }
+    const c = this.ctx; this.master = c.createGain(); this.master.gain.value = this.enabled ? this.volume : 0; this.master.connect(c.destination);
+    const len = c.sampleRate * 2; this.noise = c.createBuffer(1, len, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
+    const loop = (freq: number, q: number, type: BiquadFilterType) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(this.master); s.start(); return g; };
+    this.amb = loop(380, 0.4, 'lowpass'); this.water = loop(700, 0.8, 'bandpass');
+  }
+  setEnabled(on: boolean, vol = this.volume) { this.enabled = on; this.volume = vol; if (this.ctx) this.master.gain.setTargetAtTime(on ? vol : 0, this.ctx.currentTime, 0.1); }
+  /** Per-frame ambience: day 0..1, distance to water in metres. */
+  update(day: number, waterDist: number, paused: boolean) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime;
+    this.amb.gain.setTargetAtTime(paused ? 0.05 : 0.16 + 0.08 * day, t, 0.5);
+    this.water.gain.setTargetAtTime(Math.max(0, 1 - waterDist / 30) * 0.22 * (0.7 + 0.3 * Math.sin(t * 0.6)), t, 0.3);
+    if (!paused && day > 0.5 && t > this.nextBird) { this.nextBird = t + 2 + Math.random() * 5; this.bird(); }
+    if (!paused && day < 0.3 && t > this.nextCricket) { this.nextCricket = t + 0.9 + Math.random() * 1.4; this.cricket(); }
+  }
+  private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  private burst(freq: number, dur: number, vol: number, q = 1) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  bird() { const b = 2400 + Math.random() * 1600; const n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) this.tone(b, b * (1.2 + Math.random() * 0.3), 0.09, 0.025, 'sine', i * 0.12); }
+  cricket() { for (let i = 0; i < 3; i++) this.tone(4600, 4500, 0.035, 0.012, 'triangle', i * 0.06); }
+  step(run: boolean) { this.burst(run ? 900 : 700, 0.07, run ? 0.16 : 0.11, 1.4); }
+  door() { this.burst(500, 0.45, 0.08, 0.7); }
+  click() { this.tone(1200, 900, 0.05, 0.04, 'triangle'); }
+  ping() { this.tone(880, 880, 0.18, 0.05); this.tone(1320, 1320, 0.25, 0.04, 'sine', 0.09); }
+  collect() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, f, 0.22, 0.06, 'triangle', i * 0.07)); }
+  talk() { this.tone(330, 420, 0.12, 0.05, 'triangle'); this.tone(420, 380, 0.14, 0.04, 'triangle', 0.1); }
+  fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.35, 0.07, 'triangle', i * 0.12)); [523, 659, 784].forEach((f) => this.tone(f, f, 1.2, 0.04, 'sine', 0.55)); }
+}

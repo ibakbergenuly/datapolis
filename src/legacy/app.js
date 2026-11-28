@@ -1,0 +1,396 @@
+// Mission flow, HUD, journal, map. v1 logic; import/export lines added, boot() exported.
+import * as THREE from 'three';
+import { DS } from './engine.js';
+import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock } from './uikit.js';
+import { CASES, DEMOS } from './cases.js';
+import { FINDS } from './finds.js';
+import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY } from '../world/index';
+/* ===================== App: progress, HUD, case flow, journal, map ===================== */
+const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks'];
+const RANKS = [[0, 'Intern'], [3, 'Junior Analyst'], [7, 'Analyst'], [11, 'Senior Analyst'], [15, 'Chief Data Officer']];
+const UPCOMING = [
+  ['Foundations', 'Workshop Alley', 'Git & best practice', 'The Broken Update'], ['Foundations', 'Records Office', 'SQL', 'The Double-Paid Suppliers'],
+  ['Learning', 'Tree Park', 'KNN, trees, SVM', 'Apartment Twins'], ['Learning', 'Neuron Heights', 'Neural networks', 'The Signal Reader'], ['Learning', 'Text Tower', 'NLP', 'The Complaint Desk'], ['Learning', 'Dispatch Depot', 'Reinforcement learning', 'Lunch-Truck Lottery'],
+  ['Scale & Ship', 'Warehouse Docks', 'NoSQL & graphs', 'The Fraud Ring'], ['Scale & Ship', 'Distribution Depot', 'MapReduce, Spark, Dask', 'Count a Million Receipts'], ['Scale & Ship', 'Control Tower', 'Deployment & APIs', 'Ship the Fraud Model'], ['Capstone', 'Bureau Plaza', 'Full pipeline', 'The Great Gridlock']];
+
+/* ---- ProgressRepository (local adapter; a cloud adapter can replace it) ---- */
+const Progress = {
+  key: 'datapolis.save.v1',
+  blank() { const id = () => Math.random().toString(36).slice(2, 10); return { v: 1, userId: 'guest-' + id(), deviceId: 'dev-' + id(), seed: Math.floor(Math.random() * 1e9), cases: {}, codex: [], visited: [], streak: { last: null, count: 0 }, intro: false, passAck: false, settings: { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', analytics: false } }; },
+  load() { try { const s = JSON.parse(localStorage.getItem(this.key)); if (s && s.v === 1) return Object.assign(this.blank(), s); } catch (e) {} return this.blank(); },
+  save(s) { try { localStorage.setItem(this.key, JSON.stringify(s)); } catch (e) {} },
+};
+const Analytics = { events: [], track(name, props = {}) { if (!SAVE.settings.analytics) return; this.events.push({ name, props, t: Date.now() }); } };
+const Entitlements = { canAccess: (tier) => true /* TODO(stub): prototype opens Analyst Pass content as a preview */ };
+let SAVE = Progress.load();
+const persist = () => Progress.save(SAVE);
+const caseById = (id) => CASES.find((c) => c.id === id);
+const distById = (id) => DISTRICTS.find((d) => d.id === id);
+const totalStars = () => Object.values(SAVE.cases).reduce((s, c) => s + (c.stars || 0), 0);
+const todayKey = () => new Date().toISOString().slice(0, 10);
+const dailyCase = () => { const k = todayKey(); let x = 0; for (const ch of k) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return { id: ORDER[x % ORDER.length], seed: x }; };
+const hashStr = (s) => { let x = 2166136261; for (const ch of s) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619) >>> 0; } return x; };
+
+/* ---- HUD ---- */
+let toastT = null;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+function updateHUD() {
+  const st = totalStars(); let rank = RANKS[0][1]; RANKS.forEach(([n, r]) => { if (st >= n) rank = r; });
+  $('#rankName').textContent = rank; $('#starCount').textContent = st; $('#starMax').textContent = CASES.length * 3;
+  $('#solvedCount').textContent = Object.keys(SAVE.cases).length; $('#streak').textContent = SAVE.streak.count;
+  const nextR = RANKS.find(([n]) => n > st), prevR = [...RANKS].reverse().find(([n]) => n <= st);
+  $('#rankFill').style.width = (nextR ? ((st - prevR[0]) / (nextR[0] - prevR[0])) * 100 : 100) + '%';
+  $('#findCount').textContent = (SAVE.finds || []).length;
+  World.setHealth?.(Object.fromEntries(DISTRICTS.map((d) => [d.id, districtHealth(d.id)])));
+}
+function nextCase() { return ORDER.map(caseById).find((c) => !SAVE.cases[c.id]); }
+function updateObjective() {
+  const c = nextCase(); const el = $('#objText');
+  if (!c) { World.setObjective?.(null); $('#objTag').textContent = 'All cases closed'; el.textContent = 'Replay for three stars, hunt Data Cards, or try the Daily Case in your journal.'; return; }
+  World.setObjective?.(c.id);
+  const d = distById(c.district), p = World.player, cz = World.citizens[c.id]; const dist = p && cz ? Math.round(Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1])) : 0;
+  $('#objTag').textContent = `Case ${c.no} · ${c.topic}`;
+  el.replaceChildren(h('b', {}, c.title), h('br'), `Find ${c.citizen} at ${d.name} `, h('span', { class: 'd' }, `${dist} m`));
+}
+
+/* ---- Map drawing (minimap + big map) ---- */
+function drawMap(cv, opts = {}) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; const X0 = -112, X1 = 112, Z0 = -112, Z1 = 102; const s = Math.min(W / (X1 - X0), H / (Z1 - Z0)); const ox = (W - (X1 - X0) * s) / 2, oz = (H - (Z1 - Z0) * s) / 2;
+  const mx = (x) => ox + (x - X0) * s, mz = (z) => oz + (z - Z0) * s;
+  g.fillStyle = '#16233a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#9aa58f'; g.globalAlpha = 0.25; g.fillRect(mx(BOUNDS.x0), mz(BOUNDS.z0), (BOUNDS.x1 - BOUNDS.x0) * s, (BOUNDS.z1 - BOUNDS.z0) * s); g.globalAlpha = 1;
+  g.fillStyle = '#2f6d96'; g.fillRect(mx(X0), mz(74), (X1 - X0) * s, (Z1 - 74) * s); g.fillRect(mx(BAY.x0), mz(BAY.z0), (X1 - BAY.x0) * s, (BAY.z1 - BAY.z0) * s);
+  g.fillStyle = '#56627a'; ROADS_H.forEach((r) => g.fillRect(mx(r.x0), mz(r.z - ROAD_W / 2), (r.x1 - r.x0) * s, ROAD_W * s)); ROADS_V.forEach((r) => g.fillRect(mx(r.x - ROAD_W / 2), mz(r.z0), ROAD_W * s, (r.z1 - r.z0) * s));
+  g.fillStyle = '#d9d2c2'; g.beginPath(); g.arc(mx(0), mz(0), 21 * s, 0, 7); g.fill();
+  g.fillStyle = '#ff8a3d'; [-101, 101].forEach((x) => g.fillRect(mx(x) - 2, mz(-6), 4, 12 * s));
+  DISTRICTS.forEach((d) => {
+    const c = caseById(d.caseId), solved = SAVE.cases[d.caseId]; g.fillStyle = '#' + new THREE.Color(d.pal[0]).getHexString(); g.globalAlpha = 0.9;
+    g.fillRect(mx(d.x - d.rx), mz(d.z - d.rz), d.rx * 2 * s, d.rz * 2 * s); g.globalAlpha = 1;
+    const cz = World.citizens[c.id]; if (cz) { g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[c.difficulty]; g.beginPath(); g.arc(mx(cz.pos[0]), mz(cz.pos[1]), opts.big ? 7 : 5.5, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 2; g.stroke(); }
+    if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
+  });
+  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'left'; g.fillText('Foundations · next build', mx(-104), mz(-12)); g.textAlign = 'right'; g.fillText('Scale & Ship · next build', mx(104), mz(-12)); g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); }
+  const p = World.player; if (p) { const X = mx(p.position.x), Y = mz(p.position.z), a = -World.S.yaw; g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); }
+  return { ix: (px) => X0 + (px - ox) / s, iz: (py) => Z0 + (py - oz) / s };
+}
+
+/* ---- Overlay plumbing ---- */
+const OV = $('#overlay');
+function openOverlay(node, center = false) { OV.replaceChildren(node); OV.className = center ? 'center' : ''; OV.hidden = false; World.S.paused = true; World.S.keys = {}; }
+function closeOverlay() { OV.hidden = true; OV.replaceChildren(); World.S.paused = false; if (World.S.talking) World.endTalk?.(); $('#scene').focus(); }
+
+/* ---- Intro ---- */
+function showIntro() {
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'introT' },
+    h('div', { class: 'case-no' }, 'CITY DATA BUREAU · INDUCTION'), h('h1', { id: 'introT' }, 'Welcome to Datapolis'),
+    h('p', { class: 'lede' }, 'You are the Bureau’s newest analyst. Citizens across the city have problems that only data can settle: a fraud alert, a suspicious claw machine, a camera that catches nobody. Walk to them, open their case file, and solve it with real analysis. Every case you close changes the city.'),
+    h('div', { class: 'keysgrid' }, h('kbd', {}, 'W A S D'), h('span', {}, 'Walk (hold Shift to run). On a phone, use the joystick.'), h('kbd', {}, 'Drag'), h('span', {}, 'Look around; scroll to zoom'), h('kbd', {}, 'E'), h('span', {}, 'Talk to a citizen under a beacon'), h('kbd', {}, 'M'), h('span', {}, 'City map and fast travel'), h('kbd', {}, 'J'), h('span', {}, 'Journal: skill tree, codex, Data Cards, daily case, settings'), h('kbd', {}, 'Space'), h('span', {}, 'Jump'), h('kbd', {}, 'F3'), h('span', {}, 'Performance overlay')),
+    h('p', { class: 'sub' }, 'Beacon colours show difficulty: green easy, yellow medium, red hard. Gold means solved. Twelve glowing Data Cards are hidden around the city. Cases have no timer; hints cost points, never progress.'),
+    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'startShift', onclick: () => { SAVE.intro = true; persist(); closeOverlay(); World.audio?.unlock(); notify({ kicker: 'First shift', title: 'Follow the yellow beam to your first citizen', icon: '!' }); } }, 'Start your first shift')));
+  openOverlay(m, true);
+}
+
+/* ---- Concept card ---- */
+function showConcept(c, { required, onDone } = {}) {
+  const cc = c.concept; let answered = !required;
+  const go = h('button', { class: 'btn primary', type: 'button', id: 'conceptDone', disabled: required }, required ? 'Answer the check to continue' : 'Close');
+  const fb = h('div');
+  const opts = cc.check.options.map((o, i) => { const b = h('button', { class: 'opt', type: 'button', id: 'chk-' + i }, h('span', {}, o.t)); b.onclick = () => { opts.forEach((x) => (x.disabled = true)); b.classList.add(o.ok ? 'ok' : 'bad'); if (!o.ok) opts[cc.check.options.findIndex((q) => q.ok)].classList.add('ok'); fb.replaceChildren(note(o.ok ? 'ok' : 'warn', o.fb)); answered = true; go.disabled = false; go.textContent = required ? 'Start the case' : 'Close'; }; return b; });
+  const demo = h('div', { class: 'card' });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'case-no' }, 'CONCEPT CARD · ' + c.topic.toUpperCase()), h('h1', {}, cc.title), h('p', { class: 'lede' }, cc.text), demo,
+    h('div', { class: 'eyebrow' }, 'Quick check'), h('p', { class: 'lede' }, cc.check.q), h('div', { class: 'opts' }, opts), fb, h('div', { class: 'controls' }, go));
+  go.onclick = () => { if (!answered) return; if (!SAVE.codex.includes(cc.id)) { SAVE.codex.push(cc.id); persist(); } onDone ? onDone() : closeOverlay(); };
+  openOverlay(m, true); DEMOS[cc.demo](demo);
+}
+
+/* ---- Analyst Pass seam ---- */
+function showPass(c, onContinue) {
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('div', {}, h('span', { class: 'pill pass' }, 'Analyst Pass')), h('h1', {}, `${distById(c.district).name} is Analyst Pass content`),
+    h('p', { class: 'lede' }, 'Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass.'),
+    h('p', { class: 'sub' }, 'This prototype opens Pass districts as a free preview. Purchases are not switched on yet.'),
+    h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', disabled: true }, 'Get the Analyst Pass · coming soon'), h('button', { class: 'btn primary', type: 'button', id: 'passContinue', onclick: () => { SAVE.passAck = true; persist(); Analytics.track('pack_previewed', { district: c.district }); onContinue(); } }, 'Continue the preview')));
+  Analytics.track('paywall_viewed', { district: c.district }); openOverlay(m, true);
+}
+
+/* ---- Case flow ---- */
+let RUN = null;
+function openCase(id, { daily } = {}) {
+  const c = caseById(id); if (!c) return;
+  if (c.tier === 'pass' && !SAVE.passAck) return showPass(c, () => openCase(id, { daily }));
+  const plays = (SAVE.cases[id] && SAVE.cases[id].plays) || 0;
+  const seed = daily ? dailyCase().seed : (SAVE.seed + hashStr(id) + plays * 7919) >>> 0;
+  const st = c.gen(DS.rng(seed)); st.seed = seed;
+  RUN = { c, st, daily: !!daily, idx: -1, process: {}, outcome: {}, traps: {}, rec: null, hints: 0, hintsByStep: {}, ready: false };
+  Analytics.track('case_started', { case: id, daily: !!daily });
+  renderCase();
+}
+function renderCase() {
+  const { c } = RUN, d = distById(c.district);
+  const close = h('button', { class: 'btn ghost close', type: 'button', 'aria-label': 'Leave case', id: 'caseClose' }, 'Leave ✕');
+  const head = h('header', {}, h('div', { class: 'case-no' }, `CASE ${c.no} · ${d.name.toUpperCase()} · ${c.topic.toUpperCase()}${RUN.daily ? ' · DAILY CASE' : ''}`), h('h1', {}, c.title),
+    h('div', { class: 'meta' }, h('span', {}, `${c.citizen}, ${c.role}`), h('span', {}, `about ${c.minutes} min`), h('span', {}, '★'.repeat(c.difficulty) + ' difficulty'), h('span', { class: 'pill ' + (c.tier === 'pass' ? 'pass' : 'free') }, c.tier === 'pass' ? 'Analyst Pass · preview' : 'Free')), close);
+  const labels = ['Brief', ...c.steps.map((s) => s.label), 'Debrief'];
+  const stepper = h('div', { class: 'stepper', 'aria-label': 'Case progress' }, labels.map((l, i) => h('span', { class: i - 1 < RUN.idx ? 'done' : i - 1 === RUN.idx ? 'now' : '' }, l)));
+  const main = h('main', { id: 'caseMain' }); const foot = h('footer');
+  const dos = h('section', { class: 'dossier', role: 'dialog', 'aria-modal': 'true', 'aria-label': c.title }, head, stepper, main, foot);
+  close.onclick = () => confirmLeave(foot);
+  if (RUN.idx === -1) renderBrief(main, foot);
+  else if (RUN.idx < c.steps.length) renderStep(main, foot);
+  else renderDebrief(main, foot);
+  openOverlay(dos); main.scrollTop = 0;
+}
+function confirmLeave(foot) {
+  if (RUN.idx >= RUN.c.steps.length) { finishToCity(); return; }
+  foot.replaceChildren(h('span', { class: 'grow' }, 'Leave this case? Progress inside it will be lost.'), h('button', { class: 'btn', type: 'button', onclick: () => renderCase() }, 'Stay'), h('button', { class: 'btn primary', type: 'button', id: 'confirmLeave', onclick: () => { RUN = null; closeOverlay(); } }, 'Leave case'));
+}
+function renderBrief(main, foot) {
+  const { c, st } = RUN; const seen = SAVE.codex.includes(c.concept.id);
+  main.append(h('div', { class: 'story' }, h('div', { class: 'who' }, c.citizen, ' ', h('span', {}, c.role)), h('p', {}, '“' + c.story(st) + '”')), h('div', { class: 'stakes' }, c.stakes),
+    h('div', { class: 'eyebrow' }, 'You will'), h('ul', { class: 'obj' }, c.objectives.map((o) => h('li', {}, o))),
+    note('', `Concept card: <b>${c.concept.title}</b>. ${seen ? 'You have this in your codex; review it any time.' : 'You will see it before the first step; it takes about a minute.'}`));
+  const start = h('button', { class: 'btn primary', type: 'button', id: 'caseStart' }, 'Open the case');
+  start.onclick = () => { const go = () => { RUN.idx = 0; renderCase(); }; if (!seen) showConcept(c, { required: true, onDone: go }); else go(); };
+  foot.append(seen ? h('button', { class: 'btn', type: 'button', onclick: () => showConcept(c, { onDone: () => renderCase() }) }, 'Review concept card') : '', h('span', { class: 'grow' }), start);
+}
+function makeCtx(stepEl, onReady) {
+  return {
+    st: RUN.st, rng: (salt) => DS.rng(RUN.st.seed ^ salt),
+    done: () => { RUN.ready = true; onReady(); },
+    process: (k, label, frac, w = 1) => { if (!(k in RUN.process)) RUN.process[k] = { label, frac, w }; },
+    outcome: (k, label, frac, w = 1) => { RUN.outcome[k] = { label, frac: DS.clamp(frac, 0, 1), w }; },
+    trap: (k, text) => { RUN.traps[k] = text; },
+  };
+}
+function renderStep(main, foot) {
+  const { c } = RUN, step = c.steps[RUN.idx]; RUN.ready = false;
+  const body = h('div', { style: 'display:grid;gap:14px;min-width:0' });
+  main.append(h('div', { class: 'eyebrow' }, `Step ${RUN.idx + 1} of ${c.steps.length} · ${step.label}`), h('h2', { class: 'step' }, step.title));
+  if (step.intro) main.append(h('p', { class: 'lede' }, step.intro));
+  const hintBox = h('div', { style: 'display:grid;gap:8px' }); main.append(body, hintBox);
+  const next = h('button', { class: 'btn primary', type: 'button', id: 'nextStep', disabled: true }, RUN.idx === c.steps.length - 1 ? 'Close the case' : 'Next step');
+  const used = RUN.hintsByStep[RUN.idx] || 0;
+  const hintBtn = h('button', { class: 'btn', type: 'button', id: 'hintBtn' }, used >= 3 ? 'No more hints' : `Hint ${used + 1}/3 (−5 pts)`); hintBtn.disabled = used >= 3;
+  const tiers = ['Nudge', 'Concept', 'Worked step'];
+  const showHints = () => { hintBox.replaceChildren(...(step.hints || []).slice(0, RUN.hintsByStep[RUN.idx] || 0).map((t, i) => h('div', { class: 'hint' }, h('b', {}, tiers[i]), h('span', {}, t)))); };
+  hintBtn.onclick = () => { const u = (RUN.hintsByStep[RUN.idx] || 0) + 1; RUN.hintsByStep[RUN.idx] = u; RUN.hints++; Analytics.track('hint_used', { case: c.id, step: RUN.idx, tier: u }); showHints(); hintBtn.textContent = u >= 3 ? 'No more hints' : `Hint ${u + 1}/3 (−5 pts)`; hintBtn.disabled = u >= 3; };
+  showHints();
+  const ctx = makeCtx(body, () => { next.disabled = false; });
+  next.onclick = () => { Analytics.track('step_completed', { case: c.id, step: RUN.idx }); RUN.idx++; renderCase(); };
+  foot.append(hintBtn, h('span', { class: 'grow' }), next);
+  if (step.type === 'choice') body.append(choiceBlock(ctx, { key: step.key, label: step.title, prompt: step.prompt, options: step.options, weight: step.weight || 1, onPick: () => ctx.done() }));
+  else if (step.type === 'widget') step.render(body, ctx);
+  else if (step.type === 'decide') renderDecide(body, step, ctx);
+}
+function renderDecide(el, step, ctx) {
+  const st = ctx.st, val = (v) => (typeof v === 'function' ? v(st) : v); let pick = -1;
+  el.append(h('p', { class: 'lede' }, step.prompt));
+  let numInp = null;
+  if (step.numeric) { numInp = h('input', { type: 'number', step: 'any', id: 'decNum', 'aria-label': step.numeric.label }); el.append(h('div', { class: 'controls' }, h('label', {}, step.numeric.label, numInp))); }
+  const btns = step.options.map((o, i) => { const fb = h('span', { class: 'fb' }); const b = h('button', { class: 'opt', type: 'button', id: 'dec-' + i, 'aria-pressed': 'false' }, h('span', {}, val(o.t)), fb); b._fb = fb; b.onclick = () => { pick = i; btns.forEach((x, j) => { x.setAttribute('aria-pressed', String(j === i)); x.style.borderColor = j === i ? COL.signal : ''; }); check(); }; return b; });
+  el.append(h('div', { class: 'opts' }, btns));
+  const conf = slider('Confidence', { min: 50, max: 100, step: 5, value: 75, id: 'decConf', fmt: (v) => v + '%' });
+  const why = h('textarea', { id: 'decWhy', placeholder: 'One sentence of reasoning for the citizen…', 'aria-label': 'Reasoning' });
+  const submit = h('button', { class: 'btn primary', type: 'button', id: 'decSubmit', disabled: true }, 'Submit recommendation'); const fbBox = h('div');
+  el.append(h('div', { class: 'controls' }, conf), why, h('p', { class: 'sub' }, 'Reasoning is checked for the key idea behind your answer, so name it.'), h('div', { class: 'controls' }, submit), fbBox);
+  const check = () => { submit.disabled = pick < 0 || (numInp && numInp.value === ''); };
+  if (numInp) numInp.addEventListener('input', check);
+  submit.onclick = () => {
+    submit.disabled = true; btns.forEach((b) => (b.disabled = true)); conf.input.disabled = true; why.disabled = true; if (numInp) numInp.disabled = true;
+    const o = step.options[pick], s = DS.clamp(val(o.s), 0, 1), cf = +conf.input.value, txt = why.value.toLowerCase();
+    btns[pick].classList.add(s >= 1 ? 'ok' : s > 0 ? 'part' : 'bad'); btns[pick]._fb.textContent = val(o.fb) || '';
+    if (s < 1) { const bi = step.options.findIndex((q) => val(q.s) >= 1); if (bi >= 0) { btns[bi].classList.add('ok'); btns[bi]._fb.textContent = 'Best answer. ' + (val(step.options[bi].fb) || ''); } }
+    const calib = s >= 1 ? (cf >= 70 ? 4 : 2) : (cf <= 65 ? 3 : 0);
+    const words = txt.split(/\s+/).filter(Boolean).length, hit = (step.keywords || []).some((k) => txt.includes(k));
+    const reason = words >= 6 && hit ? 4 : words >= 6 ? 2 : words >= 2 && hit ? 2 : 0;
+    RUN.rec = { action: s * 12, calib, reason, frac: (s * 12 + calib + reason) / 20 };
+    if (o.trap) ctx.trap(o.trap[0], o.trap[1]);
+    if (step.numeric) { const v = parseFloat(numInp.value), t = step.numeric.truth(st); st.mine.numeric = v; ctx.outcome('numeric', step.numeric.label, 1 - Math.abs(v - t) / step.numeric.tol, 1); }
+    fbBox.replaceChildren(note(s >= 1 ? 'ok' : 'warn', `Action ${F.n(s * 12, 0)}/12 · confidence calibration ${calib}/4 · reasoning ${reason}/4${reason < 4 ? ' (name the key idea in at least six words)' : ''}.`));
+    ctx.done();
+  };
+}
+function computeScore() {
+  const agg = (obj) => { const v = Object.values(obj); if (!v.length) return 1; const W = v.reduce((s, x) => s + x.w, 0); return v.reduce((s, x) => s + x.w * x.frac, 0) / W; };
+  const P = agg(RUN.process), O = agg(RUN.outcome), R = RUN.rec ? RUN.rec.frac : 0;
+  const raw = 50 * P + 30 * O + 20 * R, pen = 5 * RUN.hints, total = Math.max(0, Math.round(raw - pen));
+  return { P, O, R, pen, total, stars: total >= 85 ? 3 : total >= 65 ? 2 : 1 };
+}
+function renderDebrief(main, foot) {
+  const { c, st } = RUN; const sc = computeScore(); const prev = SAVE.cases[c.id];
+  if (!RUN.saved) {
+    RUN.saved = true;
+    const rec = prev || { best: 0, stars: 0, plays: 0 }; rec.plays++; rec.best = Math.max(rec.best, sc.total); rec.stars = Math.max(rec.stars, sc.stars); rec.lastStars = sc.stars;
+    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
+    SAVE.cases[c.id] = rec;
+    if (RUN.daily) { const k = todayKey(); if (SAVE.streak.last !== k) { const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10); SAVE.streak.count = SAVE.streak.last === y ? SAVE.streak.count + 1 : 1; SAVE.streak.last = k; } }
+    persist(); updateHUD(); Analytics.track('case_completed', { case: c.id, score: sc.total, stars: sc.stars });
+  }
+  const stars = h('div', { class: 'bigstars', 'aria-label': `${sc.stars} of 3 stars` }, [0, 1, 2].map((i) => h('span', { class: i < sc.stars ? 'star' : 'off' }, '★')));
+  main.append(h('div', { class: 'eyebrow' }, 'Case closed'), h('h2', { class: 'step' }, `${sc.total} / 100`), stars,
+    h('div', { class: 'scoreline' }, stat('Process', `${Math.round(50 * sc.P)}/50`), stat('Outcome', `${Math.round(30 * sc.O)}/30`), stat('Recommendation', `${Math.round(20 * sc.R)}/20`), stat('Hints', sc.pen ? '−' + sc.pen : '0')));
+  const rows = c.rows(st);
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Your analysis against the hidden ground truth'), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cmp' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Yours'), h('th', {}, 'Reference')), rows.map((r) => h('tr', {}, h('td', {}, r[0]), h('td', { class: 'n' }, r[1]), h('td', { class: 'n' }, r[2])))))));
+  const items = [...Object.values(RUN.process).map((x) => ['Process', x]), ...Object.values(RUN.outcome).map((x) => ['Outcome', x])];
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'How each part scored'), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cmp' }, items.map(([k, x]) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, k), h('td', { class: 'n' }, F.pct(x.frac, 0))))))));
+  const traps = Object.values(RUN.traps);
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, traps.length ? 'Traps you walked into' : 'Traps'), traps.length ? h('ul', { class: 'obj' }, traps.map((t) => h('li', { class: 'trap' }, t))) : h('p', { class: 'sub' }, 'None. Clean work.')));
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'A stronger analysis would'), h('ul', { class: 'obj' }, c.stronger.map((t) => h('li', {}, t)))));
+  foot.append(h('button', { class: 'btn', type: 'button', id: 'replay', onclick: () => openCase(c.id) }, 'Replay with new data'), h('span', { class: 'grow' }), h('button', { class: 'btn primary', type: 'button', id: 'toCity', onclick: finishToCity }, 'Return to the city'));
+}
+function finishToCity() {
+  const { c, st } = RUN; const d = distById(c.district); const stars = (SAVE.cases[c.id] || {}).lastStars || (SAVE.cases[c.id] || {}).stars || 1; RUN = null; closeOverlay(); updateObjective();
+  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: 'The arcade lights up: “Fair Play Certified” at last', boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin' };
+  World.applyConsequence(c.id, st); World.S.paused = true;
+  showBanner(c, stars);
+  const done = () => { if (OV.hidden) World.S.paused = false; $('#banner').hidden = true; notify({ kicker: `${d.name} · health ${districtHealth(d.id)}%`, title: msgs[c.id], icon: '✓' }); const n = nextCase(); if (n) setTimeout(() => notify({ kicker: 'New case', title: `${n.citizen} needs you at ${distById(n.district).name}`, icon: '!' }), 1600); };
+  (World.celebrate ? World.celebrate(c.id) : Promise.resolve()).then(done);
+}
+const districtHealth = (id) => { const c = SAVE.cases[distById(id).caseId]; return 30 + (c ? c.stars : 0) * 23; };
+
+/* ---- Map modal ---- */
+function showMap() {
+  const cv = h('canvas', { id: 'bigmap', width: 1100, height: 1000, 'aria-label': 'City map. Click a visited district to fast-travel.' });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'CITY MAP'), h('h1', {}, 'Datapolis'), cv, h('div', { class: 'controls' }, h('span', { class: 'sub' }, 'Districts you have walked into become fast-travel stations.'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Close')));
+  openOverlay(m, true); const inv = drawMap(cv, { big: true });
+  cv.onclick = (e) => { const r = cv.getBoundingClientRect(); const x = inv.ix((e.clientX - r.left) * cv.width / r.width), z = inv.iz((e.clientY - r.top) * cv.height / r.height); const d = DISTRICTS.find((q) => Math.abs(q.x - x) < q.rx + 4 && Math.abs(q.z - z) < q.rz + 4); if (!d) return; if (!World.visited.has(d.id)) { toast(`Walk to ${d.name} once to unlock fast travel`); return; } World.teleport(d); closeOverlay(); toast('Fast travel: ' + d.name); };
+}
+
+/* ---- Journal ---- */
+function showJournal(tab = 'skills') {
+  const tabs = [['skills', 'Skill tree'], ['codex', 'Codex'], ['finds', 'Data Cards'], ['daily', 'Daily case'], ['pass', 'Analyst Pass'], ['settings', 'Settings']];
+  const body = h('div', { style: 'display:grid;gap:12px' });
+  const bar = h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), id: 'tab-' + k, onclick: () => showJournal(k) }, l)));
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'ANALYST JOURNAL'), h('h1', {}, $('#rankName').textContent), bar, body, h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', id: 'closeJournal', onclick: closeOverlay }, 'Close')));
+  if (tab === 'skills') {
+    body.append(h('div', { class: 'eyebrow' }, 'District health'), h('div', { class: 'health' }, DISTRICTS.map((d) => { const v = districtHealth(d.id); return h('div', { class: 'hb' }, h('span', {}, d.name), h('span', { class: 'track' }, h('span', { class: 'fill', style: `width:${v}%;display:block` })), h('span', { class: 'mono' }, v + '%')); })));
+    body.append(h('div', { class: 'eyebrow' }, 'Open now'), h('div', { class: 'grid2' }, ORDER.map((id) => { const c = caseById(id), r = SAVE.cases[id]; return h('div', { class: 'node-card' }, h('div', {}, h('span', { class: 'pill ' + (c.tier === 'pass' ? 'pass' : 'free') }, c.tier === 'pass' ? 'Pass' : 'Free')), h('span', { class: 't' }, c.topic), h('span', { class: 'd' }, `${distById(c.district).name} · ${c.title}`), h('span', { class: 'star', 'aria-label': `${r ? r.stars : 0} stars` }, '★'.repeat(r ? r.stars : 0) + '☆'.repeat(3 - (r ? r.stars : 0))), r ? h('span', { class: 'd' }, `Best ${r.best}/100 · played ${r.plays}×`) : ''); })));
+    body.append(h('div', { class: 'eyebrow' }, 'Coming in later builds'), h('div', { class: 'grid2' }, UPCOMING.map(([b, d, t, cs]) => h('div', { class: 'node-card', style: 'opacity:.7' }, h('div', {}, h('span', { class: 'pill soon' }, b)), h('span', { class: 't' }, t), h('span', { class: 'd' }, `${d} · ${cs}`)))));
+  } else if (tab === 'codex') {
+    const cards = CASES.filter((c) => SAVE.codex.includes(c.concept.id));
+    body.append(cards.length ? h('div', { class: 'grid2' }, cards.map((c) => h('button', { class: 'node-card opt', type: 'button', onclick: () => showConcept(c, { onDone: () => showJournal('codex') }) }, h('span', { class: 't' }, c.concept.title), h('span', { class: 'd' }, c.topic + ' · open card')))) : h('p', { class: 'sub' }, 'Concept cards you meet in cases are kept here.'),
+      h('p', { class: 'sub' }, `${cards.length} of ${CASES.length} cards collected.`));
+  } else if (tab === 'finds') {
+    const got = SAVE.finds || [];
+    body.append(h('p', { class: 'lede' }, `${got.length} of ${FINDS.length} Data Cards found. Each one marks a moment in the history of data. They glow yellow around the city; walk into one to collect it.`),
+      h('div', { class: 'grid2' }, FINDS.map((f, i) => got.includes(i) ? h('div', { class: 'node-card' }, h('span', { class: 'case-no' }, String(f.year)), h('span', { class: 't' }, f.title), h('span', { class: 'd' }, f.text)) : h('div', { class: 'node-card', style: 'opacity:.55' }, h('span', { class: 'case-no' }, '????'), h('span', { class: 't' }, 'Not found yet'), h('span', { class: 'd' }, 'Somewhere in the city.')))));
+  } else if (tab === 'daily') {
+    const dc = dailyCase(), c = caseById(dc.id); const done = SAVE.streak.last === todayKey();
+    body.append(h('p', { class: 'lede' }, `Today’s case is “${c.title}” with a dataset seeded for ${todayKey()}. Everyone who plays today gets the same data.`), h('div', { class: 'stats' }, stat('Streak', SAVE.streak.count + (SAVE.streak.count === 1 ? ' day' : ' days')), stat('Today', done ? 'Done' : 'Not yet')), h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'playDaily', onclick: () => openCase(dc.id, { daily: true }) }, 'Play today’s case')));
+  } else if (tab === 'pass') {
+    body.append(h('p', { class: 'lede' }, 'Free forever: Foundations, the Uncertainty borough, Linear Lane and the Daily Case. The Analyst Pass will add the rest of the Learning borough, Scale & Ship and the capstone, plus career packs such as Quant Finance.'),
+      h('p', { class: 'sub' }, 'No pay-to-win: the Pass never sells stars, answers or hints, and nothing is ever locked in the middle of a case. In this prototype Pass districts are open as a preview.'),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', disabled: true }, 'Get the Analyst Pass · coming soon')));
+  } else {
+    const rm = h('input', { type: 'checkbox', id: 'setRM', checked: SAVE.settings.reduceMotion }); rm.onchange = () => { SAVE.settings.reduceMotion = rm.checked; World.S.reduceMotion = rm.checked; persist(); };
+    const q = h('select', { id: 'setQ' }, h('option', { value: 'high' }, 'High: 2K shadows, full crowd'), h('option', { value: 'medium' }, 'Medium: 1K shadows'), h('option', { value: 'low' }, 'Low: no shadows, for older laptops')); q.value = SAVE.settings.quality; q.style.cssText = 'background:var(--ink-3);color:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px'; q.onchange = () => { SAVE.settings.quality = q.value; World.setQuality(q.value); persist(); };
+    const an = h('input', { type: 'checkbox', id: 'setAn', checked: SAVE.settings.analytics }); an.onchange = () => { SAVE.settings.analytics = an.checked; persist(); };
+    const so = h('input', { type: 'checkbox', id: 'setSound', checked: SAVE.settings.sound !== false }); const vol = slider('Volume', { min: 0, max: 1, step: 0.05, value: SAVE.settings.volume ?? 0.7, id: 'setVol', fmt: (v) => Math.round(v * 100) + '%', oninput: (v) => { SAVE.settings.volume = v; World.audio?.setEnabled(SAVE.settings.sound !== false, v); persist(); } });
+    so.onchange = () => { SAVE.settings.sound = so.checked; World.audio?.unlock(); World.audio?.setEnabled(so.checked, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(so.checked)); persist(); };
+    const pf = h('input', { type: 'checkbox', id: 'setPerf', checked: World.S.perf }); pf.onchange = () => { World.S.perf = pf.checked; };
+    const reset = h('button', { class: 'btn', type: 'button', id: 'resetBtn' }, 'Reset all progress');
+    reset.onclick = () => { reset.replaceWith(h('span', { class: 'controls' }, h('span', { class: 'sub' }, 'This clears stars, codex and streak.'), h('button', { class: 'btn primary', type: 'button', onclick: () => { SAVE = Progress.blank(); SAVE.intro = true; persist(); location.reload(); } }, 'Yes, reset'))); };
+    body.append(h('div', { class: 'controls' }, h('label', {}, rm, 'Reduce motion (stops the day cycle and bobbing)')), h('div', { class: 'controls' }, h('label', {}, 'Graphics', q)), h('div', { class: 'controls' }, h('label', {}, so, 'Sound'), vol), h('div', { class: 'controls' }, h('label', {}, pf, 'Performance overlay (F3)')), h('div', { class: 'controls' }, h('label', {}, an, 'Allow anonymous usage events (kept on this device only in this build)')),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: showIntro }, 'How to play'), reset), h('p', { class: 'sub' }, `Guest profile ${SAVE.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
+  }
+  openOverlay(m, true);
+}
+
+/* ---- Immersion layer: talking, notifications, world labels, minimap ---- */
+function talkTo(id) {
+  if (OV.hidden === false) return; $('#prompt').hidden = true;
+  (World.focusTalk ? World.focusTalk(id) : Promise.resolve()).then(() => openCase(id));
+}
+const notes = [];
+function notify({ kicker, title, icon = '!', kind = '' }) {
+  const n = h('div', { class: 'note-card ' + kind }, h('span', { class: 'ic' }, icon), h('span', { class: 'k' }, kicker), h('span', { class: 't' }, title));
+  $('#notify').append(n); notes.push(n); World.audio?.ping();
+  while (notes.length > 3) notes.shift().remove();
+  setTimeout(() => { n.classList.add('out'); setTimeout(() => { n.remove(); const i = notes.indexOf(n); if (i >= 0) notes.splice(i, 1); }, 420); }, 4200);
+}
+function showBanner(c, stars) {
+  const b = $('#banner'); b.replaceChildren(h('div', { class: 'stamp' }, h('div', { class: 'eyebrow' }, `Case ${c.no}`), h('div', { class: 'big' }, 'CASE CLOSED'), h('div', { class: 'sub' }, c.title), h('div', { class: 'stars' }, [0, 1, 2].map((i) => h('span', { class: i < stars ? 'star' : 'off', style: `animation-delay:${0.45 + i * 0.18}s` }, '★')))));
+  b.hidden = false;
+}
+const plates = {};
+function updateWorldLabels() {
+  const host = $('#plates'), p = World.player, hide = !OV.hidden || World.S.talking;
+  for (const [id, cz] of Object.entries(World.citizens)) {
+    let el = plates[id];
+    if (!el) { const c = cz.c; el = plates[id] = h('div', { class: 'plate' }, h('span', { class: 'n' }, c.citizen), h('span', { class: 'c' }, c.title, h('span', { class: 'st' }))); host.append(el); }
+    const d = Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1]), s = World.worldToScreen(cz.pos[0], 3.45, cz.pos[1]);
+    const show = !hide && d < 26 && s.on; el.style.opacity = show ? String(Math.min(1, (26 - d) / 6)) : '0';
+    if (show) { el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; const r = SAVE.cases[id]; el.querySelector('.st').textContent = r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : ''; }
+  }
+  const n = nextCase(), mk = $('#objMarker');
+  if (!n || hide) { mk.hidden = true; return; }
+  const cz = World.citizens[n.id], d = Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1]);
+  if (d < 12) { mk.hidden = true; return; }
+  const s = World.worldToScreen(cz.pos[0], 4.2, cz.pos[1]); mk.hidden = false; $('#objDist').textContent = Math.round(d) + ' m';
+  let x = s.x, y = s.y; const W = innerWidth, H = innerHeight, m = 46;
+  if (!s.on) { let dx = x - W / 2, dy = y - H / 2; if (s.behind) { dx = -dx; dy = -dy; } const k = Math.min((W / 2 - m) / Math.abs(dx || 1e-6), (H / 2 - m) / Math.abs(dy || 1e-6)); x = W / 2 + dx * k; y = H / 2 + dy * k; mk.classList.add('edge'); } else mk.classList.remove('edge');
+  mk.style.left = x + 'px'; mk.style.top = y + 'px';
+}
+/** Heading-up circular minimap: roads, water, buildings, districts, citizens, nearby Data Cards. */
+function drawMinimap(cv) {
+  const g = cv.getContext('2d'), W = cv.width, R = W / 2, p = World.player; if (!p) return;
+  const scale = R / 75, yaw = World.S.yaw, t = performance.now() / 1000;
+  g.save(); g.clearRect(0, 0, W, W); g.beginPath(); g.arc(R, R, R, 0, 7); g.clip();
+  g.fillStyle = '#1a2638'; g.fillRect(0, 0, W, W);
+  g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-p.position.x, -p.position.z);
+  g.fillStyle = '#2a3a50'; g.fillRect(BOUNDS.x0, BOUNDS.z0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0);
+  g.fillStyle = '#2f6d96'; g.fillRect(-300, 74, 600, 80); g.fillRect(BAY.x0, BAY.z0, 60, BAY.z1 - BAY.z0);
+  g.fillStyle = '#56627a'; ROADS_H.forEach((r) => g.fillRect(r.x0, r.z - ROAD_W / 2 - 3, r.x1 - r.x0, ROAD_W + 6)); ROADS_V.forEach((r) => g.fillRect(r.x - ROAD_W / 2 - 3, r.z0, ROAD_W + 6, r.z1 - r.z0));
+  g.fillStyle = '#6b7891'; ROADS_H.forEach((r) => g.fillRect(r.x0, r.z - ROAD_W / 2, r.x1 - r.x0, ROAD_W)); ROADS_V.forEach((r) => g.fillRect(r.x - ROAD_W / 2, r.z0, ROAD_W, r.z1 - r.z0));
+  g.fillStyle = '#d9d2c2'; g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill();
+  DISTRICTS.forEach((d) => { g.fillStyle = '#' + new THREE.Color(d.pal[0]).getHexString(); g.globalAlpha = 0.55; g.fillRect(d.x - d.rx, d.z - d.rz, d.rx * 2, d.rz * 2); g.globalAlpha = 1; });
+  g.fillStyle = '#0f1828'; (World.footprints || []).forEach(([x0, z0, x1, z1]) => g.fillRect(x0, z0, x1 - x0, z1 - z0));
+  (World.cards || []).forEach((c) => { if (c.taken || Math.hypot(c.x - p.position.x, c.z - p.position.z) > 30) return; g.fillStyle = '#56b4e9'; g.save(); g.translate(c.x, c.z); g.rotate(Math.PI / 4 - yaw); g.fillRect(-1.6, -1.6, 3.2, 3.2); g.restore(); });
+  const n = nextCase();
+  Object.values(World.citizens).forEach((cz) => { const solved = SAVE.cases[cz.c.id], obj = n && n.id === cz.c.id;
+    if (obj) { g.strokeStyle = '#ffc531'; g.lineWidth = 1.5 / scale * 1.5; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 5 + Math.sin(t * 4) * 1.5, 0, 7); g.stroke(); }
+    g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[cz.c.difficulty]; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 3.2, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 1; g.stroke(); });
+  g.restore();
+  // objective off the edge: arrow on the rim
+  if (n) { const cz = World.citizens[n.id], dx = cz.pos[0] - p.position.x, dz = cz.pos[1] - p.position.z; if (Math.hypot(dx, dz) * scale > R - 8) { const sx = dx * Math.cos(yaw) - dz * Math.sin(yaw), sy = dx * Math.sin(yaw) + dz * Math.cos(yaw), a = Math.atan2(sy, sx); g.save(); g.translate(R + Math.cos(a) * (R - 12), R + Math.sin(a) * (R - 12)); g.rotate(a); g.fillStyle = '#ffc531'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); } }
+  // north marker and player
+  const na = -Math.PI / 2 + yaw; g.fillStyle = '#e8edf4'; g.font = '700 22px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', R + Math.cos(na) * (R - 16), R + Math.sin(na) * (R - 16));
+  g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(R, R - 11); g.lineTo(R + 8, R + 9); g.lineTo(R, R + 4); g.lineTo(R - 8, R + 9); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.beginPath(); g.arc(R, R, R - 1.5, 0, 7); g.stroke();
+}
+
+/* ---- Boot ---- */
+async function boot() {
+  readTokens();
+  try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  World.S.reduceMotion = SAVE.settings.reduceMotion; World.S.quality = SAVE.settings.quality;
+  World.init($('#scene'), CASES);
+  SAVE.visited.forEach((v) => World.markVisited(v));
+  Object.entries(SAVE.cases).forEach(([id, r]) => World.applyConsequence(id, r.cons || {}));
+  World.listeners.visit.push((d) => { if (!SAVE.visited.includes(d.id)) { SAVE.visited.push(d.id); persist(); notify({ kicker: 'Fast travel unlocked', title: d.name, icon: '⇄', kind: 'travel' }); } });
+  World.listeners.near.push((c) => {
+    const pr = $('#prompt'); if (!c) { pr.hidden = true; $('#talk').hidden = true; return; }
+    const r = SAVE.cases[c.id]; $('#promptWho').textContent = `Talk to ${c.citizen}`; $('#promptWhat').textContent = `${c.title}${r ? ' · ' + '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + ' · replay' : ''}`; pr.hidden = false; if (coarse) $('#talk').hidden = false;
+  });
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
+  $('#talk').onclick = () => { if (World.nearCase) talkTo(World.nearCase.id); };
+  $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
+  addEventListener('keydown', (e) => {
+    if (e.target.matches && e.target.matches('input, textarea, select')) return;
+    if (!OV.hidden) { if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
+    if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
+    if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
+  });
+  const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
+  SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
+  World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
+  const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
+  $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
+  updateHUD(); updateObjective();
+  if (!SAVE.intro) showIntro();
+  window.__dp = { openCase, talkTo, World, SAVE: () => SAVE, RUN: () => RUN, CASES, Analytics, DISTRICTS };
+}
+
+export { boot, SAVE, toast, updateHUD, openCase, showJournal, showMap };

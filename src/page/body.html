@@ -1,0 +1,40 @@
+<div id="app">
+  <canvas id="scene" tabindex="0" aria-label="Datapolis city. Use W A S D to walk, drag to look, E to talk."></canvas>
+
+  <div id="plates" class="hud" aria-hidden="true"></div>
+  <div id="objMarker" class="hud" hidden aria-hidden="true"><span class="dia"></span><span class="dist" id="objDist"></span></div>
+
+  <div id="analyst" class="hud sign" aria-live="polite">
+    <div class="eyebrow">City Data Bureau</div>
+    <div class="rank" id="rankName">Intern</div>
+    <div class="rankbar" title="Progress to the next rank"><i id="rankFill"></i></div>
+    <div class="row"><span><b id="starCount">0</b> <span class="star">★</span> / <span id="starMax">18</span></span><span><b id="solvedCount">0</b>/6 cases</span><span><b id="findCount">0</b>/12 cards</span><span hidden>Streak <b id="streak">0</b></span></div>
+  </div>
+
+  <div id="mapStack" class="hud">
+    <div id="minimapWrap" class="sign"><canvas id="minimap" width="360" height="360" title="Open city map (M)"></canvas></div>
+    <div id="objective" class="sign">
+      <div class="tag" id="objTag">Current case</div>
+      <div id="objText">Walk to the yellow beacon at Chance Market</div>
+    </div>
+  </div>
+
+  <div id="prompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who" id="promptWho"></span><span class="what" id="promptWhat"></span></span></div>
+
+  <div id="bar" class="hud">
+    <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk</span>
+    <div class="sign btns">
+      <button class="btn ghost" id="btnMap" title="City map (M)">Map <span class="k">M</span></button>
+      <button class="btn ghost" id="btnJournal" title="Journal (J)">Journal <span class="k">J</span></button>
+      <button class="btn ghost" id="btnSound" title="Sound on or off" aria-pressed="true">Sound</button>
+    </div>
+  </div>
+
+  <div id="notify" class="hud" aria-live="polite"></div>
+  <div id="banner" class="hud" hidden></div>
+  <pre id="perf" class="hud sign" hidden></pre>
+  <div id="joy" class="hud" hidden><i></i></div>
+  <button id="talk" class="hud btn primary" hidden>Talk</button>
+  <div id="toast" class="sign"></div>
+  <div id="overlay" hidden></div>
+</div>

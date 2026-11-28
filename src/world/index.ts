@@ -1,0 +1,329 @@
+// World: the engine layer behind the interface the mission/UI layer already uses
+// (init, teleport, applyConsequence, setQuality, citizens, visited, listeners, S, player, nearCase).
+// New, optional members (focusTalk, celebrate, cards, audio, …) are used by the restyled HUD.
+import * as THREE from 'three';
+import { DS } from '../legacy/engine.js';
+import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, RIVER_Z, SIDEWALK, CITIZEN_SPOTS } from './layout';
+import { Renderer, PRESETS, type Quality } from './render';
+import { Physics } from './physics';
+import { CameraRig } from './camera';
+import { buildCity, type City } from './city';
+import { Humanoid, randomLook, type Look } from './characters';
+import { Audio } from './audio';
+import { mergeParts, M } from './geom';
+import * as TX from './textures';
+
+export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
+
+type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
+type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Humanoid; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
+
+const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
+const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[] };
+const frameHooks: ((dt: number) => void)[] = [];
+const citizens: Record<string, Citizen> = {};
+const visited = new Set<string>();
+let R: Renderer, phys: Physics, rig: CameraRig, city: City, player: Humanoid;
+let nearCase: CaseLike | null = null;
+const audio = new Audio();
+const prevFeet = new THREE.Vector3(), curFeet = new THREE.Vector3(), viewFeet = new THREE.Vector3();
+let vel = new THREE.Vector2(), playerYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
+let crowd: { h: Humanoid; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number }[] = [];
+let extras: Humanoid[] = []; let queue: Humanoid[] = [];
+let cars: THREE.InstancedMesh, carData: { rd: any; s: number; dir: number; v: number; vmax: number; len: number }[] = [];
+let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
+let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
+let shadowTex: THREE.Texture;
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
+
+/* ---------------- setup ---------------- */
+async function prepare() { await Physics.load(); }
+
+function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
+  R = new Renderer(canvas, S.quality);
+  const r = DS.rng(20261128);
+  city = buildCity(R.scene, r);
+  phys = new Physics(); phys.addGround(); phys.addBoxes(city.colliders);
+  phys.addPlayer(-4, 14);
+  rig = new CameraRig(R.camera, phys);
+  // blob shadows only where the shadow map is off (low quality); otherwise they would cost a draw call each
+  shadowTex = S.quality === 'low' ? TX.radial('rgba(0,0,0,0.6)', 'rgba(0,0,0,0)') : (undefined as any);
+  player = new Humanoid({ skin: 0xc99a78, hair: 0x2b2118, top: 0xe8e4da, jacket: 0x24365a, legs: 0x2b3446, shoes: 0x1d1d1d, hairStyle: 'short', build: 'a', badge: true, height: 1.0 }, shadowTex);
+  R.scene.add(player.root);
+  phys.feet(curFeet); prevFeet.copy(curFeet);
+  buildCitizens(cases, r);
+  buildCrowd(r);
+  buildCars(r);
+  buildFx();
+  bindInput(canvas);
+  addEventListener('resize', () => R.resize());
+  R.resize();
+  requestAnimationFrame((t) => { last = t; loop(t); });
+}
+
+function buildCitizens(cases: CaseLike[], r: any) {
+  const dc: Record<number, number> = { 1: 0x3fd69a, 2: 0xffc531, 3: 0xff6f61 };
+  // beacons and ground rings: two instanced draws for all citizens
+  beacons = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xffffff }), cases.length);
+  rings = new THREE.InstancedMesh(new THREE.RingGeometry(1.25, 1.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }), cases.length);
+  beacons.frustumCulled = rings.frustumCulled = false; R.scene.add(beacons, rings);
+  for (const c of cases) {
+    const [px, pz] = CITIZEN_SPOTS[c.id] || city.citizenSpot(c.district, c.spot); const d = DISTRICTS.find((q) => q.id === c.district)!;
+    const look: Look = { ...randomLook(r.u), top: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, height: 1.02 };
+    const h = new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
+    const idx = Object.keys(citizens).length; beacons.setColorAt(idx, new THREE.Color(dc[c.difficulty])); rings.setColorAt(idx, new THREE.Color(dc[c.difficulty]));
+    phys.addBoxes([{ x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45, h: 2 }]);
+    citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true };
+  }
+}
+function buildCrowd(r: any) {
+  crowd.forEach((c) => R.scene.remove(c.h.root)); crowd = [];
+  const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))];
+  const n = PRESETS[S.quality].crowd;
+  for (let i = 0; i < n; i++) {
+    const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = new Humanoid(randomLook(r.u), shadowTex);
+    const v = r.uniform(1.15, 1.55); h.set('walk', 0, v / 1.4); R.scene.add(h.root);
+    crowd.push({ h, rd, s: r.uniform(4, len - 4), side: r.pick([-1, 1]) * (ROAD_W / 2 + SIDEWALK * r.uniform(0.35, 0.65)), v, len, dir: r.pick([-1, 1]), dodge: 0 });
+  }
+  if (!queue.length) {
+    for (let i = 0; i < 5; i++) { const h = new Humanoid(randomLook(r.u), shadowTex); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
+    const spots: [number, number, number][] = [[-7, 16, 0.6], [-5.6, 17.2, -2.4], [16, 8, 2.2], [17.2, 9.4, -0.9], [-52, -38, 0.4], [-51, -36.8, -2.6], [44, 40, 1], [45.2, 41.2, -2.1]];
+    for (const [x, z, ry] of spots) { const h = new Humanoid(randomLook(r.u), shadowTex); h.root.position.set(x, 0, z); h.root.rotation.y = ry; h.set('talk', 0, 0.8 + r.u() * 0.4); h.mixer.update(r.u() * 3); R.scene.add(h.root); extras.push(h); }
+  }
+}
+function buildCars(r: any) {
+  const geo = mergeParts([
+    { g: new THREE.BoxGeometry(1.9, 0.62, 4.3), c: 0xffffff, m: M.t(0, 0.62, 0) }, { g: new THREE.BoxGeometry(1.7, 0.55, 2.3), c: 0x2a313c, m: M.t(0, 1.2, -0.2) },
+    { g: new THREE.BoxGeometry(1.72, 0.06, 2.2), c: 0xffffff, m: M.t(0, 1.5, -0.2) },
+    ...[-1, 1].flatMap((sx) => [-1.35, 1.35].map((sz) => ({ g: new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12), c: 0x18191c, m: M.trs(sx * 0.9, 0.34, sz, 0, 0, Math.PI / 2) }))),
+    { g: new THREE.BoxGeometry(1.5, 0.12, 0.06), c: 0xfff3c8, m: M.t(0, 0.72, 2.16) }, { g: new THREE.BoxGeometry(1.5, 0.12, 0.06), c: 0xb3261e, m: M.t(0, 0.72, -2.16) },
+  ]);
+  const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))]; const n = S.quality === 'low' ? 10 : 18;
+  cars = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.5 }), n); cars.castShadow = true; cars.frustumCulled = false;
+  const pal = [0xc8453b, 0x3a6ea5, 0xe8e4da, 0x2b3446, 0xd9a441, 0x6b7f8a, 0x2f7d5f, 0xf2f2f2, 0x1f2328]; const col = new THREE.Color();
+  for (let i = 0; i < n; i++) { const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, vmax = r.uniform(7, 10.5); carData.push({ rd, s: r.uniform(0, len), dir: r.pick([-1, 1]), v: vmax, vmax, len }); cars.setColorAt(i, col.set(r.pick(pal))); }
+  R.scene.add(cars);
+}
+function buildFx() {
+  confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
+  const col = new THREE.Color(), pal = [0xffc531, 0x56b4e9, 0x3fd69a, 0xff6f61, 0xcc79a7, 0xffffff]; for (let i = 0; i < 160; i++) confetti.setColorAt(i, col.set(pal[i % pal.length])); R.scene.add(confetti);
+  for (let i = 0; i < 160; i++) confettiP.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), life: 0 });
+  beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 60, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc531, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.visible = false; R.scene.add(beam);
+}
+function burst(x: number, y: number, z: number) {
+  confetti.count = 160; for (const c of confettiP) { c.p.set(x, y, z); c.v.set((Math.random() - 0.5) * 7, 6 + Math.random() * 6, (Math.random() - 0.5) * 7); c.r.set(Math.random() * 6, Math.random() * 6, 0); c.life = 2.5 + Math.random(); }
+}
+
+/* ---------------- input ---------------- */
+function bindInput(canvas: HTMLCanvasElement) {
+  const typing = (e: Event) => (e.target as HTMLElement)?.matches?.('input, textarea, select');
+  addEventListener('keydown', (e) => { if (typing(e)) return; S.keys[e.code] = true; audio.unlock(); if (e.code === 'F3') { S.perf = !S.perf; e.preventDefault(); } if (e.code === 'Space' && !S.paused) e.preventDefault(); });
+  addEventListener('keyup', (e) => { S.keys[e.code] = false; });
+  addEventListener('blur', () => { S.keys = {}; });
+  addEventListener('pointerdown', () => audio.unlock(), { once: false });
+  let drag: { x: number; y: number; id: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
+  canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId || rig.busy) return; S.yaw -= (e.clientX - drag.x) * 0.0055; S.pitch = THREE.MathUtils.clamp(S.pitch + (e.clientY - drag.y) * 0.004, 0.05, 1.1); drag.x = e.clientX; drag.y = e.clientY; });
+  canvas.addEventListener('pointerup', () => (drag = null)); canvas.addEventListener('pointercancel', () => (drag = null));
+  canvas.addEventListener('wheel', (e) => { rig.dist = THREE.MathUtils.clamp(rig.dist + e.deltaY * 0.01, 4, 20); e.preventDefault(); }, { passive: false });
+  const joy = document.getElementById('joy'); const knob = joy?.querySelector('i') as HTMLElement | null; let jid: number | null = null;
+  if (joy && knob) {
+    const mv = (e: PointerEvent) => { const b = joy.getBoundingClientRect(); let dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); const m = Math.hypot(dx, dy), lim = 44; if (m > lim) { dx *= lim / m; dy *= lim / m; } knob.style.transform = `translate(${dx}px, ${dy}px)`; S.joy = [dx / lim, dy / lim]; };
+    joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; joy.setPointerCapture(jid); mv(e); audio.unlock(); });
+    joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) mv(e); });
+    const end = () => { jid = null; S.joy = [0, 0]; knob.style.transform = ''; }; joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+  }
+}
+
+/* ---------------- simulation ---------------- */
+const FIXED = 1 / 60;
+function stepPlayer(dt: number) {
+  const k = S.keys; let fx = 0, fz = 0;
+  const locked = S.paused || rig.busy;
+  if (!locked) {
+    if (k.KeyW || k.ArrowUp) fz -= 1; if (k.KeyS || k.ArrowDown) fz += 1; if (k.KeyA) fx -= 1; if (k.KeyD) fx += 1;
+    if (k.ArrowLeft) S.yaw += dt * 1.9; if (k.ArrowRight) S.yaw -= dt * 1.9;
+    fx += S.joy[0]; fz += S.joy[1];
+  }
+  const m = Math.min(1, Math.hypot(fx, fz)); const sprint = !!(k.ShiftLeft || k.ShiftRight);
+  const speed = m < 0.05 ? 0 : (m < 0.6 && (S.joy[0] || S.joy[1]) ? 2.2 : sprint ? 8.2 : 5.2) ;
+  let wx = 0, wz = 0; if (m >= 0.05) { const sy = Math.sin(S.yaw), cy = Math.cos(S.yaw), nx = fx / Math.hypot(fx, fz), nz = fz / Math.hypot(fx, fz); wx = nx * cy + nz * sy; wz = -nx * sy + nz * cy; }
+  const target = new THREE.Vector2(wx * speed, wz * speed); vel.lerp(target, 1 - Math.exp(-dt * (speed ? 10 : 14)));
+  phys.step(vel.x * dt, vel.y * dt, !locked && !!k.Space, dt);
+}
+function updatePlayerVisual(dt: number, alpha: number) {
+  viewFeet.lerpVectors(prevFeet, curFeet, alpha);
+  player.root.position.copy(viewFeet);
+  const sp = vel.length();
+  if (sp > 0.3) { const target = Math.atan2(vel.x, vel.y); let d = target - playerYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); playerYaw += d * Math.min(1, dt * 12); }
+  if (!S.talking) player.root.rotation.y = playerYaw;
+  const st = !phys.grounded ? 'run' : sp < 0.3 ? 'idle' : sp < 3 ? 'walk' : 'run';
+  player.set(st as any, 0.22, st === 'walk' ? sp / 1.45 : st === 'run' ? Math.max(0.9, sp / 4.4) : 1);
+  player.update(dt);
+  if (st !== 'idle' && phys.grounded) { stepT -= dt * (st === 'run' ? sp / 4.4 : sp / 1.45); if (stepT <= 0) { stepT += st === 'run' ? 0.33 : 0.525; audio.step(st === 'run'); } }
+}
+function updateCitizens(dt: number) {
+  const p = player.root.position; let near: CaseLike | null = null, nd = 5.6;
+  for (const c of Object.values(citizens)) {
+    const d = Math.hypot(c.pos[0] - p.x, c.pos[1] - p.z), talking = S.talking === c.c.id;
+    if (talking) c.h.set('talk', 0.3, 1);
+    else if (!c.waved && d < 9 && !S.paused) { c.waved = true; c.waveT = 2.2; c.h.set('wave', 0.25, 1); }
+    else if (c.waveT > 0) { c.waveT -= dt; if (c.waveT <= 0) c.h.set('idle', 0.4); }
+    if (d > 26) c.waved = false;
+    if (talking || d < 12) { const want = Math.atan2(p.x - c.pos[0], p.z - c.pos[1]); let dd = want - c.group.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (talking || Math.abs(dd) > 1.3) c.group.rotation.y += dd * Math.min(1, dt * 3); }
+    c.h.update(dt, d > 60 ? 3 : 1); c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : null, dt);
+    const vis = !talking, bs = vis ? (c.solved ? 0.6 : 1) : 0;
+    tmpQ.setFromAxisAngle(UP, clockT * 1.4 + c.idx); tmpM.compose(tmpV.set(c.pos[0], 2.75 + (S.reduceMotion ? 0 : Math.sin(clockT * 2 + c.pos[0]) * 0.12), c.pos[1]), tmpQ, new THREE.Vector3(bs, bs, bs)); beacons.setMatrixAt(c.idx, tmpM);
+    const rs = vis ? 1 + (S.reduceMotion ? 0 : Math.sin(clockT * 3 + c.idx) * 0.04) : 0; tmpM.compose(tmpV.set(c.pos[0], 0.07, c.pos[1]), tmpQ.identity(), new THREE.Vector3(rs, 1, rs)); rings.setMatrixAt(c.idx, tmpM);
+    if (d < nd) { nd = d; near = c.c; }
+  }
+  beacons.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
+  if (near !== nearCase) { nearCase = near; if (near) audio.talk(); listeners.near.forEach((f) => f(near)); }
+}
+function updateCrowd(dt: number) {
+  const cam = R.camera.position, p = player.root.position;
+  for (const c of crowd) {
+    const ahead = c.rd.h ? [c.rd.r.x0 + c.s + c.dir * 1.5, c.rd.r.z + c.side] : [c.rd.r.x + c.side, c.rd.r.z0 + c.s + c.dir * 1.5];
+    const close = Math.hypot(ahead[0] - p.x, ahead[1] - p.z) < 1.6; c.dodge += ((close ? 0.9 : 0) - c.dodge) * Math.min(1, dt * 4);
+    c.s += c.v * c.dir * dt; if (c.s < 2 || c.s > c.len - 2) { c.dir *= -1; c.s = THREE.MathUtils.clamp(c.s, 2, c.len - 2); }
+    const off = c.side + Math.sign(c.side) * -c.dodge;
+    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + off, z = c.rd.h ? c.rd.r.z + off : c.rd.r.z0 + c.s;
+    c.h.root.position.set(x, 0.14, z); const yaw = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
+    let dd = yaw - c.h.root.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.h.root.rotation.y += dd * Math.min(1, dt * 6);
+    const dist = Math.hypot(x - cam.x, z - cam.z); c.h.root.visible = dist < 120; c.h.mesh.castShadow = Math.hypot(x - p.x, z - p.z) < 26; if (dist < 120) c.h.update(dt, dist > 50 ? 3 : 1);
+  }
+  for (const h of [...extras, ...queue]) { if (!h.root.visible) continue; const dist = h.root.position.distanceTo(cam); h.mesh.castShadow = h.root.position.distanceTo(p) < 26; if (dist < 110) h.update(dt, dist > 50 ? 3 : 1); }
+}
+function updateCars(dt: number) {
+  const p = player.root.position;
+  carData.forEach((c, i) => {
+    const lane = c.rd.h ? -c.dir * 2.2 : c.dir * 2.2;
+    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + lane, z = c.rd.h ? c.rd.r.z + lane : c.rd.r.z0 + c.s;
+    const fx = c.rd.h ? c.dir : 0, fz = c.rd.h ? 0 : c.dir; const rx = p.x - x, rz = p.z - z; const along = rx * fx + rz * fz, lat = Math.abs(rx * fz - rz * fx);
+    const blocked = along > 0 && along < 9 && lat < 2.0; c.v += ((blocked ? 0 : c.vmax) - c.v) * Math.min(1, dt * (blocked ? 4 : 0.8));
+    c.s += c.v * c.dir * dt; if (c.s > c.len) c.s -= c.len; if (c.s < 0) c.s += c.len;
+    tmpQ.setFromAxisAngle(UP, Math.atan2(fx, fz)); tmpM.compose(tmpV.set(x, 0.02, z), tmpQ, ONE); cars.setMatrixAt(i, tmpM);
+  });
+  cars.instanceMatrix.needsUpdate = true;
+}
+function updateFx(dt: number, night: number) {
+  if (confetti.count) {
+    let alive = 0;
+    confettiP.forEach((c, i) => { if (c.life <= 0) { tmpM.makeScale(0, 0, 0); confetti.setMatrixAt(i, tmpM); return; } alive++; c.life -= dt; c.v.y -= 9 * dt; c.v.multiplyScalar(1 - dt * 0.9); c.p.addScaledVector(c.v, dt); if (c.p.y < 0.1) { c.p.y = 0.1; c.v.set(0, 0, 0); } c.r.x += dt * 5; c.r.y += dt * 3; tmpM.compose(c.p, tmpQ.setFromEuler(c.r), ONE); confetti.setMatrixAt(i, tmpM); });
+    confetti.instanceMatrix.needsUpdate = true; if (!alive) confetti.count = 0;
+  }
+  const t = objectiveId ? citizens[objectiveId] : null;
+  beam.visible = !!t && !S.talking; if (t) { beam.position.set(t.pos[0], 30, t.pos[1]); (beam.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.06 * night + (S.reduceMotion ? 0 : Math.sin(clockT * 2.4) * 0.03); }
+  for (const c of city.cards) if (!c.taken && Math.hypot(c.x - player.root.position.x, c.z - player.root.position.z) < 1.6 && !S.paused) { c.taken = true; c.group.visible = false; audio.collect(); listeners.collect.forEach((f) => f(c.id)); }
+}
+
+/* ---------------- main loop ---------------- */
+function loop(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; clockT += dt;
+  const t0 = performance.now();
+  frameHooks.forEach((f) => f(dt));
+  if (S.paused && !rig.busy && !S.talking) {
+    // a case file covers most of the screen: keep the world alive but cheap
+    if ((fpsN++ % 6) !== 0) { requestAnimationFrame(loop); return; }
+  }
+  acc += dt; let steps = 0;
+  while (acc >= FIXED && steps < 5) { prevFeet.copy(curFeet); stepPlayer(FIXED); phys.feet(curFeet); acc -= FIXED; steps++; }
+  if (steps === 5) acc = 0;
+  updatePlayerVisual(dt, acc / FIXED);
+  const night = R.updateSky(dt, S.reduceMotion);
+  city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position);
+  updateCitizens(dt); updateCrowd(dt); updateCars(dt); updateFx(dt, night);
+  rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, viewFeet);
+  R.followShadow(viewFeet);
+  for (const d of DISTRICTS) if (!visited.has(d.id) && Math.abs(viewFeet.x - d.x) < d.rx && Math.abs(viewFeet.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); }
+  const wd = Math.min(Math.abs(RIVER_Z - viewFeet.z), Math.hypot(Math.max(0, BAY.x0 - viewFeet.x), Math.max(0, BAY.z0 - viewFeet.z, viewFeet.z - BAY.z1)));
+  audio.update(R.day, wd, S.paused);
+  for (const dr of city.doors) { const near = Math.hypot(viewFeet.x - dr.x, viewFeet.z - dr.z) < 4.2; if (near && dr.open < 0.05) audio.door(); }
+  frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
+  R.render();
+  fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- consequences ---------------- */
+function applyConsequence(caseId: string, st: any) {
+  const c = citizens[caseId];
+  if (c) { c.solved = true; beacons.setColorAt(c.idx, new THREE.Color(0xffc531)); rings.setColorAt(c.idx, new THREE.Color(0xffc531)); beacons.instanceColor!.needsUpdate = rings.instanceColor!.needsUpdate = true; }
+  const D = city.dyn;
+  if (caseId === 'bank') { D.bankAlertMat.color.set(0x3fd69a); queue.forEach((h, i) => (h.root.visible = i < 2)); }
+  if (caseId === 'claw') { const m = D.arcadeSign.material as THREE.MeshStandardMaterial; m.map = TX.panel(['Quay arcade', 'Fair Play Certified'], { w: 512, h: 112, small: true, bg: '#0f2a1c', accent: '#3fd69a' }); m.emissiveMap = m.map; m.emissiveIntensity = 0.6; m.needsUpdate = true; D.balloons.forEach((b: THREE.Mesh) => { b.userData.wantVisible = true; b.visible = !b.userData.lodHidden; }); }
+  if (caseId === 'boot') { D.stalls.forEach((s: THREE.Group) => { s.userData.wantVisible = true; s.visible = !s.userData.lodHidden; }); D.lanterns.visible = true; }
+  if (caseId === 'camera') (D.camLight.material as THREE.MeshBasicMaterial).color.set(0x3fd69a);
+  if (caseId === 'rent' && !D.rentTags.length) {
+    const fit = st && st.fit ? st.fit : { a: 2000, b: -200 };
+    ([[-72, 64, 0.4], [-48, 40, 1.6], [-50, 64, 2.6]] as [number, number, number][]).forEach(([x, z, km]) => {
+      const g = new THREE.Group(); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x2a3140 })); pole.position.y = 1.1; g.add(pole);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshStandardMaterial({ map: TX.panel(['Fair rent · ' + km.toFixed(1) + ' km from river', '£' + Math.round(fit.a + fit.b * km).toLocaleString('en-GB') + ' pcm'], { w: 512, h: 176, small: true, bg: '#1c1a2e', fg: '#f0ecff', accent: '#bdb4dd' }), side: THREE.DoubleSide }));
+      p.position.y = 2.5; g.add(p); g.position.set(x, 0, z); g.lookAt(-60, 0, 52); R.scene.add(g); D.rentTags.push(g);
+    });
+  }
+  if (caseId === 'docks' && st && st.centres) {
+    const grp: THREE.Group = D.docks; while (grp.children.length) grp.remove(grp.children[0]);
+    const toW = (p: number[]) => [-21 + 42 * p[0], 44 + 26 * p[1]];
+    const dockGeo = mergeParts([{ g: new THREE.BoxGeometry(3.6, 0.12, 1.4), c: 0x2b3446, m: M.t(0, 0.06, 0) }, ...[-1, 0, 1].flatMap((k) => [{ g: new THREE.TorusGeometry(0.33, 0.05, 6, 16), c: 0x2f9e6a, m: M.trs(k * 1.1, 0.45, -0.42, 0, Math.PI / 2, 0) }, { g: new THREE.TorusGeometry(0.33, 0.05, 6, 16), c: 0x2f9e6a, m: M.trs(k * 1.1, 0.45, 0.42, 0, Math.PI / 2, 0) }, { g: new THREE.BoxGeometry(0.06, 0.06, 0.9), c: 0x3fd69a, m: M.t(k * 1.1, 0.72, 0) }]), { g: new THREE.BoxGeometry(0.4, 1.5, 0.3), c: 0x3fd69a, m: M.t(-2.1, 0.75, 0) }]);
+    for (const cc of st.centres) { const [x, z] = toW(cc); const m = new THREE.Mesh(dockGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.4 })); m.position.set(x, 0, z); m.castShadow = true; grp.add(m); }
+    if (st.points) {
+      if (D.trips) R.scene.remove(D.trips);
+      const pts = st.points.filter((p: number[]) => p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1);
+      const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.2, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3fd69a, transparent: true, opacity: 0.75, depthWrite: false }), pts.length);
+      pts.forEach((p: number[], i: number) => { const [x, z] = toW(p); tmpM.makeTranslation(x, 0.07, z); im.setMatrixAt(i, tmpM); }); im.frustumCulled = false; D.trips = im; R.scene.add(im);
+    }
+  }
+}
+
+/* ---------------- scripted camera moves ---------------- */
+function focusTalk(caseId: string): Promise<void> {
+  const c = citizens[caseId]; if (!c) return Promise.resolve();
+  S.talking = caseId; audio.talk();
+  const p = player.root.position, n = new THREE.Vector3(c.pos[0], 0, c.pos[1]);
+  player.root.rotation.y = Math.atan2(n.x - p.x, n.z - p.z);
+  // over-the-shoulder shot; the citizen sits in the left part of the screen because the case file covers the right
+  const dir = n.clone().sub(p).setY(0).normalize(), right = new THREE.Vector3().crossVectors(dir, UP).normalize();
+  const head = p.clone().add(new THREE.Vector3(0, 1.7, 0)), off = dir.clone().multiplyScalar(-2.9).addScaledVector(right, 1.15).add(new THREE.Vector3(0, 0.35, 0));
+  const len = off.length(), free = phys.sphereCast(head, off.clone().normalize(), len);
+  const camPos = head.clone().addScaledVector(off.normalize(), Math.max(1.2, Math.min(len, free - 0.2)));
+  const look0 = n.clone().add(new THREE.Vector3(0, 1.45, 0)), camRight = new THREE.Vector3().crossVectors(look0.clone().sub(camPos), UP).normalize();
+  const look = look0.clone().addScaledVector(camRight, innerWidth > 900 ? 1.6 : 0);
+  return new Promise((res) => rig.play(() => camPos, () => look, 0.9, true, res));
+}
+function endTalk() { S.talking = null; rig.release(0.9); }
+function celebrate(caseId: string): Promise<void> {
+  const c = citizens[caseId]; if (!c) return Promise.resolve();
+  const d = DISTRICTS.find((q) => q.id === c.c.district)!, center = new THREE.Vector3(d.x, 1.5, d.z); const start = clockT;
+  burst(c.pos[0], 2.6, c.pos[1]); audio.fanfare();
+  return new Promise((res) => {
+    rig.play(() => { const a = 0.6 + (clockT - start) * 0.35; return center.clone().add(new THREE.Vector3(Math.cos(a) * 24, 13, Math.sin(a) * 24)); }, () => center, 1.2, true);
+    setTimeout(() => { rig.release(1.0); res(); }, 3400);
+  });
+}
+
+/* ---------------- interface ---------------- */
+function setQuality(q: Quality) { S.quality = q; R.setQuality(q); }
+function teleport(d: any) {
+  const [cx, cz] = CITIZEN_SPOTS[d.caseId] || [d.x, d.z]; const dx = d.x - cx, dz = d.z - cz, l = Math.hypot(dx, dz) || 1;
+  const x = cx + (dx / l) * 3.5, z = cz + (dz / l) * 3.5; phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet);
+  S.yaw = Math.atan2(x - cx, z - cz); // camera behind the player, facing the citizen
+}
+function worldToScreen(x: number, y: number, z: number) { const v = tmpV.set(x, y, z).project(R.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, behind: v.z > 1 }; }
+function setCollected(ids: number[]) { for (const c of city.cards) if (ids.includes(c.id)) { c.taken = true; c.group.visible = false; } }
+function info() { const i = R.renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, fps: Math.round(fps), cpuMs: +frameMs.toFixed(2), quality: S.quality, crowd: crowd.length }; }
+
+export const World = {
+  S, prepare, init, setQuality, applyConsequence, teleport, citizens, visited, listeners, frameHooks,
+  get player() { return player.root; }, get nearCase() { return nearCase; },
+  markVisited: (id: string) => visited.add(id), info,
+  focusTalk, endTalk, celebrate, worldToScreen, setCollected,
+  setObjective: (id: string | null) => (objectiveId = id), setHealth: (h: Record<string, number>) => city.setHealth(h),
+  get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
+  get dayFactor() { return R.day; },
+  /** Set the time of day (0..1, 0.2 = morning, 0.85 = night). */
+  setTime: (t: number) => { R.t = t; },
+  /** Debug: meshes inside the camera frustum, grouped by kind. */
+  debugCalls: () => { const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(R.camera.projectionMatrix, R.camera.matrixWorldInverse)); const out: Record<string, number> = {}; R.scene.traverseVisible((o: any) => { if (!o.isMesh && !o.isPoints) return; if (o.frustumCulled && o.geometry && !f.intersectsObject(o)) return; const k = o.isSkinnedMesh ? 'character' : o.isInstancedMesh ? 'instanced' : o.name ? o.name.split('|')[0] : 'mesh:' + o.geometry.type + ':' + (o.material.map ? 'tex' : o.material.type); out[k] = (out[k] || 0) + 1; }); return out; },
+};

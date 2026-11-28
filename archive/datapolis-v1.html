@@ -1,0 +1,1869 @@
+<title>Datapolis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed 3D city; HUD as municipal transit signage pinned to the corners; case files slide in as a right-hand dossier. Single committed dark "night-shift bureau" look. */
+:root {
+  color-scheme: dark;
+  --ink: #0e1726;        /* panel ground */
+  --ink-2: #152238;      /* raised panel */
+  --ink-3: #1d2d48;      /* inputs, chips */
+  --line: #2c3f5e;       /* hairlines */
+  --paper: #e8edf4;      /* primary text */
+  --muted: #94a3ba;      /* secondary text */
+  --signal: #ffc531;     /* transit-sign yellow: the one accent */
+  --signal-ink: #1a1300; /* text on yellow */
+  --go: #3fd69a;
+  --stop: #ff6f61;
+  --info: #62b2f5;
+  /* Okabe-Ito chart palette, colour-blind safe */
+  --c1: #56b4e9; --c2: #e69f00; --c3: #009e73; --c4: #f0e442; --c5: #cc79a7; --c6: #d55e00;
+  --f-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 6px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { background: #0b1220; color: var(--paper); font-family: var(--f-body); font-size: 15px; line-height: 1.5; overflow: hidden; }
+#app { position: fixed; inset: 0; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+button { font: inherit; color: inherit; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+/* ---------- HUD ---------- */
+.hud { position: absolute; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.sign { background: color-mix(in srgb, var(--ink) 88%, transparent); border: 1px solid var(--line); border-radius: var(--r); backdrop-filter: blur(6px); }
+#analyst { top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); padding: 10px 14px; display: grid; gap: 6px; min-width: 210px; max-width: 260px; }
+.eyebrow { font-family: var(--f-display); font-weight: 600; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+#analyst .rank { font-family: var(--f-display); font-weight: 700; font-size: 22px; line-height: 1; letter-spacing: .02em; }
+#analyst .row { display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+#analyst .row b { color: var(--paper); font-weight: 600; }
+.star { color: var(--signal); }
+#objective { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 14px 8px 10px; display: flex; gap: 10px; align-items: center; max-width: min(520px, calc(100vw - 32px)); font-size: 14px; }
+#objective .tag { background: var(--signal); color: var(--signal-ink); font-family: var(--f-display); font-weight: 700; letter-spacing: .08em; font-size: 12px; padding: 2px 7px; border-radius: 3px; text-transform: uppercase; flex: none; }
+#minimapWrap { top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); padding: 6px; }
+#minimap { display: block; width: 176px; height: 176px; border-radius: 4px; cursor: pointer; }
+#prompt { left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 10px 16px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); }
+#prompt .key { font-family: var(--f-mono); font-weight: 600; background: var(--signal); color: var(--signal-ink); border-radius: 4px; padding: 1px 8px; }
+#prompt .who { font-weight: 600; }
+#prompt .what { color: var(--muted); font-size: 13px; }
+#bar { left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; align-items: center; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--ink-2); color: var(--paper); border-radius: 5px; padding: 7px 12px; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; transition: background .15s, border-color .15s; }
+.btn:hover { background: var(--ink-3); border-color: #3c5479; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+.btn.primary:hover { background: #ffd35e; }
+.btn.ghost { background: transparent; }
+.btn .k { font-family: var(--f-mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.btn.primary .k { color: var(--signal-ink); border-color: rgba(0,0,0,.25); }
+#keys { color: var(--muted); font-size: 12px; padding: 0 8px; white-space: nowrap; }
+#joy { left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 120px; height: 120px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 55%, transparent); touch-action: none; }
+#joy i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--signal); opacity: .85; }
+#talk { right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+#toast { position: absolute; left: 50%; top: calc(70px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 10px 16px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity .3s; max-width: calc(100vw - 32px); text-align: center; }
+#toast.on { opacity: 1; }
+
+/* ---------- Overlays ---------- */
+#overlay { position: absolute; inset: 0; background: rgba(5,10,20,.55); display: flex; justify-content: flex-end; z-index: 5; }
+#overlay.center { justify-content: center; align-items: center; }
+.dossier { width: min(780px, 100%); height: 100%; background: var(--ink); border-left: 1px solid var(--line); display: flex; flex-direction: column; animation: slidein .28s ease-out; }
+@keyframes slidein { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dossier, .modal { animation: none; } }
+.dossier header { padding: calc(16px + env(safe-area-inset-top, 0px)) calc(112px + env(safe-area-inset-right, 0px)) 12px 22px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; position: relative; }
+.case-no { font-family: var(--f-mono); font-size: 12px; color: var(--signal); letter-spacing: .06em; }
+.dossier h1, .modal h1 { font-family: var(--f-display); font-weight: 700; font-size: 34px; line-height: 1.02; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+.dossier .meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); }
+.stepper { display: flex; gap: 3px; padding: 10px 22px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.stepper span { flex: 1 0 auto; font-family: var(--f-display); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 12px; color: var(--muted); padding: 4px 8px 3px; border-top: 3px solid var(--line); white-space: nowrap; }
+.stepper span.done { color: var(--paper); border-top-color: var(--go); }
+.stepper span.now { color: var(--signal); border-top-color: var(--signal); }
+.dossier main { flex: 1; overflow-y: auto; padding: 18px 22px 24px; display: grid; gap: 16px; align-content: start; }
+.dossier footer { border-top: 1px solid var(--line); padding: 12px calc(22px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) 22px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dossier footer .grow { flex: 1; }
+h2.step { font-family: var(--f-display); font-weight: 700; font-size: 24px; margin: 0; letter-spacing: .01em; }
+.lede { color: var(--paper); max-width: 64ch; margin: 0; }
+.sub { color: var(--muted); font-size: 13.5px; margin: 0; max-width: 66ch; }
+.story { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 8px; }
+.story .who { font-weight: 700; }
+.story .who span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.story p { margin: 0; max-width: 64ch; }
+.stakes { border-left: 3px solid var(--signal); padding-left: 12px; color: var(--paper); font-size: 14px; }
+ul.obj { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: grid; gap: 2px; }
+.opts { display: grid; gap: 8px; }
+.opt { text-align: left; background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 14px; cursor: pointer; font-size: 14.5px; line-height: 1.4; color: var(--paper); display: grid; gap: 4px; }
+.opt:hover:not(:disabled) { border-color: var(--signal); }
+.opt:disabled { cursor: default; }
+.opt.ok { border-color: var(--go); background: color-mix(in srgb, var(--go) 12%, var(--ink-2)); }
+.opt.part { border-color: var(--signal); background: color-mix(in srgb, var(--signal) 10%, var(--ink-2)); }
+.opt.bad { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 12%, var(--ink-2)); }
+.opt .fb { font-size: 13px; color: var(--muted); }
+.opt.ok .fb, .opt.bad .fb, .opt.part .fb { color: var(--paper); }
+.card { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 10px; min-width: 0; }
+.plot { width: 100%; display: block; border-radius: 4px; background: #0b1322; touch-action: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.controls label { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--muted); }
+.controls output, .val { font-family: var(--f-mono); color: var(--paper); font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--signal); width: 180px; max-width: 100%; }
+input[type=number], input[type=text], textarea { background: var(--ink-3); color: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; font-family: var(--f-mono); }
+input[type=number] { width: 110px; }
+textarea { width: 100%; min-height: 64px; font-family: var(--f-body); resize: vertical; box-sizing: border-box; }
+.note { border-radius: var(--r); padding: 10px 12px; font-size: 14px; background: var(--ink-3); border: 1px solid var(--line); }
+.note.ok { border-color: var(--go); }
+.note.bad { border-color: var(--stop); }
+.note.warn { border-color: var(--signal); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.stat { background: var(--ink-3); border-radius: 4px; padding: 8px 10px; display: grid; gap: 2px; }
+.stat .l { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-family: var(--f-display); font-weight: 600; }
+.stat .v { font-family: var(--f-mono); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+table.cm { border-collapse: collapse; font-family: var(--f-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+table.cm td, table.cm th { border: 1px solid var(--line); padding: 5px 10px; text-align: right; }
+table.cm th { color: var(--muted); font-weight: 500; font-family: var(--f-body); text-align: left; }
+.hint { border: 1px dashed var(--signal); border-radius: var(--r); padding: 10px 12px; font-size: 14px; display: grid; gap: 2px; }
+.hint b { font-family: var(--f-display); letter-spacing: .1em; text-transform: uppercase; font-size: 12px; color: var(--signal); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-family: var(--f-mono); font-size: 12.5px; background: var(--ink-3); border: 1px solid var(--line); border-radius: 3px; padding: 2px 7px; font-variant-numeric: tabular-nums; }
+.chip.w { border-color: var(--go); color: var(--go); }
+.chip.l { color: var(--muted); }
+.chip.rep { border-color: var(--c2); color: var(--c2); }
+.tree { display: grid; gap: 10px; justify-items: center; }
+.tree .lvl { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; width: 100%; }
+.tree .node { background: var(--ink-3); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; display: grid; gap: 4px; justify-items: center; font-size: 13px; color: var(--muted); min-width: 120px; }
+.tree .node b { color: var(--paper); font-family: var(--f-mono); font-size: 16px; }
+.tree .node input { width: 90px; text-align: center; }
+.tree .node.good { border-color: var(--go); }
+.tree .node.wrong { border-color: var(--stop); }
+.tree .group { display: grid; gap: 8px; justify-items: center; border: 1px dashed var(--line); border-radius: 6px; padding: 8px; }
+.tree .group .lvl { gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .split { grid-template-columns: 1fr; } }
+
+/* score / debrief */
+.scoreline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .scoreline { grid-template-columns: 1fr 1fr; } }
+.bigstars { font-size: 38px; letter-spacing: 6px; line-height: 1; }
+.bigstars .off { color: var(--line); }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.cmp th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-family: var(--f-display); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.cmp td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.cmp td.n { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trap { color: var(--stop); }
+
+/* modals (intro, journal, concept card, map) */
+.modal { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); overflow-y: auto; background: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; display: grid; gap: 14px; animation: slidein .25s ease-out; box-sizing: border-box; }
+.modal.wide { width: min(960px, calc(100% - 32px)); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { background: none; border: none; border-bottom: 3px solid transparent; padding: 8px 12px; cursor: pointer; font-family: var(--f-display); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 14px; color: var(--muted); }
+.tabs button[aria-selected=true] { color: var(--signal); border-bottom-color: var(--signal); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.node-card { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: grid; gap: 4px; align-content: start; }
+.node-card .t { font-weight: 700; }
+.node-card .d { color: var(--muted); font-size: 13px; }
+.pill { display: inline-block; font-family: var(--f-display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; border-radius: 3px; padding: 1px 6px; }
+.pill.free { background: var(--ink-3); color: var(--go); border: 1px solid var(--go); }
+.pill.pass { background: var(--signal); color: var(--signal-ink); }
+.pill.soon { background: var(--ink-3); color: var(--muted); border: 1px solid var(--line); }
+.keysgrid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+.keysgrid kbd { font-family: var(--f-mono); background: var(--ink-3); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; font-size: 12.5px; justify-self: start; }
+.health { display: grid; gap: 6px; }
+.hb { display: grid; grid-template-columns: 130px 1fr 34px; gap: 8px; align-items: center; font-size: 13px; }
+.hb .track { height: 6px; background: var(--ink-3); border-radius: 3px; overflow: hidden; }
+.hb .fill { height: 100%; background: var(--go); }
+#bigmap { width: 100%; aspect-ratio: 1.1; max-height: 70vh; display: block; border-radius: 6px; cursor: pointer; }
+a { color: var(--info); }
+</style>
+<div id="app">
+  <canvas id="scene" tabindex="0" aria-label="Datapolis city. Use W A S D to walk, drag to look, E to talk."></canvas>
+
+  <div id="analyst" class="hud sign" aria-live="polite">
+    <div class="eyebrow">City Data Bureau · Analyst</div>
+    <div class="rank" id="rankName">Intern</div>
+    <div class="row"><span><b id="starCount">0</b> <span class="star">★</span> of <span id="starMax">18</span></span><span>Streak <b id="streak">0</b></span><span>Solved <b id="solvedCount">0</b>/6</span></div>
+  </div>
+
+  <div id="objective" class="hud sign"><span class="tag">Objective</span><span id="objText">Walk to the yellow beacon at Chance Market</span></div>
+
+  <div id="minimapWrap" class="hud sign"><canvas id="minimap" width="352" height="352" title="Open city map (M)"></canvas></div>
+
+  <div id="prompt" class="hud sign" hidden><span class="key">E</span><span><span class="who" id="promptWho"></span> <span class="what" id="promptWhat"></span></span></div>
+
+  <div id="bar" class="hud sign">
+    <span id="keys">WASD walk · Shift run · drag to look · E talk</span>
+    <button class="btn" id="btnMap">Map <span class="k">M</span></button>
+    <button class="btn" id="btnJournal">Journal <span class="k">J</span></button>
+  </div>
+
+  <div id="joy" class="hud" hidden><i></i></div>
+  <button id="talk" class="hud btn primary" hidden>Talk</button>
+  <div id="toast" class="sign"></div>
+  <div id="overlay" hidden></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ===================== ds-engine: pure maths, no UI ===================== */
+const DS = (() => {
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function rng(seed) {
+    const u = mulberry32(seed >>> 0);
+    const r = {
+      u,
+      uniform: (a = 0, b = 1) => a + (b - a) * u(),
+      int: (a, b) => Math.floor(a + (b - a + 1) * u()),
+      pick: (arr) => arr[Math.floor(u() * arr.length)],
+      normal: (m = 0, s = 1) => { let x = 0; while (x === 0) x = u(); const y = u(); return m + s * Math.sqrt(-2 * Math.log(x)) * Math.cos(2 * Math.PI * y); },
+      gamma: (k) => {
+        if (k < 1) return r.gamma(k + 1) * Math.pow(u(), 1 / k);
+        const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+        for (;;) {
+          const x = r.normal(); let v = 1 + c * x; if (v <= 0) continue; v = v * v * v;
+          const U = u();
+          if (U < 1 - 0.0331 * x ** 4) return d * v;
+          if (Math.log(U) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+        }
+      },
+      beta: (a, b) => { const x = r.gamma(a), y = r.gamma(b); return x / (x + y); },
+      bern: (p) => u() < p,
+    };
+    return r;
+  }
+  const sum = (a) => a.reduce((s, x) => s + x, 0);
+  const mean = (a) => sum(a) / a.length;
+  const sd = (a) => { const m = mean(a); return Math.sqrt(sum(a.map((x) => (x - m) ** 2)) / (a.length - 1)); };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  function quantile(sorted, q) {
+    const p = (sorted.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (p - lo);
+  }
+
+  /* ---- Bayes ---- */
+  const posterior = (base, sens, fpr) => (sens * base) / (sens * base + fpr * (1 - base));
+
+  /* ---- Beta posterior on a grid ---- */
+  function betaGrid(a, b, n = 400) {
+    const xs = [], ld = [];
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n; xs.push(x); ld.push((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x)); }
+    const m = Math.max(...ld); const d = ld.map((v) => Math.exp(v - m)); const z = sum(d) / n;
+    return { xs, dens: d.map((v) => v / z), dx: 1 / n };
+  }
+  function gridMass(g, lo, hi) { let s = 0; g.xs.forEach((x, i) => { if (x >= lo && x <= hi) s += g.dens[i] * g.dx; }); return s; }
+  function hpd(g, mass) {
+    const idx = g.xs.map((_, i) => i).sort((i, j) => g.dens[j] - g.dens[i]);
+    let s = 0, lo = 1, hi = 0;
+    for (const i of idx) { s += g.dens[i] * g.dx; lo = Math.min(lo, g.xs[i]); hi = Math.max(hi, g.xs[i]); if (s >= mass) break; }
+    return [lo - g.dx / 2, hi + g.dx / 2];
+  }
+  function lbeta(a, b) { return lgamma(a) + lgamma(b) - lgamma(a + b); }
+  function lgamma(z) { // Lanczos
+    const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z);
+    z -= 1; let x = c[0]; for (let i = 1; i < g + 2; i++) x += c[i] / (z + i);
+    const t = z + g + 0.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  function lchoose(n, k) { return lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1); }
+  function betaBinomPmf(n, a, b) { const out = []; for (let k = 0; k <= n; k++) out.push(Math.exp(lchoose(n, k) + lbeta(k + a, n - k + b) - lbeta(a, b))); return out; }
+
+  /* ---- bootstrap ---- */
+  function bootMeans(data, B, r, replace = true) {
+    const n = data.length, out = [];
+    for (let b = 0; b < B; b++) {
+      let s = 0;
+      if (replace) for (let i = 0; i < n; i++) s += data[Math.floor(r.u() * n)];
+      else s = sum(data);
+      out.push(s / n);
+    }
+    return out;
+  }
+
+  /* ---- linear models ---- */
+  function ols(xs, ys) {
+    const mx = mean(xs), my = mean(ys);
+    let sxy = 0, sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; });
+    const b = sxy / sxx; return { a: my - b * mx, b };
+  }
+  const mse = (a, b, xs, ys) => mean(xs.map((x, i) => (ys[i] - (a + b * x)) ** 2));
+  function gdStep(a, b, xs, ys, lr) {
+    let ga = 0, gb = 0; const n = xs.length;
+    xs.forEach((x, i) => { const e = ys[i] - (a + b * x); ga += -2 * e / n; gb += -2 * x * e / n; });
+    return [a - lr * ga, b - lr * gb];
+  }
+  function solve(A, y) { // Gaussian elimination, partial pivot
+    const n = y.length, M = A.map((r, i) => [...r, y[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      const d = M[c][c] || 1e-12;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / d; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((r, i) => r[n] / (r[i] || 1e-12));
+  }
+  function polyRidge(xs, ys, deg, lambda, center = 1.5, scale = 1.5) {
+    const t = xs.map((x) => (x - center) / scale), my = mean(ys);
+    const p = deg + 1, A = Array.from({ length: p }, () => Array(p).fill(0)), v = Array(p).fill(0);
+    t.forEach((ti, i) => { const row = []; for (let j = 0; j < p; j++) row.push(ti ** j); for (let j = 0; j < p; j++) { v[j] += row[j] * (ys[i] - my); for (let k = 0; k < p; k++) A[j][k] += row[j] * row[k]; } });
+    for (let j = 1; j < p; j++) A[j][j] += lambda * xs.length; A[0][0] += 1e-9;
+    const w = solve(A, v);
+    const f = (x) => { const tt = (x - center) / scale; let s = my; for (let j = 0; j < p; j++) s += w[j] * tt ** j; return s; };
+    return { w, f };
+  }
+  const rmse = (f, xs, ys) => Math.sqrt(mean(xs.map((x, i) => (ys[i] - f(x)) ** 2)));
+
+  /* ---- classification metrics ---- */
+  function confusion(scores, labels, t) {
+    let tp = 0, fp = 0, tn = 0, fn = 0;
+    scores.forEach((s, i) => { const p = s >= t; if (p && labels[i]) tp++; else if (p) fp++; else if (labels[i]) fn++; else tn++; });
+    const n = tp + fp + tn + fn;
+    return { tp, fp, tn, fn, acc: (tp + tn) / n, prec: tp + fp ? tp / (tp + fp) : 0, rec: tp + fn ? tp / (tp + fn) : 0, fpr: fp + tn ? fp / (fp + tn) : 0 };
+  }
+  function roc(scores, labels) {
+    const idx = scores.map((_, i) => i).sort((i, j) => scores[j] - scores[i]);
+    const P = labels.filter(Boolean).length, N = labels.length - P; let tp = 0, fp = 0; const pts = [[0, 0]]; let auc = 0, px = 0, py = 0;
+    for (const i of idx) { if (labels[i]) tp++; else fp++; const x = fp / N, y = tp / P; auc += (x - px) * (y + py) / 2; px = x; py = y; pts.push([x, y]); }
+    return { pts, auc };
+  }
+
+  /* ---- clustering ---- */
+  const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+  function assign(pts, C) { return pts.map((p) => { let b = 0, bd = Infinity; C.forEach((c, k) => { const d = d2(p, c); if (d < bd) { bd = d; b = k; } }); return b; }); }
+  function update(pts, lab, C) { return C.map((c, k) => { let sx = 0, sy = 0, n = 0; pts.forEach((p, i) => { if (lab[i] === k) { sx += p[0]; sy += p[1]; n++; } }); return n ? [sx / n, sy / n] : c.slice(); }); }
+  function inertia(pts, lab, C) { let s = 0; pts.forEach((p, i) => { s += d2(p, C[lab[i]]); }); return s; }
+  function kppInit(pts, K, r) {
+    const C = [pts[Math.floor(r.u() * pts.length)].slice()];
+    while (C.length < K) {
+      const ds = pts.map((p) => Math.min(...C.map((c) => d2(p, c)))); const tot = sum(ds); let x = r.u() * tot, i = 0;
+      while (x > ds[i] && i < ds.length - 1) { x -= ds[i]; i++; } C.push(pts[i].slice());
+    }
+    return C;
+  }
+  function kmeans(pts, K, r, C0) {
+    let C = C0 ? C0.map((c) => c.slice()) : kppInit(pts, K, r), lab = assign(pts, C);
+    for (let it = 0; it < 100; it++) { const C2 = update(pts, lab, C); const lab2 = assign(pts, C2); const moved = C2.some((c, k) => d2(c, C[k]) > 1e-12); C = C2; lab = lab2; if (!moved) break; }
+    return { C, lab, inertia: inertia(pts, lab, C) };
+  }
+  function kmeansBest(pts, K, r, restarts = 8) { let best = null; for (let i = 0; i < restarts; i++) { const m = kmeans(pts, K, r); if (!best || m.inertia < best.inertia) best = m; } return best; }
+  function dbscan(pts, eps, minPts) {
+    const n = pts.length, lab = Array(n).fill(undefined), e2 = eps * eps; let c = 0;
+    const nb = (i) => { const o = []; for (let j = 0; j < n; j++) if (d2(pts[i], pts[j]) <= e2) o.push(j); return o; };
+    for (let i = 0; i < n; i++) {
+      if (lab[i] !== undefined) continue; const N = nb(i);
+      if (N.length < minPts) { lab[i] = -1; continue; }
+      lab[i] = c; const q = N.filter((j) => j !== i);
+      while (q.length) { const j = q.shift(); if (lab[j] === -1) lab[j] = c; if (lab[j] !== undefined) continue; lab[j] = c; const Nj = nb(j); if (Nj.length >= minPts) q.push(...Nj); }
+      c++;
+    }
+    return lab;
+  }
+
+  return { rng, sum, mean, sd, clamp, quantile, posterior, betaGrid, gridMass, hpd, betaBinomPmf, bootMeans, ols, mse, gdStep, polyRidge, rmse, confusion, roc, assign, update, inertia, kppInit, kmeans, kmeansBest, dbscan, d2 };
+})();
+/* ===================== World: the 3D city ===================== */
+const DISTRICTS = [
+  { id: 'chance', name: 'Chance Market', borough: 'Uncertainty', topic: 'Probabilistic reasoning', x: -60, z: -50, rx: 14, rz: 14, pal: [0xe59a7f, 0xf0b493, 0xd27e6c, 0xe8a98a], caseId: 'bank', tier: 'free' },
+  { id: 'boot', name: 'Bootstrap Bazaar', borough: 'Uncertainty', topic: 'Computational statistics', x: 0, z: -64, rx: 14, rz: 14, pal: [0xe2b45c, 0xd6a043, 0xeec778, 0xc99a4a], caseId: 'boot', tier: 'free' },
+  { id: 'bayes', name: 'Bayes Bay', borough: 'Uncertainty', topic: 'Bayesian inference', x: 60, z: -50, rx: 14, rz: 14, pal: [0x5fb3b3, 0x7ec7c1, 0x4b9ba7, 0x91d1c6], caseId: 'claw', tier: 'free' },
+  { id: 'linear', name: 'Linear Lane', borough: 'Learning', topic: 'Linear algorithms', x: -60, z: 52, rx: 14, rz: 14, pal: [0xa99fcb, 0x9189b9, 0xbdb4dd, 0x8c82ad], caseId: 'rent', tier: 'free' },
+  { id: 'cove', name: 'Cluster Cove', borough: 'Learning', topic: 'Unsupervised learning', x: 0, z: 57, rx: 24, rz: 15, pal: [0x80d0a8, 0x67bd94, 0x9bdfbd, 0x5aa883], caseId: 'docks', tier: 'pass' },
+  { id: 'court', name: 'Courthouse', borough: 'Learning', topic: 'Model validation', x: 60, z: 52, rx: 14, rz: 14, pal: [0xd9cbab, 0xc8b693, 0xe7dbc0, 0xbfae8c], caseId: 'camera', tier: 'pass' },
+];
+const ROADS_H = [ { z: -50, x0: -104, x1: 82 }, { z: 0, x0: -104, x1: 104 }, { z: 50, x0: -104, x1: 104 } ];
+const ROADS_V = [ { x: -60, z0: -104, z1: 72 }, { x: 0, z0: -104, z1: 72 }, { x: 60, z0: -104, z1: 72 } ];
+const ROAD_W = 9;
+const BOUNDS = { x0: -104, x1: 104, z0: -104, z1: 71 };
+const BAY = { x0: 82, x1: 130, z0: -80, z1: -22 };
+
+const World = (() => {
+  let renderer, scene, camera, sun, hemi, clock;
+  const colliders = []; // {x0,x1,z0,z1,h}
+  const citizens = {}; // caseId -> {group, beacon, ring, pos}
+  const dyn = {};      // per-consequence objects
+  const S = { yaw: 0.77, pitch: 0.42, dist: 12, keys: {}, paused: false, t: 0.18, reduceMotion: false, quality: 'high', joy: [0, 0] };
+  let player, legs = [], walkPhase = 0, playerYaw = Math.PI;
+  let peds, pedHeads, pedData = [], cars, carTops, carData = [];
+  let bldgMat, lampMat, beaconMats = [];
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const listeners = { near: [], visit: [] };
+  let nearCase = null; const visited = new Set();
+  const R = DS.rng(20261128);
+
+  const lam = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
+  function box(w, h, d, mat, x, y, z, parent = scene, cast = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
+  }
+  function addCollider(x, z, w, d, h = 10) { colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h }); }
+
+  function onRoad(x0, x1, z0, z1, m = 1.5) {
+    for (const r of ROADS_H) if (z1 > r.z - ROAD_W / 2 - m && z0 < r.z + ROAD_W / 2 + m && x1 > r.x0 && x0 < r.x1) return true;
+    for (const r of ROADS_V) if (x1 > r.x - ROAD_W / 2 - m && x0 < r.x + ROAD_W / 2 + m && z1 > r.z0 && z0 < r.z1) return true;
+    return false;
+  }
+  function inDistrict(x0, x1, z0, z1, m = 3) { return DISTRICTS.find((d) => x1 > d.x - d.rx - m && x0 < d.x + d.rx + m && z1 > d.z - d.rz - m && z0 < d.z + d.rz + m); }
+  function nearestDistrict(x, z) { let b = null, bd = 1e9; DISTRICTS.forEach((d) => { const dd = Math.hypot(d.x - x, d.z - z); if (dd < bd) { bd = dd; b = d; } }); return [b, bd]; }
+
+  function signTexture(lines, w = 512, h = 160, bg = '#0e1726', fg = '#e8edf4', accent = '#ffc531') {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = accent; g.fillRect(0, 0, w, 10);
+    g.fillStyle = accent; g.font = '600 26px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'top';
+    g.fillText(lines[0].toUpperCase(), 22, 26);
+    g.fillStyle = fg; g.font = '700 62px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(lines[1], 20, 58);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+  function addSign(lines, x, z, faceX, faceZ, scale = 1, h = 4.2, colors) {
+    const tex = signTexture(lines, 512, 160, ...(colors || []));
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 6), lam(0x2a3448)); pole.position.y = h / 2; g.add(pole);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(4.8 * scale, 1.5 * scale), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    p.position.y = h + 0.6 * scale; g.add(p); g.position.set(x, 0, z); g.lookAt(faceX, 0, faceZ); scene.add(g); return g;
+  }
+  function person(bodyColor, skin = 0xe0b89a, scale = 1) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 1.05, 10), lam(bodyColor)); body.position.y = 1.25; body.castShadow = true; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), lam(skin)); head.position.y = 2.05; head.castShadow = true; g.add(head);
+    const lg = [];
+    for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.24), lam(0x253046)); l.geometry.translate(0, -0.375, 0); l.position.set(0.17 * s, 0.75, 0); l.castShadow = true; g.add(l); lg.push(l); }
+    g.scale.setScalar(scale); g.userData.legs = lg; return g;
+  }
+
+  function windowTextures() {
+    const mk = (emissive) => {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = emissive ? '#000' : '#fff'; g.fillRect(0, 0, 64, 128);
+      for (let r = 0; r < 8; r++) for (let k = 0; k < 4; k++) {
+        const on = ((r * 7 + k * 13) % 5) !== 0;
+        g.fillStyle = emissive ? (on ? '#ffd88a' : '#000') : '#a9b6c6';
+        g.fillRect(6 + k * 14, 16 + r * 14, 8, 8);
+      }
+      const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t;
+    };
+    return [mk(false), mk(true)];
+  }
+
+  function buildGround() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), lam(0xaebba3)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    const roadMat = lam(0x3b4251), walkMat = lam(0xd3d5cc), lineMat = lam(0xf1e3a0);
+    const flat = (w, d, mat, x, z, y = 0.02) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
+    ROADS_H.forEach((r) => { const L = r.x1 - r.x0, cx = (r.x0 + r.x1) / 2; flat(L, ROAD_W + 4, walkMat, cx, r.z, 0.015); flat(L, ROAD_W, roadMat, cx, r.z, 0.03); });
+    ROADS_V.forEach((r) => { const L = r.z1 - r.z0, cz = (r.z0 + r.z1) / 2; flat(ROAD_W + 4, L, walkMat, r.x, cz, 0.016); flat(ROAD_W, L, roadMat, r.x, cz, 0.031); });
+    // dashed centre lines (instanced)
+    const dashes = []; ROADS_H.forEach((r) => { for (let x = r.x0 + 3; x < r.x1 - 2; x += 6) if (!ROADS_V.some((v) => Math.abs(v.x - x) < 6)) dashes.push([x, r.z, 0]); });
+    ROADS_V.forEach((r) => { for (let z = r.z0 + 3; z < r.z1 - 2; z += 6) if (!ROADS_H.some((h) => Math.abs(h.z - z) < 6)) dashes.push([r.x, z, 1]); });
+    const dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.2, 0.22), lineMat, dashes.length);
+    dashes.forEach(([x, z, v], i) => { tmpQ.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, v ? Math.PI / 2 : 0)); tmpM.compose(tmpP.set(x, 0.045, z), tmpQ, tmpS.set(1, 1, 1)); dm.setMatrixAt(i, tmpM); });
+    scene.add(dm);
+    // plaza
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(21, 48), lam(0xd9d2c2)); plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.05; plaza.receiveShadow = true; scene.add(plaza);
+    const inner = new THREE.Mesh(new THREE.RingGeometry(7, 8, 48), lam(0xffc531)); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.06; scene.add(inner);
+    // district squares
+    DISTRICTS.forEach((d) => { const m = flat(d.rx * 2 - 2, d.rz * 2 - 2, lam(new THREE.Color(d.pal[2]).lerp(new THREE.Color(0xffffff), 0.55)), d.x, d.z, 0.05); m.receiveShadow = true; });
+    // water: river + bay
+    const water = lam(0x3f7fa8, { emissive: 0x0d2233 });
+    flat(420, 40, water, 0, 94, 0.07); flat(BAY.x1 - BAY.x0, BAY.z1 - BAY.z0, water, (BAY.x0 + BAY.x1) / 2, (BAY.z0 + BAY.z1) / 2, 0.07);
+    const quay = lam(0x8a8f99); box(420, 0.5, 1.2, quay, 0, 0, 73.4, scene, false); box(1.2, 0.5, BAY.z1 - BAY.z0, quay, BAY.x0 - 0.6, 0, (BAY.z0 + BAY.z1) / 2, scene, false);
+    colliders.push({ x0: BAY.x0 - 1, x1: BAY.x1, z0: BAY.z0, z1: BAY.z1, h: 0.4 });
+  }
+
+  function buildBuildings() {
+    const [map, emap] = windowTextures();
+    bldgMat = new THREE.MeshLambertMaterial({ map, emissiveMap: emap, emissive: 0xffffff, emissiveIntensity: 0 });
+    const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+    const uv = geo.attributes.uv; for (let i = 8; i < 16; i++) uv.setXY(i, 0.5, 0.98); uv.needsUpdate = true;
+    const list = [];
+    const neutral = [0xc9c3b6, 0xb7c0c8, 0xd4cbbd, 0xaab4bf, 0xc2b8c9, 0xbfc9b6];
+    for (let gx = -98; gx <= 98; gx += 11) for (let gz = -98; gz <= 66; gz += 11) {
+      const x = gx + R.uniform(-2, 2), z = gz + R.uniform(-2, 2), w = R.uniform(6, 9), d = R.uniform(6, 9);
+      const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
+      if (x0 < BOUNDS.x0 + 2 || x1 > BOUNDS.x1 - 2 || z0 < BOUNDS.z0 + 2 || z1 > BOUNDS.z1 - 1) continue;
+      if (onRoad(x0, x1, z0, z1)) continue;
+      if (Math.hypot(x, z) < 27) continue;
+      if (inDistrict(x0, x1, z0, z1)) continue;
+      if (x1 > BAY.x0 - 3 && z1 > BAY.z0 && z0 < BAY.z1) continue;
+      if (Math.abs(x) > 92 && Math.abs(z) < 14) continue; // gates
+      const [nd, dist] = nearestDistrict(x, z);
+      let color, h;
+      if (dist < 34) { color = R.pick(nd.pal); h = nd.id === 'court' ? R.uniform(5, 9) : R.uniform(6, 15); }
+      else if (Math.hypot(x, z) < 48) { color = R.pick(neutral); h = R.uniform(13, 30); }
+      else { color = R.pick(neutral); h = R.uniform(5, 14); }
+      list.push({ x, z, w, d, h, color });
+    }
+    const im = new THREE.InstancedMesh(geo, bldgMat, list.length); im.castShadow = true; im.receiveShadow = true;
+    const col = new THREE.Color();
+    list.forEach((b, i) => { tmpM.compose(tmpP.set(b.x, 0, b.z), tmpQ.identity(), tmpS.set(b.w, b.h, b.d)); im.setMatrixAt(i, tmpM); im.setColorAt(i, col.set(b.color)); addCollider(b.x, b.z, b.w, b.d, b.h); });
+    im.instanceColor.needsUpdate = true; scene.add(im);
+    // roofs
+    const rim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lam(0x5d6577), list.length); rim.castShadow = true;
+    list.forEach((b, i) => { tmpM.compose(tmpP.set(b.x, b.h + 0.15, b.z), tmpQ.identity(), tmpS.set(b.w * 0.9, 0.3, b.d * 0.9)); rim.setMatrixAt(i, tmpM); });
+    scene.add(rim);
+    return list;
+  }
+
+  function buildTreesLamps() {
+    const spots = [];
+    ROADS_H.forEach((r) => { for (let x = r.x0 + 6; x < r.x1 - 4; x += 13) for (const s of [-1, 1]) spots.push([x + R.uniform(-1, 1), r.z + s * 7.2]); });
+    ROADS_V.forEach((r) => { for (let z = r.z0 + 6; z < r.z1 - 4; z += 13) for (const s of [-1, 1]) spots.push([r.x + s * 7.2, z + R.uniform(-1, 1)]); });
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 9) spots.push([Math.cos(a) * 19, Math.sin(a) * 19]);
+    const trees = spots.filter(([x, z]) => !onRoad(x - 0.6, x + 0.6, z - 0.6, z + 0.6, 0.3) && !colliders.some((c) => x > c.x0 - 1 && x < c.x1 + 1 && z > c.z0 - 1 && z < c.z1 + 1) && !inDistrict(x, x, z, z, 0) && !(x > BAY.x0 - 2 && z > BAY.z0 && z < BAY.z1) && z < 71);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.24, 1.6, 6), lam(0x7a5a3e), trees.length);
+    const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 3.4, 7), lam(0x5f9a62), trees.length); crown.castShadow = true; trunk.castShadow = true;
+    const col = new THREE.Color();
+    trees.forEach(([x, z], i) => { const s = R.uniform(0.8, 1.25); tmpM.compose(tmpP.set(x, 0.8 * s, z), tmpQ.identity(), tmpS.set(s, s, s)); trunk.setMatrixAt(i, tmpM); tmpM.compose(tmpP.set(x, (1.6 + 1.7) * s, z), tmpQ.identity(), tmpS.set(s, s, s)); crown.setMatrixAt(i, tmpM); crown.setColorAt(i, col.setHSL(0.3 + R.uniform(-0.04, 0.05), 0.35, 0.42 + R.uniform(-0.06, 0.06))); colliders.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 3 }); });
+    crown.instanceColor.needsUpdate = true; scene.add(trunk, crown);
+    const lamps = [];
+    ROADS_H.forEach((r) => { for (let x = r.x0 + 10; x < r.x1; x += 20) lamps.push([x, r.z + 5.6]); });
+    ROADS_V.forEach((r) => { for (let z = r.z0 + 10; z < r.z1; z += 20) lamps.push([r.x - 5.6, z]); });
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 4.4, 5), lam(0x30394a), lamps.length);
+    lampMat = new THREE.MeshLambertMaterial({ color: 0xfff2c4, emissive: 0xffd47a, emissiveIntensity: 0.1 });
+    const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 8, 6), lampMat, lamps.length);
+    lamps.forEach(([x, z], i) => { tmpM.compose(tmpP.set(x, 2.2, z), tmpQ.identity(), tmpS.set(1, 1, 1)); pole.setMatrixAt(i, tmpM); tmpM.compose(tmpP.set(x, 4.5, z), tmpQ.identity(), tmpS.set(1, 1, 1)); bulb.setMatrixAt(i, tmpM); });
+    scene.add(pole, bulb);
+  }
+
+  function buildLandmarks() {
+    // Bureau HQ in the plaza
+    const navy = lam(0x24365a), yel = lam(0xffc531);
+    box(12, 20, 10, navy, 13, 0, -13); box(12.2, 1.2, 10.2, yel, 13, 13, -13, scene, false); box(4, 3, 0.4, lam(0x9fc4e8, { emissive: 0x1b3550 }), 13, 0, -7.9, scene, false);
+    addCollider(13, -13, 12, 10, 20);
+    addSign(['City Data Bureau', 'Bureau HQ'], 6.5, -7, 0, 6, 0.9, 3.4);
+    // central data obelisk
+    const ob = box(1.6, 7, 1.6, lam(0x1d2d48, { emissive: 0x0a1424 }), 0, 0, 0); addCollider(0, 0, 2.4, 2.4, 7);
+    dyn.obelisk = box(1.7, 0.5, 1.7, lam(0xffc531, { emissive: 0x3a2a00 }), 0, 7, 0, scene, false);
+    // borough gates (next builds)
+    for (const s of [-1, 1]) {
+      const x = s * 101; const gate = lam(0xff8a3d);
+      for (let k = -3; k <= 3; k++) box(0.5, 1.2, 1.1, k % 2 ? gate : lam(0xf2f2f2), x, 0, k * 1.3, scene, false);
+      addCollider(x, 0, 2, 12, 2);
+      addSign(s < 0 ? ['Foundations borough · next build', 'Workshop Alley'] : ['Scale & Ship borough · next build', 'Warehouse Docks'], x - s * 3, 7, x - s * 20, 7, 0.9, 3.2, ['#2b1a0c', '#ffe9d6', '#ff8a3d']);
+    }
+    // district signs
+    DISTRICTS.forEach((d) => { const sx = d.x - d.rx + 3.5, sz = d.z + (d.z < 0 ? d.rz - 3 : -d.rz + 3); addSign([d.borough + ' borough', d.name], sx, sz, d.x, d.z + (d.z < 0 ? 30 : -30), 0.95, 3.6); });
+
+    // Chance Market: Harbour Savings bank with alert board and a queue
+    const bx = -71, bz = -61; box(11, 9, 8, lam(0xf3eee4), bx, 0, bz); box(11.4, 0.8, 8.4, lam(0xd27e6c), bx, 9, bz, scene, false);
+    for (let k = -2; k <= 2; k++) box(0.6, 7, 0.6, lam(0xffffff), bx + k * 2.2, 0, bz + 4.3);
+    addCollider(bx, bz, 11.4, 9.4, 9);
+    const alertMat = new THREE.MeshBasicMaterial({ color: 0xff4b3e }); dyn.bankAlert = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.3), alertMat); dyn.bankAlert.position.set(bx, 10.6, bz + 4.25); scene.add(dyn.bankAlert);
+    dyn.bankAlertMat = alertMat;
+    dyn.bankQueue = []; for (let i = 0; i < 9; i++) { const p = person([0x6b7fa8, 0xa86b6b, 0x7aa86b, 0x9a7ab0][i % 4]); p.position.set(bx + 3 - i * 1.05, 0, bz + 6.5 + (i % 2) * 0.3); p.rotation.y = Math.PI / 2; scene.add(p); dyn.bankQueue.push(p); }
+
+    // Bootstrap Bazaar: stalls
+    dyn.stalls = []; dyn.lanterns = [];
+    const stallCols = [0xd6a043, 0xc9563f, 0x4b9ba7, 0x8c82ad, 0x67bd94, 0xe2b45c];
+    const stall = (x, z, c, hidden) => { const g = new THREE.Group(); box(3, 1, 2, lam(0x8a6a4a), 0, 0, 0, g); box(3.4, 0.25, 2.4, lam(c), 0, 2.6, 0, g); for (const sx of [-1.5, 1.5]) box(0.15, 2.6, 0.15, lam(0x5a4632), sx, 0, -1, g); g.position.set(x, 0, z); g.visible = !hidden; scene.add(g); return g; };
+    [[-9, -71], [-9, -66], [-9, -61], [9, -71], [9, -66], [9, -61]].forEach(([x, z], i) => { dyn.stalls.push(stall(x, z, stallCols[i], i >= 3)); addCollider(x, z, 3.2, 2.2, 2); });
+    const lanMat = new THREE.MeshBasicMaterial({ color: 0xffcf6a });
+    for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), lanMat); const t = i / 25; m.position.set(-9 + 18 * t, 4.2 - Math.sin(t * Math.PI) * 0.8, -75); m.visible = false; scene.add(m); dyn.lanterns.push(m); }
+
+    // Bayes Bay: claw-machine arcade on the quay
+    const ax = 74, az = -40; box(5, 4.4, 4, lam(0x4b9ba7), ax, 0, az); addCollider(ax, az, 5, 4, 4.4);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 1.4), new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55 })); glass.position.set(ax - 1.2, 2.2, az + 2.4); scene.add(glass);
+    box(1.6, 1.3, 1.4, lam(0xff6f9a), ax - 1.2, 0, az + 2.4);
+    dyn.arcadeSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1), new THREE.MeshBasicMaterial({ color: 0x55606f })); dyn.arcadeSign.position.set(ax, 5.1, az + 2.05); scene.add(dyn.arcadeSign);
+    dyn.balloons = []; for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), lam([0xff6f61, 0xffc531, 0x56b4e9, 0x3fd69a, 0xcc79a7, 0xe69f00][i])); b.position.set(ax - 2.4 + i * 0.95, 6.3 + (i % 2) * 0.5, az + 2.2); b.visible = false; scene.add(b); dyn.balloons.push(b); }
+
+    // Linear Lane: riverside terrace; fair-rent tags appear after the case
+    dyn.rentTags = [];
+    // Courthouse with columns and the traffic camera
+    const cx = 71, cz = 61; box(14, 7, 8, lam(0xe7dbc0), cx, 0, cz); const ped = new THREE.Mesh(new THREE.ConeGeometry(8.6, 2.6, 4), lam(0xc8b693)); ped.rotation.y = Math.PI / 4; ped.scale.set(1, 1, 0.62); ped.position.set(cx, 8.3, cz); ped.castShadow = true; scene.add(ped);
+    for (let k = -3; k <= 3; k++) box(0.7, 6.4, 0.7, lam(0xffffff), cx + k * 2, 0, cz - 4.6);
+    addCollider(cx, cz, 14.4, 10, 9);
+    box(0.2, 5, 0.2, lam(0x30394a), 52, 0, 44); box(0.9, 0.6, 0.6, lam(0x30394a), 52, 5, 44, scene, false);
+    dyn.camLight = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff4b3e })); dyn.camLight.position.set(52, 5.3, 44.35); scene.add(dyn.camLight);
+    addCollider(52, 44, 0.6, 0.6, 5);
+    dyn.docks = new THREE.Group(); scene.add(dyn.docks); dyn.trips = null;
+  }
+
+  function buildCitizens(cases) {
+    const diffCol = { 1: 0x3fd69a, 2: 0xffc531, 3: 0xff6f61 };
+    cases.forEach((c) => {
+      const d = DISTRICTS.find((x) => x.id === c.district);
+      const p = person(c.coat || 0x3a6ea5, c.skin || 0xd9b08c, 1.05);
+      const px = d.x + (c.spot ? c.spot[0] : 4), pz = d.z + (c.spot ? c.spot[1] : 3);
+      p.position.set(px, 0, pz); p.rotation.y = Math.atan2(d.x - px, d.z - pz); scene.add(p);
+      const bm = new THREE.MeshLambertMaterial({ color: diffCol[c.difficulty], emissive: diffCol[c.difficulty], emissiveIntensity: 0.55 }); beaconMats.push(bm);
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.62), bm); beacon.position.set(px, 4.1, pz); scene.add(beacon);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.75, 32), new THREE.MeshBasicMaterial({ color: diffCol[c.difficulty], transparent: true, opacity: 0.75 })); ring.rotation.x = -Math.PI / 2; ring.position.set(px, 0.08, pz); scene.add(ring);
+      addCollider(px, pz, 1, 1, 2.2);
+      citizens[c.id] = { group: p, beacon, ring, pos: [px, pz], c };
+    });
+  }
+
+  function buildCrowd() {
+    const N = 42; const roads = [...ROADS_H.map((r) => ({ h: 1, r })), ...ROADS_V.map((r) => ({ h: 0, r }))];
+    peds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.36, 1.5, 7), lam(0xffffff), N); pedHeads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.26, 8, 6), lam(0xd8b493), N);
+    peds.castShadow = true; const col = new THREE.Color();
+    for (let i = 0; i < N; i++) { const rd = R.pick(roads); const len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0; pedData.push({ rd, s: R.uniform(0, len), side: R.pick([-1, 1]) * R.uniform(5.2, 6.2), v: R.uniform(1, 1.6) * R.pick([-1, 1]), len }); peds.setColorAt(i, col.setHSL(R.u(), 0.35, 0.5)); }
+    peds.instanceColor.needsUpdate = true; scene.add(peds, pedHeads);
+    const C = 16; cars = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 1, 3.8), lam(0xffffff), C); carTops = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.7, 2), lam(0x2b3446), C); cars.castShadow = true;
+    const carCols = [0xff6f61, 0x56b4e9, 0xffc531, 0xf2f2f2, 0x3fd69a, 0x8c82ad, 0x2b3446];
+    for (let i = 0; i < C; i++) { const rd = R.pick(roads); const len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0; const dir = R.pick([-1, 1]); carData.push({ rd, s: R.uniform(0, len), dir, lane: dir * 2.2, v: R.uniform(6, 10), len }); cars.setColorAt(i, col.set(R.pick(carCols))); }
+    cars.instanceColor.needsUpdate = true; scene.add(cars, carTops);
+  }
+  function roadPos(rd, s, off) { return rd.h ? [rd.r.x0 + s, rd.r.z + off] : [rd.r.x + off, rd.r.z0 + s]; }
+  function updateCrowd(dt, time) {
+    pedData.forEach((p, i) => {
+      p.s += p.v * dt; if (p.s < 0 || p.s > p.len) { p.v *= -1; p.s = DS.clamp(p.s, 0, p.len); }
+      const [x, z] = roadPos(p.rd, p.s, p.side); const bob = S.reduceMotion ? 0 : Math.abs(Math.sin(time * 6 + i)) * 0.08;
+      tmpM.compose(tmpP.set(x, 0.75 + bob, z), tmpQ.identity(), tmpS.set(1, 1, 1)); peds.setMatrixAt(i, tmpM);
+      tmpM.compose(tmpP.set(x, 1.75 + bob, z), tmpQ.identity(), tmpS.set(1, 1, 1)); pedHeads.setMatrixAt(i, tmpM);
+    });
+    peds.instanceMatrix.needsUpdate = true; pedHeads.instanceMatrix.needsUpdate = true;
+    carData.forEach((c, i) => {
+      c.s += c.v * c.dir * dt; if (c.s > c.len) c.s -= c.len; if (c.s < 0) c.s += c.len;
+      const [x, z] = roadPos(c.rd, c.s, c.lane); const ang = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
+      tmpQ.setFromAxisAngle(UP, ang); tmpM.compose(tmpP.set(x, 0.75, z), tmpQ, tmpS.set(1, 1, 1)); cars.setMatrixAt(i, tmpM);
+      tmpM.compose(tmpP.set(x, 1.55, z), tmpQ, tmpS.set(1, 1, 1)); carTops.setMatrixAt(i, tmpM);
+    });
+    cars.instanceMatrix.needsUpdate = true; carTops.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ---------------- consequences ---------------- */
+  function applyConsequence(caseId, st) {
+    const c = citizens[caseId]; if (c) { c.beacon.material.color.set(0xffc531); c.beacon.material.emissive.set(0xffc531); c.beacon.scale.setScalar(0.6); c.ring.material.color.set(0xffc531); c.ring.material.opacity = 0.35; }
+    if (caseId === 'bank') { dyn.bankAlertMat.color.set(0x3fd69a); dyn.bankQueue.forEach((p, i) => { p.visible = i < 2; }); }
+    if (caseId === 'claw') { dyn.arcadeSign.material.color.set(0xffc531); dyn.balloons.forEach((b) => (b.visible = true)); }
+    if (caseId === 'boot') { dyn.stalls.forEach((s) => (s.visible = true)); dyn.lanterns.forEach((l) => (l.visible = true)); }
+    if (caseId === 'camera') { dyn.camLight.material.color.set(0x3fd69a); }
+    if (caseId === 'rent' && !dyn.rentTags.length) {
+      const fit = st && st.fit ? st.fit : { a: 2000, b: -200 };
+      [[-70, 64, 0.4], [-60, 40, 1.6], [-48, 64, 2.6]].forEach(([x, z, km]) => {
+        const g = addSign(['Fair rent · ' + km.toFixed(1) + ' km from river', '£' + Math.round(fit.a + fit.b * km).toLocaleString('en-GB') + ' pcm'], x, z, -60, 52, 0.6, 2.2, ['#1c1a2e', '#f0ecff', '#bdb4dd']);
+        dyn.rentTags.push(g);
+      });
+    }
+    if (caseId === 'docks' && st && st.centres) {
+      while (dyn.docks.children.length) dyn.docks.remove(dyn.docks.children[0]);
+      const toW = (p) => [-21 + 42 * p[0], 44 + 26 * p[1]];
+      st.centres.forEach((cc) => {
+        const [x, z] = toW(cc); const g = new THREE.Group();
+        box(3.6, 0.15, 1.4, lam(0x2b3446), 0, 0, 0, g, false);
+        for (let k = -1; k <= 1; k++) { const w1 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 6, 14), lam(0x3fd69a)); w1.position.set(k * 1.1, 0.42, -0.35); g.add(w1); const w2 = w1.clone(); w2.position.z = 0.35; g.add(w2); box(0.08, 0.5, 0.8, lam(0x3fd69a), k * 1.1, 0.3, 0, g, false); }
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6), lam(0x3fd69a)); post.position.set(-2, 1.3, 0); g.add(post);
+        g.position.set(x, 0, z); dyn.docks.add(g);
+      });
+      if (st.points) {
+        if (dyn.trips) scene.remove(dyn.trips);
+        const pts = st.points.filter((p) => p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1);
+        const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.22, 6), new THREE.MeshBasicMaterial({ color: 0x3fd69a, transparent: true, opacity: 0.7 }), pts.length);
+        tmpQ.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+        pts.forEach((p, i) => { const [x, z] = toW(p); tmpM.compose(tmpP.set(x, 0.09, z), tmpQ, tmpS.set(1, 1, 1)); im.setMatrixAt(i, tmpM); });
+        dyn.trips = im; scene.add(im);
+      }
+    }
+  }
+
+  /* ---------------- input ---------------- */
+  function bindInput(canvas) {
+    addEventListener('keydown', (e) => { if (e.target.matches && e.target.matches('input, textarea')) return; S.keys[e.code] = true; });
+    addEventListener('keyup', (e) => { S.keys[e.code] = false; });
+    addEventListener('blur', () => { S.keys = {}; });
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
+    canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; S.yaw -= (e.clientX - drag.x) * 0.0055; S.pitch = DS.clamp(S.pitch + (e.clientY - drag.y) * 0.004, 0.12, 1.15); drag.x = e.clientX; drag.y = e.clientY; });
+    canvas.addEventListener('pointerup', () => { drag = null; });
+    canvas.addEventListener('pointercancel', () => { drag = null; });
+    canvas.addEventListener('wheel', (e) => { S.dist = DS.clamp(S.dist + e.deltaY * 0.01, 6, 22); e.preventDefault(); }, { passive: false });
+    const joy = document.getElementById('joy'); const knob = joy.querySelector('i');
+    let jid = null;
+    const jmove = (e) => { const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const m = Math.hypot(dx, dy), lim = 44; if (m > lim) { dx *= lim / m; dy *= lim / m; } knob.style.transform = `translate(${dx}px, ${dy}px)`; S.joy = [dx / lim, dy / lim]; };
+    joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; joy.setPointerCapture(jid); jmove(e); });
+    joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) jmove(e); });
+    const jend = () => { jid = null; S.joy = [0, 0]; knob.style.transform = ''; };
+    joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
+  }
+
+  function collide(x, z, r = 0.7) {
+    for (const c of colliders) {
+      if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) {
+        const dl = x - (c.x0 - r), dr = c.x1 + r - x, dt = z - (c.z0 - r), db = c.z1 + r - z; const m = Math.min(dl, dr, dt, db);
+        if (m === dl) x = c.x0 - r; else if (m === dr) x = c.x1 + r; else if (m === dt) z = c.z0 - r; else z = c.z1 + r;
+      }
+    }
+    return [DS.clamp(x, BOUNDS.x0, BOUNDS.x1), DS.clamp(z, BOUNDS.z0, BOUNDS.z1)];
+  }
+  function rayBlock(o, d, maxT) {
+    let best = maxT;
+    for (const c of colliders) {
+      if (c.h < 2.5) continue;
+      let t0 = 0, t1 = best; const mins = [c.x0, 0, c.z0], maxs = [c.x1, c.h, c.z1], oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z]; let hit = true;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(dd[k]) < 1e-9) { if (oo[k] < mins[k] || oo[k] > maxs[k]) { hit = false; break; } continue; }
+        let a = (mins[k] - oo[k]) / dd[k], b = (maxs[k] - oo[k]) / dd[k]; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) { hit = false; break; }
+      }
+      if (hit && t0 < best) best = t0;
+    }
+    return best;
+  }
+
+  function updatePlayer(dt, time) {
+    let fx = 0, fz = 0; const k = S.keys;
+    if (!S.paused) {
+      if (k.KeyW || k.ArrowUp) fz -= 1; if (k.KeyS || k.ArrowDown) fz += 1; if (k.KeyA) fx -= 1; if (k.KeyD) fx += 1;
+      if (k.ArrowLeft) S.yaw += dt * 1.8; if (k.ArrowRight) S.yaw -= dt * 1.8;
+      fx += S.joy[0]; fz += S.joy[1];
+    }
+    const m = Math.hypot(fx, fz); let moving = m > 0.05;
+    if (moving) {
+      const run = k.ShiftLeft || k.ShiftRight || m > 0.95 && S.joy[0] ** 2 + S.joy[1] ** 2 > 0.9;
+      const sp = (run ? 13 : 7.2) * Math.min(1, m) * dt; fx /= m; fz /= m;
+      const sy = Math.sin(S.yaw), cy = Math.cos(S.yaw);
+      const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
+      const [nx, nz] = collide(player.position.x + wx * sp, player.position.z + wz * sp);
+      player.position.x = nx; player.position.z = nz;
+      const target = Math.atan2(wx, wz); let dlt = target - playerYaw; while (dlt > Math.PI) dlt -= 2 * Math.PI; while (dlt < -Math.PI) dlt += 2 * Math.PI; playerYaw += dlt * Math.min(1, dt * 12);
+      walkPhase += dt * (run ? 14 : 9);
+    }
+    player.rotation.y = playerYaw;
+    const sw = moving && !S.reduceMotion ? Math.sin(walkPhase) * 0.6 : 0; legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
+    // camera
+    const tgt = new THREE.Vector3(player.position.x, 2.2, player.position.z);
+    const dir = new THREE.Vector3(Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), Math.cos(S.yaw) * Math.cos(S.pitch));
+    const t = rayBlock(tgt, dir, S.dist); const dist = Math.max(2.5, t * 0.92);
+    camera.position.copy(tgt).addScaledVector(dir, dist); camera.lookAt(tgt);
+    // shadows follow player
+    sun.target.position.set(player.position.x, 0, player.position.z); sun.position.set(player.position.x + sunDir.x * 60, sunDir.y * 60, player.position.z + sunDir.z * 60);
+    // proximity
+    let near = null, nd = 5.8; Object.values(citizens).forEach((c) => { const d = Math.hypot(c.pos[0] - player.position.x, c.pos[1] - player.position.z); if (d < nd) { nd = d; near = c.c; } });
+    if (near !== nearCase) { nearCase = near; listeners.near.forEach((f) => f(near)); }
+    DISTRICTS.forEach((d) => { if (!visited.has(d.id) && Math.abs(player.position.x - d.x) < d.rx && Math.abs(player.position.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); } });
+  }
+
+  const sunDir = new THREE.Vector3(0.5, 0.8, 0.3);
+  const C_DAY = new THREE.Color(0x9fcbe9), C_DUSK = new THREE.Color(0xf2a47c), C_NIGHT = new THREE.Color(0x0f1a30), C_TMP = new THREE.Color();
+  function updateSky(dt) {
+    if (!S.reduceMotion) S.t = (S.t + dt / 420) % 1;
+    const t = S.reduceMotion ? 0.18 : S.t;
+    const ang = t < 0.72 ? (t / 0.72) * Math.PI : Math.PI + ((t - 0.72) / 0.28) * Math.PI;
+    const elev = Math.sin(ang); const day = THREE.MathUtils.smoothstep(elev, -0.12, 0.3); const dusk = Math.exp(-(((elev - 0.05) / 0.16) ** 2));
+    sunDir.set(Math.cos(ang) * 0.8, Math.max(0.15, elev), 0.45).normalize();
+    C_TMP.copy(C_NIGHT).lerp(C_DAY, day).lerp(C_DUSK, dusk * 0.55); scene.background.copy(C_TMP); scene.fog.color.copy(C_TMP);
+    sun.intensity = 0.08 + 0.52 * day; sun.color.copy(new THREE.Color(0xffffff).lerp(C_DUSK, dusk * 0.6));
+    hemi.intensity = 0.32 + 0.33 * day;
+    const night = 1 - day; bldgMat.emissiveIntensity = night * 0.85; lampMat.emissiveIntensity = 0.1 + night * 1.6;
+    return night;
+  }
+
+  let last = 0, running = false, frameHooks = [], pausedFrames = 0;
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; const time = now / 1000;
+    frameHooks.forEach((f) => f(dt));
+    if (S.paused && (++pausedFrames % 10)) { requestAnimationFrame(loop); return; }
+    updatePlayer(dt, time); updateCrowd(dt, time); updateSky(dt);
+    Object.values(citizens).forEach((c, i) => { c.beacon.rotation.y += dt * 1.5; c.beacon.position.y = 4.1 + (S.reduceMotion ? 0 : Math.sin(time * 2 + i) * 0.18); });
+    if (dyn.bankAlertMat && dyn.bankAlertMat.color.getHex() === 0xff4b3e) dyn.bankAlert.visible = S.reduceMotion || Math.sin(time * 5) > -0.3;
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  function setQuality(q) { S.quality = q; renderer.setPixelRatio(q === 'low' ? 1 : Math.min(devicePixelRatio || 1, 1.75)); renderer.shadowMap.enabled = q !== 'low'; sun.castShadow = q !== 'low'; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); resize(); }
+
+  function init(canvas, cases) {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fcbe9); scene.fog = new THREE.Fog(0x9fcbe9, 90, 230);
+    camera = new THREE.PerspectiveCamera(55, 1, 0.3, 400);
+    hemi = new THREE.HemisphereLight(0xdfefff, 0x8a8f78, 0.8); scene.add(hemi);
+    sun = new THREE.DirectionalLight(0xffffff, 0.85); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 }); sun.shadow.bias = -0.0008; scene.add(sun, sun.target);
+    buildGround(); buildBuildings(); buildLandmarks(); buildCitizens(cases); buildTreesLamps(); buildCrowd();
+    player = person(0x24365a, 0xc99a78, 1); legs = player.userData.legs;
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.06), new THREE.MeshBasicMaterial({ color: 0xffc531 })); badge.position.set(0.12, 1.45, 0.42); player.add(badge);
+    player.position.set(-4, 0, 14); scene.add(player); S.yaw = 0.77; playerYaw = Math.atan2(-Math.sin(0.77), -Math.cos(0.77));
+    bindInput(canvas); addEventListener('resize', resize); setQuality(S.quality);
+    running = true; requestAnimationFrame((t) => { last = t; loop(t); });
+  }
+  function teleport(d) { player.position.set(d.x + (d.rx > 16 ? 0 : -3), 0, d.z + (d.z < 0 ? 6 : -6)); S.yaw = d.z < 0 ? 0 : Math.PI; }
+
+  return {
+    S, init, setQuality, applyConsequence, teleport, citizens, visited, listeners, frameHooks,
+    get player() { return player; }, get nearCase() { return nearCase; },
+    markVisited: (id) => visited.add(id),
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+  };
+})();
+/* ===================== UI kit: DOM, charts, choice blocks ===================== */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  kids.flat(Infinity).forEach((k) => { if (k == null || k === false) return; e.append(k.nodeType ? k : document.createTextNode(String(k))); });
+  return e;
+}
+const F = {
+  pct: (x, d = 1) => (x * 100).toFixed(d) + '%',
+  gbp: (x) => (x < 0 ? '−£' : '£') + Math.abs(Math.round(x)).toLocaleString('en-GB'),
+  n: (x, d = 2) => Number(x).toFixed(d),
+  int: (x) => Math.round(x).toLocaleString('en-GB'),
+};
+const COL = {};
+function readTokens() { const cs = getComputedStyle(document.documentElement); ['paper', 'muted', 'line', 'signal', 'go', 'stop', 'info', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'ink', 'ink-2', 'ink-3'].forEach((k) => (COL[k] = cs.getPropertyValue('--' + k).trim())); }
+function alpha(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+
+function niceStep(range, n) { const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+
+/* Canvas chart with linear/log axes, theme colours, drag hooks, auto-resize */
+function Plot(parent, o) {
+  const p = Object.assign({ height: 240, x: [0, 1], y: [0, 1], xlog: false, ylog: false, m: { l: 54, r: 14, t: 12, b: 38 }, xfmt: (v) => +v.toPrecision(3), yfmt: (v) => +v.toPrecision(3), xlabel: '', ylabel: '', grid: true }, o);
+  const c = h('canvas', { class: 'plot', role: 'img', 'aria-label': o.aria || 'chart' }); parent.append(c);
+  const g = c.getContext('2d'); p.c = c; p.g = g; let lastFn = null;
+  const T = (v, log) => (log ? Math.log10(Math.max(v, 1e-12)) : v);
+  p.sx = (v) => p.m.l + (T(v, p.xlog) - T(p.x[0], p.xlog)) / (T(p.x[1], p.xlog) - T(p.x[0], p.xlog)) * (p.w - p.m.l - p.m.r);
+  p.sy = (v) => p.h - p.m.b - (T(v, p.ylog) - T(p.y[0], p.ylog)) / (T(p.y[1], p.ylog) - T(p.y[0], p.ylog)) * (p.h - p.m.t - p.m.b);
+  p.ix = (px) => { const f = (px - p.m.l) / (p.w - p.m.l - p.m.r); const v = T(p.x[0], p.xlog) + f * (T(p.x[1], p.xlog) - T(p.x[0], p.xlog)); return p.xlog ? 10 ** v : v; };
+  p.iy = (py) => { const f = (p.h - p.m.b - py) / (p.h - p.m.t - p.m.b); const v = T(p.y[0], p.ylog) + f * (T(p.y[1], p.ylog) - T(p.y[0], p.ylog)); return p.ylog ? 10 ** v : v; };
+  function size() { const w = c.clientWidth || parent.clientWidth || 600; const dpr = Math.min(devicePixelRatio || 1, 2); c.width = Math.round(w * dpr); c.height = Math.round(p.height * dpr); c.style.height = p.height + 'px'; p.w = w; p.h = p.height; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function ticks(r, log, n) {
+    if (log) { const out = []; for (let e = Math.ceil(Math.log10(r[0])); e <= Math.floor(Math.log10(r[1])); e++) out.push(10 ** e); return out; }
+    const st = niceStep(r[1] - r[0], n), out = []; for (let v = Math.ceil(r[0] / st) * st; v <= r[1] + st * 1e-6; v += st) out.push(+v.toPrecision(10)); return out;
+  }
+  function axes() {
+    g.clearRect(0, 0, p.w, p.h); g.font = '11px "JetBrains Mono", monospace'; g.lineWidth = 1;
+    const x0 = p.m.l, x1 = p.w - p.m.r, y0 = p.m.t, y1 = p.h - p.m.b;
+    g.fillStyle = COL.muted; g.strokeStyle = alpha(COL.line.length === 7 ? COL.line : '#2c3f5e', 0.7);
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    ticks(p.x, p.xlog, p.w < 420 ? 4 : 6).forEach((v) => { const X = p.sx(v); if (X < x0 - 1 || X > x1 + 1) return; if (p.grid) { g.beginPath(); g.moveTo(X, y0); g.lineTo(X, y1); g.stroke(); } g.fillText(p.xfmt(v), X, y1 + 5); });
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    ticks(p.y, p.ylog, 4).forEach((v) => { const Y = p.sy(v); if (Y < y0 - 1 || Y > y1 + 1) return; if (p.grid) { g.beginPath(); g.moveTo(x0, Y); g.lineTo(x1, Y); g.stroke(); } g.fillText(p.yfmt(v), x0 - 6, Y); });
+    g.strokeStyle = COL.muted; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y1); g.lineTo(x1, y1); g.stroke();
+    g.font = '12px "Public Sans", sans-serif'; g.fillStyle = COL.muted; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    if (p.xlabel) g.fillText(p.xlabel, (x0 + x1) / 2, p.h - 2);
+    if (p.ylabel) { g.save(); g.translate(10, (y0 + y1) / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText(p.ylabel, 0, 0); g.restore(); }
+  }
+  p.clip = (fn) => { g.save(); g.beginPath(); g.rect(p.m.l, p.m.t, p.w - p.m.l - p.m.r, p.h - p.m.t - p.m.b); g.clip(); fn(); g.restore(); };
+  p.line = (xs, ys, col, w = 2, dash) => { p.clip(() => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); xs.forEach((x, i) => { const X = p.sx(x), Y = p.sy(ys[i]); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); g.setLineDash([]); }); };
+  p.area = (xs, ys, col, a = 0.3) => { p.clip(() => { g.fillStyle = alpha(col, a); g.beginPath(); g.moveTo(p.sx(xs[0]), p.sy(p.ylog ? p.y[0] : 0)); xs.forEach((x, i) => g.lineTo(p.sx(x), p.sy(ys[i]))); g.lineTo(p.sx(xs[xs.length - 1]), p.sy(p.ylog ? p.y[0] : 0)); g.closePath(); g.fill(); }); };
+  p.dots = (pts, col, r = 3.2, hollow = false) => { p.clip(() => { g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 1.5; pts.forEach(([x, y]) => { g.beginPath(); g.arc(p.sx(x), p.sy(y), r, 0, Math.PI * 2); hollow ? g.stroke() : g.fill(); }); }); };
+  p.cross = (pts, col, r = 3.5) => { p.clip(() => { g.strokeStyle = col; g.lineWidth = 1.6; pts.forEach(([x, y]) => { const X = p.sx(x), Y = p.sy(y); g.beginPath(); g.moveTo(X - r, Y - r); g.lineTo(X + r, Y + r); g.moveTo(X + r, Y - r); g.lineTo(X - r, Y + r); g.stroke(); }); }); };
+  p.vline = (x, col, label, dash = [5, 4], w = 1.6) => { const X = p.sx(x); if (X < p.m.l - 1 || X > p.w - p.m.r + 1) return; g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash); g.beginPath(); g.moveTo(X, p.m.t); g.lineTo(X, p.h - p.m.b); g.stroke(); g.setLineDash([]); if (label) { g.font = '600 11px "Public Sans", sans-serif'; g.fillStyle = col; const right = X > p.w * 0.7; g.textAlign = right ? 'right' : 'left'; g.textBaseline = 'top'; g.fillText(label, X + (right ? -5 : 5), p.m.t + 2); } };
+  p.bars = (edges, counts, col, a = 0.8) => { p.clip(() => { g.fillStyle = alpha(col, a); counts.forEach((cnt, i) => { if (!cnt) return; const X0 = p.sx(edges[i]), X1 = p.sx(edges[i + 1]), Y = p.sy(cnt), Y0 = p.sy(p.y[0]); g.fillRect(X0 + 0.5, Y, Math.max(1, X1 - X0 - 1), Y0 - Y); }); }); };
+  p.band = (a, b, col, al = 0.16) => { p.clip(() => { g.fillStyle = alpha(col, al); g.fillRect(p.sx(a), p.m.t, p.sx(b) - p.sx(a), p.h - p.m.t - p.m.b); }); };
+  p.text = (s, x, y, col, align = 'left', font = '600 12px "Public Sans", sans-serif') => { g.font = font; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); };
+  p.handle = (x, col) => { const X = p.sx(x), Y = p.h - p.m.b; g.fillStyle = col; g.beginPath(); g.moveTo(X, Y - 2); g.lineTo(X - 7, Y + 10); g.lineTo(X + 7, Y + 10); g.closePath(); g.fill(); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(X, p.m.t); g.lineTo(X, Y); g.stroke(); };
+  p.draw = (fn) => { lastFn = fn; size(); axes(); fn && fn(p, g); };
+  p.redraw = () => p.draw(lastFn);
+  p.drag = (hooks) => {
+    let on = false;
+    const loc = (e) => { const r = c.getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top; return [p.ix(px), p.iy(py), px, py]; };
+    c.addEventListener('pointerdown', (e) => { const l = loc(e); if (hooks.down && hooks.down(...l) === false) return; on = true; c.setPointerCapture(e.pointerId); e.preventDefault(); });
+    c.addEventListener('pointermove', (e) => { if (on && hooks.move) hooks.move(...loc(e)); });
+    const end = () => { if (on && hooks.up) hooks.up(); on = false; };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  };
+  size();
+  if (window.ResizeObserver) { let lw = 0; new ResizeObserver(() => { if (c.clientWidth && Math.abs(c.clientWidth - lw) > 2) { lw = c.clientWidth; p.redraw(); } }).observe(c); }
+  return p;
+}
+
+function histogram(vals, lo, hi, bins) { const e = [], cnt = Array(bins).fill(0); for (let i = 0; i <= bins; i++) e.push(lo + (hi - lo) * i / bins); vals.forEach((v) => { const k = Math.floor((v - lo) / (hi - lo) * bins); if (k >= 0 && k < bins) cnt[k]++; else if (v === hi) cnt[bins - 1]++; }); return { e, cnt }; }
+
+function slider(label, { min, max, step, value, fmt = (v) => v, id, oninput }) {
+  const out = h('output', {}, fmt(value));
+  const inp = h('input', { type: 'range', min, max, step, value, id, 'aria-label': label });
+  inp.addEventListener('input', () => { out.textContent = fmt(+inp.value); oninput && oninput(+inp.value); });
+  const wrap = h('label', {}, label, inp, out); wrap.input = inp; wrap.out = out; return wrap;
+}
+function note(kind, html) { return h('div', { class: 'note ' + (kind || ''), html }); }
+function stat(l, v, id) { return h('div', { class: 'stat' }, h('span', { class: 'l' }, l), h('span', { class: 'v', id }, v)); }
+
+/* A multiple-option block used for framing, method and metric choices.
+   Options: {t, s (0..1), fb, trap?:[key,text], apply?(st)} */
+function choiceBlock(ctx, { key, label, prompt, options, weight = 1, onPick }) {
+  const wrap = h('div', { class: 'card' }); if (prompt) wrap.append(h('div', { class: 'lede', html: prompt }));
+  const list = h('div', { class: 'opts', role: 'group', 'aria-label': label || prompt });
+  const btns = options.map((o, i) => {
+    const fb = h('span', { class: 'fb' });
+    const b = h('button', { class: 'opt', type: 'button', id: `opt-${key}-${i}` }, h('span', {}, o.t), fb); b._fb = fb;
+    b.addEventListener('click', () => {
+      btns.forEach((x) => (x.disabled = true));
+      const s = typeof o.s === 'function' ? o.s(ctx.st) : o.s;
+      b.classList.add(s >= 1 ? 'ok' : s > 0 ? 'part' : 'bad'); fb.textContent = o.fb || '';
+      if (s < 1) { const best = options.findIndex((q) => (typeof q.s === 'function' ? q.s(ctx.st) : q.s) >= 1); if (best >= 0) { btns[best].classList.add('ok'); btns[best]._fb.textContent = 'Best answer. ' + (options[best].fb || ''); } }
+      ctx.process(key, label || 'Choice', s, weight);
+      if (o.trap) ctx.trap(o.trap[0], o.trap[1]);
+      if (o.apply) o.apply(ctx.st);
+      onPick && onPick(o, s);
+    });
+    return b;
+  });
+  list.append(...btns); wrap.append(list); return wrap;
+}
+/* ===================== Content: cases as data + their workbench widgets ===================== */
+const CASES = [];
+
+/* ---------- 1. The Bank Alert (Chance Market · probabilistic reasoning) ---------- */
+CASES.push({
+  id: 'bank', district: 'chance', no: 'DB-0101', title: 'The Bank Alert', citizen: 'Marta Vell', role: 'Branch manager, Harbour Savings', coat: 0xd27e6c, skin: 0xb98563, difficulty: 1, minutes: 6, tier: 'free', topic: 'Probabilistic reasoning', spot: [-5, -2],
+  objectives: ['Turn rates into counts with a natural-frequency tree', 'Use Bayes’ rule to get the chance a flagged payment is fraud', 'See how the base rate moves the answer'],
+  gen(r) {
+    const N = 10000, fraudN = r.pick([20, 25, 40, 50]), sens = r.pick([0.9, 0.92, 0.95, 0.96]), fpr = r.pick([0.02, 0.03, 0.04, 0.05]);
+    const legitN = N - fraudN, tp = fraudN * sens, fp = legitN * fpr;
+    return { N, fraudN, legitN, sens, fpr, tp, fp, post: tp / (tp + fp), base: fraudN / N, amount: r.int(180, 940), mine: {} };
+  },
+  story: (s) => `Our fraud model just flagged a ${F.gbp(s.amount)} payment from Mr Ade Dorran, a customer for 22 years. The model catches ${F.pct(s.sens, 0)} of real fraud and wrongly flags only ${F.pct(s.fpr, 0)} of normal payments. About ${s.fraudN} in every 10,000 payments are fraudulent. Head office wants his card frozen right now.`,
+  stakes: 'Freeze an innocent customer’s card and he may leave the bank. Miss real fraud and the bank pays. How worried should we be?',
+  concept: {
+    id: 'bayes', title: 'Bayes’ rule and base rates',
+    text: 'A test result updates your belief; it does not replace it. Bayes’ rule: P(fraud | flag) = P(flag | fraud) × P(fraud) ÷ P(flag). When the thing you are hunting is rare, most flags come from the huge pool of innocent cases, even when the false-alarm rate is small. The easiest way to see it is to imagine 10,000 cases and count. Base rate × hit rate gives the true alarms. The rest × false-alarm rate gives the false ones. The chance a flag is real is true alarms divided by all alarms.',
+    demo: 'baseRate',
+    check: { q: 'A condition affects 1 in 1,000 people. A test catches 99% of cases and false-alarms on 1%. You test positive. Roughly how likely is it you have it?', options: [{ t: 'About 99%', ok: false, fb: '99% is the hit rate, P(positive | condition). The question asks the reverse.' }, { t: 'About 9%', ok: true, fb: 'Per 100,000 people: 99 true positives and about 999 false ones. 99 ÷ 1,098 ≈ 9%.' }, { t: 'About 50%', ok: false, fb: 'Count it out: false positives outnumber true ones about ten to one.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What question are we answering?', prompt: 'Which quantity should decide whether to freeze the card?', key: 'frame', weight: 1,
+      options: [
+        { t: 'P(flag | fraud): how often the model catches fraud', s: 0, fb: 'That is the model’s hit rate. It is given, and it answers a different question.', trap: ['conditional', 'Confused P(flag | fraud) with P(fraud | flag).'] },
+        { t: 'P(fraud | flag): the chance this payment is fraud, given that it was flagged', s: 1, fb: 'Right. We know it was flagged; we want the chance it is really fraud.' },
+        { t: 'P(fraud): the share of all payments that are fraud', s: 0.25, fb: 'That is the base rate. It is an ingredient, not the answer.' },
+        { t: 'The model’s overall accuracy', s: 0, fb: 'Accuracy mixes both kinds of error and ignores that this payment was flagged.' }],
+      hints: ['We already know one thing about this payment. Condition on it.', 'P(A | B) reads “the probability of A given that B happened.” What happened here?', 'We observed the flag. We want P(fraud | flag).'] },
+    { label: 'Explore', type: 'widget', title: 'Count it out', intro: 'Picture 10,000 payments like this one. Fill in how many land in each box, then check.',
+      hints: ['Start at the top: how many of the 10,000 are fraud?', 'Fraud count = 10,000 × base rate. Flagged fraud = fraud count × hit rate. Flagged legitimate = legitimate count × false-alarm rate.', 'Fraud = 10,000 × (fraud per 10,000 ÷ 10,000). Then multiply each branch by its flag rate. Rounding to the nearest whole payment is fine.'],
+      render(el, ctx) {
+        const s = ctx.st, inputs = {};
+        const node = (label, key, given) => h('div', { class: 'node', id: 'node-' + key }, label, given != null ? h('b', {}, F.int(given)) : (inputs[key] = h('input', { type: 'number', inputmode: 'numeric', id: 'tree-' + key, 'aria-label': label })));
+        el.append(h('div', { class: 'tree' },
+          h('div', { class: 'lvl' }, node('All payments', 'all', 10000)),
+          h('div', { class: 'lvl' },
+            h('div', { class: 'group' }, node('Fraud', 'fraud'), h('div', { class: 'lvl' }, node(`Flagged (${F.pct(s.sens, 0)} of fraud)`, 'tp'))),
+            h('div', { class: 'group' }, node('Legitimate', 'legit'), h('div', { class: 'lvl' }, node(`Flagged (${F.pct(s.fpr, 0)} of legit)`, 'fp'))))));
+        const fb = h('div'); let tries = 0;
+        const btn = h('button', { class: 'btn primary', id: 'treeCheck', type: 'button' }, 'Check counts');
+        btn.onclick = () => {
+          const truth = { fraud: s.fraudN, legit: s.legitN, tp: s.tp, fp: s.fp };
+          let ok = 0; Object.entries(inputs).forEach(([k, inp]) => { const v = parseFloat(inp.value); const good = Math.abs(v - truth[k]) <= 1; inp.parentElement.classList.toggle('good', good); inp.parentElement.classList.toggle('wrong', !good); if (good) ok++; });
+          if (tries === 0) ctx.process('tree', 'Frequency tree, first attempt', ok / 4, 1); tries++;
+          fb.replaceChildren(ok === 4 ? note('ok', `Every 10,000 payments produce about <b>${F.int(s.tp + s.fp)}</b> flags, and only <b>${F.int(s.tp)}</b> of them are fraud. Hold that thought.`) : note('bad', `${ok} of 4 boxes are right. Fix the red ones and check again.`));
+          if (ok === 4) { Object.values(inputs).forEach((i) => (i.disabled = true)); btn.disabled = true; ctx.done(); }
+        };
+        el.append(h('div', { class: 'controls' }, btn), fb);
+      } },
+    { label: 'Fit', type: 'widget', title: 'Estimate P(fraud | flag)', intro: 'Use your tree. Of all the flagged payments, what share are fraud?',
+      hints: ['Only flagged payments matter now. The tree’s bottom row has them all.', 'P(fraud | flag) = flagged fraud ÷ (flagged fraud + flagged legitimate).', 'Divide the flagged-fraud count by the total number of flags, then turn it into a percentage.'],
+      render(el, ctx) {
+        const s = ctx.st; const inp = h('input', { type: 'number', step: '0.1', min: 0, max: 100, id: 'postEst', 'aria-label': 'Your estimate in percent' });
+        const btn = h('button', { class: 'btn primary', type: 'button', id: 'postSubmit' }, 'Submit estimate');
+        const out = h('div', { class: 'card', hidden: true });
+        el.append(h('div', { class: 'controls' }, h('label', {}, 'P(fraud | flag) =', inp, '%'), btn), out);
+        btn.onclick = () => {
+          const est = parseFloat(inp.value) / 100; if (!isFinite(est)) { inp.focus(); return; }
+          s.mine.post = est; btn.disabled = true; inp.disabled = true;
+          const frac = DS.clamp(1 - Math.abs(est - s.post) / Math.max(0.6 * s.post, 0.04), 0, 1);
+          ctx.outcome('post', 'P(fraud | flag)', frac, 1);
+          if (est > 0.5 && s.post < 0.3) ctx.trap('baserate', 'Base-rate neglect: the estimate followed the hit rate and ignored how rare fraud is.');
+          out.hidden = false;
+          out.append(note(frac > 0.7 ? 'ok' : 'warn', `Exact answer: ${F.int(s.tp)} ÷ (${F.int(s.tp)} + ${F.int(s.fp)}) = <b>${F.pct(s.post)}</b>. You said ${F.pct(est)}. ${est > 0.5 ? 'A high hit rate feels convincing, but rare events make most alarms false.' : ''}`));
+          out.append(h('div', { class: 'lede' }, 'Now move the base rate and watch the answer change. Hit rate and false-alarm rate stay fixed.'));
+          const lbl = h('p', { class: 'lede', 'aria-live': 'polite' });
+          const plot = Plot(out, { height: 220, x: [0.0005, 0.5], xlog: true, y: [0, 1], xlabel: 'Share of payments that are fraud (log scale)', ylabel: 'P(fraud | flag)', xfmt: (v) => (v >= 0.01 ? F.pct(v, 0) : F.pct(v, 2)), yfmt: (v) => F.pct(v, 0) });
+          const xs = []; for (let e = -3.3; e <= Math.log10(0.5); e += 0.02) xs.push(10 ** e);
+          let cur = s.base;
+          const draw = () => plot.draw((p) => { p.line(xs, xs.map((b) => DS.posterior(b, s.sens, s.fpr)), COL.c1, 2.5); p.vline(s.base, COL.muted, 'this bank'); p.dots([[cur, DS.posterior(cur, s.sens, s.fpr)]], COL.signal, 6); });
+          const sl = slider('Base rate', { min: -3.3, max: Math.log10(0.5), step: 0.01, value: Math.log10(s.base), id: 'baseSlider', fmt: (v) => '1 in ' + F.int(1 / 10 ** v), oninput: (v) => { cur = 10 ** v; lbl.textContent = `If 1 in ${F.int(1 / cur)} payments were fraud, a flag would mean a ${F.pct(DS.posterior(cur, s.sens, s.fpr))} chance of fraud.`; draw(); } });
+          out.append(h('div', { class: 'controls' }, sl), lbl); draw(); lbl.textContent = `At this bank, a flag means a ${F.pct(s.post)} chance of fraud.`;
+          ctx.done();
+        };
+      } },
+    { label: 'Decide', type: 'decide', title: 'Make the call', prompt: 'Head office wants the card frozen. What do you recommend to Marta?',
+      options: [
+        { t: 'Freeze the card now and review the account next week', s: (s) => (s.post > 0.5 ? 1 : 0), fb: 'With most flags being false alarms, freezing punishes many loyal customers.' },
+        { t: 'Keep the card active and send Mr Dorran a one-tap verification text', s: (s) => (s.post <= 0.5 ? 1 : 0.4), fb: 'A cheap second signal. If he confirms, the flag was a false alarm; if not, freeze then.' },
+        { t: 'Ignore the flag: he has been a customer for 22 years', s: 0.1, fb: 'A flag still raises the chance of fraud far above the base rate. Ignoring it wastes real evidence.' }],
+      keywords: ['base rate', 'rare', 'false', 'posterior', 'bayes', '1 in', 'prior', 'alarm', '%'],
+      hints: ['Compare your P(fraud | flag) with 50%.', 'If fraud is unlikely but not negligible, look for a cheap action that gathers more evidence.', 'Most flags here are false alarms, so a verification text balances customer trust with risk.'] },
+  ],
+  rows: (s) => [['P(fraud | flag)', s.mine.post != null ? F.pct(s.mine.post) : '–', F.pct(s.post)], ['Flags per 10,000 payments', '', F.int(s.tp + s.fp)], ['Of which fraud', '', F.int(s.tp)]],
+  stronger: ['Draw the frequency tree before reaching for the formula. Counts make base-rate neglect hard to commit.', 'Ask whether the base rate differs for this merchant or payment size; a better prior changes the answer.', 'Combine independent signals. A failed verification text multiplies the odds of fraud; a confirmed one nearly clears it.'],
+});
+
+/* ---------- 2. The Claw Machine (Bayes Bay · Bayesian inference) ---------- */
+CASES.push({
+  id: 'claw', district: 'bayes', no: 'DB-0102', title: 'The Claw Machine', citizen: 'Joss Ferreira', role: 'Parent and regular at the quay arcade', coat: 0x4b9ba7, skin: 0xe0b48f, difficulty: 2, minutes: 8, tier: 'free', topic: 'Bayesian inference', spot: [9, 7],
+  objectives: ['Choose a defensible prior', 'Update a posterior as data arrives', 'Report a credible interval and a prediction'],
+  gen(r) { const p = r.uniform(0.07, 0.15); const plays = Array.from({ length: 50 }, () => r.bern(p)); return { p, plays, claim: 0.25, prior: [1, 1], seen: 0, mine: {} }; },
+  story: () => 'The arcade sign says the claw machine pays out 1 in 4 goes. My kids have spent a fortune and won almost nothing. The owner says I’m just unlucky. I’ve agreed with the Bureau to record 50 test plays, ten at a time.',
+  stakes: 'If the machine pays far less than advertised, the arcade is misleading families and Trading Standards should know. If it is fair, we should say so.',
+  concept: {
+    id: 'beta', title: 'Updating a belief with data',
+    text: 'Start with a prior: the win rates you find plausible before any plays. Each win multiplies it by p, each loss by 1 − p. Normalise and you have the posterior. With a Beta(a, b) prior and w wins in n plays, the posterior is Beta(a + w, b + n − w), so the prior acts like a + b imaginary plays. A 90% credible interval holds 90% of the posterior: given the data and prior, a 90% chance the rate lies inside. Maximum likelihood ignores the prior and reports w ÷ n.',
+    demo: 'beta',
+    check: { q: 'Prior Beta(2, 8), then 3 wins in 10 plays. What is the posterior?', options: [{ t: 'Beta(5, 15)', ok: true, fb: 'a + wins = 2 + 3, b + losses = 8 + 7.' }, { t: 'Beta(3, 7)', ok: false, fb: 'That forgets the prior.' }, { t: 'Beta(5, 7)', ok: false, fb: 'Losses add to b: 8 + 7 = 15.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What are we estimating?', prompt: 'What does Joss really need from 50 test plays?', key: 'frame',
+      options: [
+        { t: 'One probability, the win rate, plus how sure we are about it', s: 1, fb: 'Yes: a proportion with uncertainty.' },
+        { t: 'A regression of wins on time of day', s: 0, fb: 'Nothing suggests time matters, and we have no time data.' },
+        { t: 'The number of wins so far', s: 0.25, fb: 'A count is a start, but it says nothing about how confident we can be.' },
+        { t: 'Clusters of lucky and unlucky players', s: 0, fb: 'There is one machine and one rate to learn.' }],
+      hints: ['Each play is win or lose with some fixed chance.', 'Unknown chance of success → estimate a proportion.', 'We need p and an interval around it.'] },
+    { label: 'Prior', type: 'choice', title: 'Pick a prior', prompt: 'Before any plays, which prior for the win rate is defensible?', key: 'prior',
+      options: [
+        { t: 'Flat: every rate from 0% to 100% equally plausible, Beta(1, 1)', s: 1, fb: 'Honest and neutral. 50 plays will dominate it.', apply: (s) => (s.prior = [1, 1]) },
+        { t: 'Weakly informative: claw machines usually pay 5–30%, Beta(2, 8)', s: 1, fb: 'Reasonable background knowledge, worth only 10 imaginary plays.', apply: (s) => (s.prior = [2, 8]) },
+        { t: 'The owner’s claim, held firmly: Beta(50, 150), centred on 25%', s: 0, fb: 'That is 200 imaginary plays supplied by the person under investigation. It will drown the 50 real plays.', trap: ['prior', 'Used a strong prior from an interested party.'], apply: (s) => (s.prior = [50, 150]) }],
+      hints: ['Whose beliefs should the prior represent in an investigation?', 'A Beta(a, b) prior counts as a + b imaginary plays. Compare that with 50 real ones.', 'Pick a prior that does not come from the owner and is weak relative to the data.'] },
+    { label: 'Update', type: 'widget', title: 'Play, update, repeat', intro: 'Run the test plays ten at a time and watch the posterior sharpen. When all 50 are in, drag the two markers to cover 90% of the posterior as tightly as you can.',
+      hints: ['After each batch, a + wins and b + losses.', 'A 90% interval leaves 5% in each tail, or (tighter) cuts where the curve is lowest.', 'Drag the markers until the counter reads 90% and the gap is as narrow as possible; the peak should sit inside.'],
+      render(el, ctx) {
+        const s = ctx.st; let lo = 0.02, hi = 0.45, locked = false;
+        const chips = h('div', { class: 'chips', 'aria-live': 'polite' }), info = h('div', { class: 'stats' });
+        const btn = h('button', { class: 'btn primary', type: 'button', id: 'playBatch' }, 'Play next 10');
+        const lock = h('button', { class: 'btn', type: 'button', id: 'lockCI', disabled: true }, 'Lock 90% interval');
+        const mass = h('span', { class: 'val' });
+        const plot = Plot(el, { height: 250, x: [0, 0.6], y: [0, 12], xlabel: 'Win rate p', ylabel: 'Density', xfmt: (v) => F.pct(v, 0) });
+        el.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c5}` }), 'prior'), h('span', {}, h('i', { style: `background:${COL.c1}` }), 'posterior'), h('span', {}, h('i', { style: `background:${COL.c2}` }), 'max likelihood w ÷ n'), h('span', {}, h('i', { style: `background:${COL.muted}` }), 'owner’s 25% claim')));
+        el.append(h('div', { class: 'controls' }, btn, lock, mass), chips, info);
+        const res = h('div'); el.append(res);
+        const post = () => { const seen = s.plays.slice(0, s.seen), w = seen.filter(Boolean).length; return { a: s.prior[0] + w, b: s.prior[1] + s.seen - w, w, n: s.seen }; };
+        const draw = () => {
+          const P = post(), G = DS.betaGrid(P.a, P.b), G0 = DS.betaGrid(s.prior[0], s.prior[1]);
+          plot.y = [0, Math.max(6, Math.max(...G.dens) * 1.1)];
+          plot.draw((p) => {
+            p.line(G0.xs, G0.dens, COL.c5, 1.6, [5, 4]); p.area(G.xs, G.dens, COL.c1, 0.25); p.line(G.xs, G.dens, COL.c1, 2.4);
+            p.vline(0.25, COL.muted, 'claim 25%'); if (P.n) p.vline(P.w / P.n, COL.c2, 'MLE ' + F.pct(P.w / P.n, 0), [2, 0]);
+            if (s.seen === 50) { p.band(lo, hi, COL.signal, 0.12); p.handle(lo, COL.signal); p.handle(hi, COL.signal); }
+          });
+          info.replaceChildren(stat('Plays', P.n), stat('Wins', P.w), stat('Posterior', `Beta(${P.a}, ${P.b})`), stat('Mean', F.pct(P.a / (P.a + P.b))));
+          if (s.seen === 50) mass.textContent = 'Inside: ' + F.pct(DS.gridMass(G, lo, hi)) + ' · width ' + F.pct(hi - lo);
+        };
+        btn.onclick = () => { if (s.seen >= 50) return; const b = s.plays.slice(s.seen, s.seen + 10); chips.append(...b.map((x) => h('span', { class: 'chip ' + (x ? 'w' : 'l') }, x ? 'WIN' : 'lose'))); s.seen += 10; if (s.seen >= 50) { btn.disabled = true; lock.disabled = false; const P = post(), G = DS.betaGrid(P.a, P.b); const m = P.a / (P.a + P.b); lo = Math.max(0.005, m - 0.12); hi = Math.min(0.59, m + 0.2); } draw(); };
+        plot.drag({ down: (x) => { if (s.seen < 50 || locked) return false; plot._which = Math.abs(x - lo) < Math.abs(x - hi) ? 'lo' : 'hi'; }, move: (x) => { x = DS.clamp(x, 0.002, 0.598); if (plot._which === 'lo') lo = Math.min(x, hi - 0.005); else hi = Math.max(x, lo + 0.005); draw(); } });
+        lock.onclick = () => {
+          locked = true; lock.disabled = true; const P = post(), G = DS.betaGrid(P.a, P.b); const m = DS.gridMass(G, lo, hi); const [hl, hh] = DS.hpd(G, 0.9);
+          const massF = DS.clamp(1 - Math.abs(m - 0.9) / 0.12, 0, 1), widthF = DS.clamp((hh - hl) / (hi - lo), 0, 1);
+          ctx.outcome('ci', '90% credible interval', 0.6 * massF + 0.4 * widthF * (m >= 0.85 ? 1 : 0.5), 1);
+          s.mine.ci = [lo, hi]; s.post = P; s.pBelow = DS.gridMass(G, 0, 0.25); s.hpd = [hl, hh];
+          const ref = DS.betaGrid(1 + P.w, 1 + 50 - P.w); s.pBelowRef = DS.gridMass(ref, 0, 0.25);
+          res.replaceChildren(note(massF > 0.6 ? 'ok' : 'warn', `Your interval ${F.pct(lo)}–${F.pct(hi)} holds ${F.pct(m)} of the posterior. The tightest 90% interval is ${F.pct(hl)}–${F.pct(hh)}. Given this prior and data, P(win rate < 25%) = <b>${F.pct(s.pBelow)}</b>.`));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Predict', type: 'widget', title: 'Predict the next ten goes', intro: 'Joss’s daughter wants ten more goes. How many wins should she expect?',
+      hints: ['Use the posterior, not the advertised rate.', 'Expected wins = number of goes × posterior mean.', 'Posterior mean = a ÷ (a + b) for the Beta(a, b) shown in the last step.'],
+      render(el, ctx) {
+        const s = ctx.st, P = s.post; const pm = P.a / (P.a + P.b), truth = 10 * pm;
+        const inp = h('input', { type: 'number', step: '0.1', min: 0, max: 10, id: 'predWins', 'aria-label': 'Expected wins' });
+        const btn = h('button', { class: 'btn primary', type: 'button', id: 'predSubmit' }, 'Submit');
+        const out = h('div', { hidden: true, class: 'card' });
+        el.append(h('div', { class: 'controls' }, h('label', {}, 'Expected wins in 10 goes:', inp), btn), out);
+        btn.onclick = () => {
+          const v = parseFloat(inp.value); if (!isFinite(v)) return; btn.disabled = true; inp.disabled = true; s.mine.pred = v;
+          ctx.outcome('pred', 'Posterior prediction', DS.clamp(1 - Math.abs(v - truth) / 1.5, 0, 1), 0.7);
+          out.hidden = false;
+          out.append(note('', `Posterior mean ${F.pct(pm)} × 10 = <b>${F.n(truth, 1)}</b> expected wins. The advertised rate would promise 2.5. Below: the full posterior predictive distribution, which also carries our uncertainty about p.`));
+          const pmf = DS.betaBinomPmf(10, P.a, P.b); const plot = Plot(out, { height: 180, x: [-0.5, 10.5], y: [0, Math.max(...pmf) * 1.15], xlabel: 'Wins in the next 10 goes', ylabel: 'Probability', xfmt: (v) => (Number.isInteger(v) ? v : ''), yfmt: (v) => F.pct(v, 0) });
+          plot.draw((p) => { p.bars(pmf.map((_, k) => k - 0.4).concat([10.4]), pmf, COL.c1, 0.85); });
+          out.append(choiceBlock(ctx, { key: 'mle', label: 'MLE vs posterior', weight: 0.5, prompt: `Maximum likelihood says ${F.pct(P.w / 50)}; the posterior mean says ${F.pct(pm)}. Why do they differ?`, options: [
+            { t: 'The prior adds imaginary plays that pull the estimate towards the prior’s centre', s: 1, fb: 'With a flat prior the pull is tiny; with a strong prior it dominates.' },
+            { t: 'Maximum likelihood is a biased mistake', s: 0, fb: 'It is a valid estimate; it just ignores prior knowledge and uncertainty.' },
+            { t: 'Rounding error', s: 0, fb: 'The difference is systematic, not rounding.' }], onPick: () => ctx.done() }));
+        };
+      } },
+    { label: 'Decide', type: 'decide', title: 'Report to the Bureau', prompt: 'What should the Bureau tell Joss and the arcade?',
+      options: [
+        { t: 'The 25% claim stands: no action needed', s: (s) => (s.pBelowRef < 0.5 ? 1 : 0), fb: 'Only right if the posterior puts most of its weight at or above 25%.' },
+        { t: 'Refer the arcade to Trading Standards: the machine pays well under 25%', s: (s) => (s.pBelowRef > 0.95 ? 1 : s.pBelowRef > 0.8 ? 0.5 : 0), fb: 'Justified when nearly all of the posterior sits below the claim.' },
+        { t: 'Unclear: run 50 more test plays before deciding', s: (s) => (s.pBelowRef >= 0.5 && s.pBelowRef <= 0.95 ? 1 : 0.35), fb: 'Sensible only when the evidence is genuinely mixed.' }],
+      keywords: ['posterior', 'credible', 'interval', 'prior', 'likelihood', 'plays', 'probability', '%', 'beta'],
+      hints: ['Look at P(win rate < 25%) from the Update step.', 'Above 95%: strong evidence against the claim. Below 50%: the claim survives.', 'If you used a strong prior from the owner, reconsider what the 50 plays alone say.'] },
+  ],
+  rows: (s) => [['Win rate (posterior mean)', s.post ? F.pct(s.post.a / (s.post.a + s.post.b)) : '–', F.pct(s.p) + ' (hidden true rate)'], ['Your 90% interval', s.mine.ci ? `${F.pct(s.mine.ci[0])}–${F.pct(s.mine.ci[1])}` : '–', s.hpd ? `${F.pct(s.hpd[0])}–${F.pct(s.hpd[1])} (tightest)` : ''], ['P(rate < 25%), flat prior', '', s.pBelowRef != null ? F.pct(s.pBelowRef) : ''], ['Expected wins in 10', s.mine.pred != null ? F.n(s.mine.pred, 1) : '–', s.post ? F.n(10 * s.post.a / (s.post.a + s.post.b), 1) : '']],
+  stronger: ['Write down the prior and why before seeing data, and check the answer is robust to a second reasonable prior.', 'Report the probability of the claim being true, not just an interval: it answers the question people asked.', 'Plan the number of plays in advance (here 50) so nobody can stop when the result looks convenient.'],
+});
+
+/* ---------- 3. The Ten-Shopper Survey (Bootstrap Bazaar · computational statistics) ---------- */
+CASES.push({
+  id: 'boot', district: 'boot', no: 'DB-0103', title: 'The Ten-Shopper Survey', citizen: 'Priya Okonkwo', role: 'Chair, Bazaar traders’ council', coat: 0xd6a043, skin: 0x8d5b3c, difficulty: 2, minutes: 8, tier: 'free', topic: 'Computational statistics', spot: [4, 6],
+  objectives: ['Build a bootstrap confidence interval by resampling', 'See how sample size changes uncertainty', 'Spot a statistic the bootstrap cannot handle'],
+  gen(r) {
+    const mu = Math.log(r.uniform(16, 26)), sg = r.uniform(0.6, 0.8), draw = () => Math.round(Math.exp(r.normal(mu, sg)) * 100) / 100;
+    return { mu, sg, truth: Math.exp(mu + sg * sg / 2), s10: Array.from({ length: 10 }, draw), s100: Array.from({ length: 100 }, draw), boot: [], mine: {} };
+  },
+  story: (s) => `We asked ten shoppers how much they spent today. The average is ${F.gbp(DS.mean(s.s10))}. The council wants to put “shoppers spend ${F.gbp(DS.mean(s.s10))} on average” on the bid for six new stalls. Can ten answers really carry that?`,
+  stakes: 'Overstate demand and new traders go bust. Understate it and the Bazaar loses its bid.',
+  concept: {
+    id: 'bootstrap', title: 'The bootstrap',
+    text: 'You cannot rerun the survey a thousand times, but you can pretend your sample is the population. Draw 10 answers from your 10, with replacement, so some repeat and some drop out. Compute the mean. Repeat 1,000 times. The spread of those means approximates how much the mean would vary across real surveys, and their middle 95% is a percentile confidence interval. It works for medians and ratios too. It struggles at the extremes: a resample can never beat the largest value you already saw.',
+    demo: 'resample',
+    check: { q: 'Why resample with replacement?', options: [{ t: 'So each resample differs; without replacement you always get the same 10 values', ok: true, fb: 'Exactly. Replacement creates the variation that mimics new surveys.' }, { t: 'To make the sample bigger', ok: false, fb: 'Each resample has the same size as the original.' }, { t: 'To remove outliers', ok: false, fb: 'Outliers stay; they just appear more or less often.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What does the council need?', prompt: 'Pick the real question behind Priya’s request.', key: 'frame',
+      options: [
+        { t: 'A range for the average spend of all shoppers, from only ten answers', s: 1, fb: 'Yes: an estimate plus its uncertainty.' },
+        { t: 'The exact average spend of all shoppers', s: 0, fb: 'Ten answers cannot give an exact population value.' },
+        { t: 'A model predicting spend from age', s: 0, fb: 'We have no age data, and that is not the question.' },
+        { t: 'The single biggest spender', s: 0, fb: 'One shopper does not tell you about the crowd.' }],
+      hints: ['Ten people stand in for thousands.', 'Any estimate from a sample comes with uncertainty.', 'We need the average and a range around it.'] },
+    { label: 'Explore', type: 'widget', title: 'Look at the ten answers', intro: 'Each dot is one shopper’s spend. The lines mark the mean and the median.',
+      hints: ['Compare the mean with the median.', 'When the mean sits well above the median, a few large values are pulling it up.', 'Right-skewed: a long tail of big spenders.'],
+      render(el, ctx) {
+        const d = ctx.st.s10, mx = Math.max(...d); const srt = [...d].sort((a, b) => a - b);
+        const plot = Plot(el, { height: 150, x: [0, mx * 1.1], y: [0, 1], xlabel: 'Spend today (£)', ylabel: '', yfmt: () => '', grid: false, m: { l: 20, r: 14, t: 12, b: 38 } });
+        plot.draw((p) => { p.dots(d.map((v, i) => [v, 0.3 + (i % 3) * 0.18]), COL.c2, 5); p.vline(DS.mean(d), COL.c1, 'mean ' + F.gbp(DS.mean(d))); p.vline(DS.quantile(srt, 0.5), COL.c3, 'median ' + F.gbp(DS.quantile(srt, 0.5))); });
+        el.append(h('div', { class: 'chips' }, d.map((v) => h('span', { class: 'chip' }, '£' + v.toFixed(2)))));
+        el.append(choiceBlock(ctx, { key: 'shape', label: 'Shape of the data', weight: 0.6, prompt: 'What stands out?', options: [
+          { t: 'Right-skewed: one or two big spenders pull the mean above the median', s: 1, fb: 'So a formula that assumes a symmetric bell curve may mislead with n = 10.' },
+          { t: 'Perfectly symmetric around the mean', s: 0, fb: 'Look at the gap between mean and median.' },
+          { t: 'Nothing: the data are fine for any method', s: 0.2, fb: 'Shape matters when the sample is this small.' }], onPick: () => ctx.done() }));
+      } },
+    { label: 'Choose', type: 'choice', title: 'Choose a method', prompt: 'How will you put a range around the average?', key: 'method',
+      options: [
+        { t: 'Bootstrap: resample the ten answers with replacement many times and look at the spread of the means', s: 1, fb: 'Few assumptions, and it copes with skew better than the textbook formula.' },
+        { t: 'Normal formula: mean ± 1.96 × s ÷ √n', s: 0.5, fb: 'Standard, but with ten skewed values its symmetric interval can mislead.' },
+        { t: 'Resample the ten answers without replacement', s: 0, fb: 'Every such “resample” is the same ten numbers reshuffled, so the mean never changes.', trap: ['noreplace', 'Chose resampling without replacement, which produces no variation.'] },
+        { t: 'Report the sample mean alone', s: 0, fb: 'No range, no idea how far off it might be.' }],
+      hints: ['Which method makes the fewest assumptions about shape?', 'Simulating new surveys from the one you have is the bootstrap idea.', 'Bootstrap, with replacement.'] },
+    { label: 'Resample', type: 'widget', title: 'Build the bootstrap distribution', intro: 'Resample at least 1,000 times. Then drag the two markers so they cut off 2.5% of resamples in each tail.',
+      hints: ['One click shows what a single resample looks like: some answers repeat.', 'The 95% percentile interval runs from the 2.5th to the 97.5th percentile of the bootstrap means.', 'Drag until the counter shows about 95% inside, with roughly equal tails.'],
+      render(el, ctx) {
+        const s = ctx.st, r = DS.rng(s.seed ^ 0x5eed); let replace = true, lo = null, hi = null, locked = false;
+        const chips = h('div', { class: 'chips', 'aria-live': 'polite' }); const cnt = h('span', { class: 'val' }, '0 resamples');
+        const repl = h('input', { type: 'checkbox', checked: true, id: 'withRepl' });
+        const plot = Plot(el, { height: 230, x: [0, 1], y: [0, 10], xlabel: 'Mean spend in one resample (£)', ylabel: 'Resamples', xfmt: (v) => '£' + v.toFixed(0) });
+        const one = h('button', { class: 'btn', type: 'button', id: 'rs1' }, 'Resample once'), hund = h('button', { class: 'btn', type: 'button', id: 'rs100' }, '+100'), thou = h('button', { class: 'btn primary', type: 'button', id: 'rs1000' }, '+1,000');
+        const lock = h('button', { class: 'btn', type: 'button', id: 'lockBoot', disabled: true }, 'Lock 95% interval'); const inside = h('span', { class: 'val' });
+        el.append(h('div', { class: 'controls' }, one, hund, thou, h('label', {}, repl, 'with replacement'), cnt), chips, h('div', { class: 'controls' }, lock, inside));
+        const res = h('div'); el.append(res);
+        const range = () => { const b = s.boot; if (b.length < 30) { const m = DS.mean(s.s10); return [m * 0.4, m * 1.8]; } const srt = [...b].sort((x, y) => x - y); const a = DS.quantile(srt, 0.001), c = DS.quantile(srt, 0.999), pad = (c - a) * 0.15 || 1; return [a - pad, c + pad]; };
+        const draw = () => {
+          const [a, c] = range(); plot.x = [a, c]; const H = histogram(s.boot, a, c, 44); plot.y = [0, Math.max(5, Math.max(...H.cnt) * 1.12)];
+          plot.draw((p) => { p.bars(H.e, H.cnt, COL.c2, 0.85); p.vline(DS.mean(s.s10), COL.c1, 'sample mean'); if (lo != null) { p.band(lo, hi, COL.signal, 0.1); p.handle(lo, COL.signal); p.handle(hi, COL.signal); } });
+          cnt.textContent = F.int(s.boot.length) + ' resamples';
+          if (lo != null) { const k = s.boot.filter((v) => v >= lo && v <= hi).length; inside.textContent = 'Inside: ' + F.pct(k / s.boot.length) + ` · ${F.gbp(lo)} to ${F.gbp(hi)}`; }
+        };
+        const add = (B) => {
+          if (!replace) { s.boot.push(...Array(B).fill(DS.mean(s.s10))); res.replaceChildren(note('bad', 'Without replacement every resample contains the same ten answers, so every mean is identical. No spread, no interval. Tick “with replacement”.')); }
+          else s.boot.push(...DS.bootMeans(s.s10, B, r, true));
+          if (s.boot.length >= 1000 && replace && lo == null) { const [a, c] = range(); lo = a + (c - a) * 0.3; hi = a + (c - a) * 0.7; lock.disabled = false; }
+          draw();
+        };
+        one.onclick = () => { if (!replace) return add(1); const idx = Array.from({ length: 10 }, () => Math.floor(r.u() * 10)); const seen = {}; idx.forEach((i) => (seen[i] = (seen[i] || 0) + 1)); chips.replaceChildren(h('span', { class: 'sub' }, 'This resample: '), ...idx.map((i) => h('span', { class: 'chip' + (seen[i] > 1 ? ' rep' : '') }, '£' + s.s10[i].toFixed(2))), h('span', { class: 'sub' }, ` → mean ${F.gbp(DS.mean(idx.map((i) => s.s10[i])))}. Orange answers were drawn more than once.`)); s.boot.push(DS.mean(idx.map((i) => s.s10[i]))); draw(); };
+        hund.onclick = () => add(100); thou.onclick = () => add(1000);
+        repl.onchange = () => { replace = repl.checked; if (replace) { s.boot = s.boot.filter((v) => v !== DS.mean(s.s10)); res.replaceChildren(); } draw(); };
+        plot.drag({ down: (x) => { if (lo == null || locked) return false; plot._w = Math.abs(x - lo) < Math.abs(x - hi) ? 'lo' : 'hi'; }, move: (x) => { if (plot._w === 'lo') lo = Math.min(x, hi - 0.01); else hi = Math.max(x, lo + 0.01); draw(); } });
+        lock.onclick = () => {
+          locked = true; lock.disabled = true; [one, hund, thou].forEach((b) => (b.disabled = true)); repl.disabled = true;
+          const srt = s.boot.filter(() => true).sort((a, b) => a - b); const qlo = DS.quantile(srt, 0.025), qhi = DS.quantile(srt, 0.975);
+          s.q = [qlo, qhi]; s.mine.ci = [lo, hi];
+          ctx.outcome('ci', 'Bootstrap 95% interval', DS.clamp(1 - (Math.abs(lo - qlo) + Math.abs(hi - qhi)) / (qhi - qlo), 0, 1), 1);
+          ctx.outcome('cover', 'Interval covers the true average', lo <= s.truth && s.truth <= hi ? 1 : 0, 0.3);
+          res.replaceChildren(note('ok', `The 2.5th and 97.5th percentiles are ${F.gbp(qlo)} and ${F.gbp(qhi)}. You marked ${F.gbp(lo)} to ${F.gbp(hi)}. Notice the interval is lopsided: it stretches further above the mean than below, which the ± formula cannot do.`));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Validate', type: 'widget', title: 'Ten shoppers versus a hundred', intro: 'The council can afford a bigger survey. See what 100 answers would do, then test the method’s limits.',
+      hints: ['Compare the widths of the two histograms.', 'Standard errors shrink with √n.', '√(100 ÷ 10) ≈ 3.2, so roughly a third of the width.'],
+      render(el, ctx) {
+        const s = ctx.st, r = DS.rng(s.seed ^ 0xb00); const b10 = DS.bootMeans(s.s10, 2000, r), b100 = DS.bootMeans(s.s100, 2000, r);
+        const srt = (a) => [...a].sort((x, y) => x - y); const w = (a) => { const q = srt(a); return DS.quantile(q, 0.975) - DS.quantile(q, 0.025); };
+        const all = srt(b10.concat(b100)); const a = DS.quantile(all, 0.001), c = DS.quantile(all, 0.999);
+        const H1 = histogram(b10, a, c, 50), H2 = histogram(b100, a, c, 50);
+        const plot = Plot(el, { height: 210, x: [a, c], y: [0, Math.max(...H2.cnt) * 1.1], xlabel: 'Bootstrap mean (£)', ylabel: 'Resamples', xfmt: (v) => '£' + v.toFixed(0) });
+        plot.draw((p) => { p.bars(H1.e, H1.cnt, COL.c2, 0.6); p.bars(H2.e, H2.cnt, COL.c1, 0.7); });
+        el.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c2}` }), `n = 10 · 95% width ${F.gbp(w(b10))}`), h('span', {}, h('i', { style: `background:${COL.c1}` }), `n = 100 · 95% width ${F.gbp(w(b100))}`)));
+        s.w10 = w(b10); s.w100 = w(b100); let n = 0; const fin = () => { if (++n === 2) ctx.done(); };
+        el.append(choiceBlock(ctx, { key: 'width', label: 'Effect of sample size', weight: 0.7, prompt: 'Ten times the data. How did the interval width change?', options: [
+          { t: 'About three times narrower: width shrinks with √n, and √10 ≈ 3.2', s: 1, fb: `Here the ratio is ${F.n(s.w10 / s.w100, 1)}.` },
+          { t: 'Ten times narrower', s: 0, fb: 'Uncertainty shrinks with the square root of n, not n.' },
+          { t: 'No real change', s: 0, fb: 'Look at the two histograms again.' }], onPick: fin }));
+        el.append(choiceBlock(ctx, { key: 'max', label: 'Limits of the bootstrap', weight: 0.7, prompt: 'The council also wants a 95% interval for the <b>largest</b> spend at the Bazaar. Can the bootstrap provide one from these ten answers?', options: [
+          { t: `No. A resample can never exceed the largest answer we saw (${F.gbp(Math.max(...s.s10))}), so the interval is stuck below the true maximum`, s: 1, fb: 'Extremes are where the bootstrap breaks down.' },
+          { t: 'Yes, the bootstrap works for any statistic', s: 0, fb: 'It fails for extremes such as the maximum.', trap: ['bootmax', 'Assumed the bootstrap works for the maximum.'] }], onPick: fin }));
+      } },
+    { label: 'Decide', type: 'decide', title: 'Write the bid line', prompt: 'What should go in the council’s bid?',
+      options: [
+        { t: (s) => `“Average spend ${F.gbp(DS.mean(s.s10))} (95% interval ${s.q ? F.gbp(s.q[0]) + '–' + F.gbp(s.q[1]) : 'from the bootstrap'}, ten shoppers)”, and fund a 100-shopper survey before committing to six stalls`, s: 1, fb: 'Honest about uncertainty, with a cheap plan to reduce it.' },
+        { t: (s) => `“Shoppers spend ${F.gbp(DS.mean(s.s10))} on average”, stated as fact`, s: 0, fb: 'Ten answers cannot support a precise claim.' },
+        { t: (s) => `Use the biggest spend, ${F.gbp(Math.max(...s.s10))}, to forecast stall income`, s: 0, fb: 'One big spender is not typical.' }],
+      keywords: ['interval', 'bootstrap', 'uncertain', 'sample', 'resampl', 'small', 'ten', '10', '95', 'survey'],
+      hints: ['Report the estimate with its interval.', 'Say how many people the estimate rests on.', 'A larger survey shrinks the interval about threefold.'] },
+  ],
+  rows: (s) => [['Your 95% interval', s.mine.ci ? `${F.gbp(s.mine.ci[0])} – ${F.gbp(s.mine.ci[1])}` : '–', s.q ? `${F.gbp(s.q[0])} – ${F.gbp(s.q[1])} (percentiles)` : ''], ['True average spend (hidden)', '', F.gbp(s.truth)], ['Width with 100 shoppers', '', s.w100 ? F.gbp(s.w100) : '']],
+  stronger: ['Plot the data first: skew warns you that symmetric formulas may mislead.', 'Use at least a few thousand resamples for stable percentile tails.', 'Name the bootstrap’s limits in the report: small samples and extremes such as the maximum.'],
+});
+
+/* ---------- 4. Rent by the River (Linear Lane · linear algorithms) ---------- */
+CASES.push({
+  id: 'rent', district: 'linear', no: 'DB-0201', title: 'Rent by the River', citizen: 'Tomasz Hale', role: 'Secretary, Linear Lane Tenants’ Union', coat: 0x8c82ad, skin: 0xe8c3a0, difficulty: 2, minutes: 10, tier: 'free', topic: 'Linear regression and gradient descent', spot: [5, -4],
+  objectives: ['Find and remove a data-entry error', 'Fit a line by gradient descent and tune the learning rate', 'Choose model complexity on a validation set'],
+  gen(r) {
+    const a = r.uniform(1750, 2250), b = -r.uniform(140, 260), sd = 120;
+    const mk = (n) => Array.from({ length: n }, () => { const x = r.uniform(0.1, 3); return [x, Math.round(a + b * x + r.normal(0, sd))]; });
+    const train = mk(34), val = mk(30), test = mk(300); const oi = r.int(0, 33); train[oi] = [train[oi][0], train[oi][1] + 2400];
+    return { a, b, sd, train, val, test, oi, mine: {} };
+  },
+  story: () => 'Landlords say river views add a premium and keep putting rents up. We collected 34 listings with their distance to the river. Before we negotiate, I need a number: how much does each kilometre from the river really change rent?',
+  stakes: 'A solid number helps the union negotiate. A wrong one gets torn apart in the meeting.',
+  concept: {
+    id: 'gd', title: 'Fitting a line by gradient descent',
+    text: 'To fit y = a + bx, choose a and b to minimise the mean squared error. For a straight line there is an exact formula, ordinary least squares, but most models have none, so we use gradient descent: find which way the error rises fastest (the gradient) and step the other way, by an amount set by the learning rate. Too small and you crawl; too large and you leap past the minimum and diverge. Adding x², x³ and so on still counts as linear regression, but high degrees chase noise. Ridge regression adds a penalty that keeps coefficients small.',
+    demo: 'gd',
+    check: { q: 'Your error gets bigger at every gradient-descent step. What is the best fix?', options: [{ t: 'Lower the learning rate', ok: true, fb: 'Growing error means each step overshoots the minimum.' }, { t: 'Run more steps', ok: false, fb: 'More overshooting steps make it worse.' }, { t: 'Add more features', ok: false, fb: 'The optimiser is the problem, not the model.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What kind of problem is this?', prompt: 'Rent in pounds, predicted from distance in kilometres. Which framing fits?', key: 'frame',
+      options: [
+        { t: 'Regression: the target is a continuous number', s: 1, fb: 'Rent is continuous, so regression.' },
+        { t: 'Classification: expensive versus cheap', s: 0.2, fb: 'Binning rent throws away information we need for a £-per-km answer.' },
+        { t: 'Clustering of listings', s: 0, fb: 'We have a target to predict, so this is supervised.' }],
+      hints: ['Is the thing we predict a category or a number?', 'Continuous targets mean regression.', 'Regression of rent on distance.'] },
+    { label: 'Explore', type: 'widget', title: 'Find the typo', intro: 'One listing was typed in wrong. Click it to remove it from the data.',
+      hints: ['Look for a point far from the rest.', 'A mistyped leading digit adds thousands of pounds.', 'It is the point sitting far above the cloud.'],
+      render(el, ctx) {
+        const s = ctx.st; let wrong = 0, removed = false;
+        const ys = s.train.map((p) => p[1]); const plot = Plot(el, { height: 250, x: [0, 3.1], y: [Math.min(...ys) - 200, Math.max(...ys) + 300], xlabel: 'Distance to river (km)', ylabel: 'Rent (£ per month)', yfmt: (v) => '£' + F.int(v) });
+        const fb = h('div'); el.append(fb);
+        const draw = () => plot.draw((p) => { p.dots(s.train.filter((_, i) => !removed || i !== s.oi), COL.c1, 4.5); });
+        plot.drag({ down: (x, y, px, py) => {
+          if (removed) return false;
+          let bi = -1, bd = 16; s.train.forEach((pt, i) => { const d = Math.hypot(plot.sx(pt[0]) - px, plot.sy(pt[1]) - py); if (d < bd) { bd = d; bi = i; } });
+          if (bi < 0) return false;
+          if (bi === s.oi) { removed = true; s.clean = s.train.filter((_, i) => i !== s.oi); ctx.process('typo', 'Found the data-entry error', DS.clamp(1 - 0.25 * wrong, 0, 1), 1); fb.replaceChildren(note('ok', `Removed: ${F.gbp(s.train[bi][1])} at ${F.n(s.train[bi][0], 1)} km. That listing would have dragged the fitted line upwards.`)); draw(); ctx.done(); }
+          else { wrong++; fb.replaceChildren(note('warn', `${F.gbp(s.train[bi][1])} at ${F.n(s.train[bi][0], 1)} km looks plausible. Keep looking.`)); }
+          return false;
+        } });
+        draw();
+      } },
+    { label: 'By eye', type: 'widget', title: 'Fit a line by eye', intro: 'Drag the two yellow handles to place a line through the data. The error updates as you go.',
+      hints: ['Aim for about as many points above the line as below.', 'Squared error punishes big misses, so stay close to the bulk.', 'Rent falls as distance grows, so the line slopes down.'],
+      render(el, ctx) {
+        const s = ctx.st, d = s.clean, xs = d.map((p) => p[0]), ys = d.map((p) => p[1]); const best = DS.ols(xs, ys); const bestR = Math.sqrt(DS.mse(best.a, best.b, xs, ys));
+        let y0 = DS.mean(ys), y3 = DS.mean(ys); const read = h('div', { class: 'stats' });
+        const plot = Plot(el, { height: 250, x: [0, 3.1], y: [Math.min(...ys) - 200, Math.max(...ys) + 200], xlabel: 'Distance to river (km)', ylabel: 'Rent (£ per month)', yfmt: (v) => '£' + F.int(v) });
+        const lock = h('button', { class: 'btn primary', type: 'button', id: 'lockEye' }, 'Lock my line');
+        el.append(read, h('div', { class: 'controls' }, lock));
+        const ab = () => ({ a: y0, b: (y3 - y0) / 3 });
+        const draw = () => { const { a, b } = ab(); plot.draw((p, g) => { p.dots(d, COL.c1, 4); p.line([0, 3.1], [a, a + b * 3.1], COL.signal, 2.4); [[0, y0], [3, y3]].forEach(([x, y]) => { g.fillStyle = COL.signal; g.beginPath(); g.arc(p.sx(x), p.sy(y), 8, 0, 7); g.fill(); }); }); read.replaceChildren(stat('Your slope', F.gbp(b) + '/km'), stat('Your RMSE', F.gbp(Math.sqrt(DS.mse(a, b, xs, ys))))); };
+        plot.drag({ down: (x) => { plot._h = x < 1.55 ? 0 : 3; }, move: (x, y) => { if (plot._h === 0) y0 = y; else y3 = y; draw(); } });
+        lock.onclick = () => { const { a, b } = ab(); const r = Math.sqrt(DS.mse(a, b, xs, ys)); s.mine.eye = { a, b }; ctx.outcome('eye', 'Line fitted by eye', DS.clamp((bestR / r) ** 2, 0, 1), 0.5); lock.disabled = true; el.append(note(r < bestR * 1.15 ? 'ok' : 'warn', `Your RMSE is ${F.gbp(r)}. The best possible straight line gets ${F.gbp(bestR)}. Next, let an algorithm find it.`)); ctx.done(); };
+        draw();
+      } },
+    { label: 'Descent', type: 'widget', title: 'Let gradient descent fit it', intro: 'Start from a = 0, b = 0 and take 200 gradient steps. Pick a learning rate, run, and watch the error. Then compare with the exact least-squares answer.',
+      hints: ['If the error curve shoots upwards, the steps are too big.', 'Each step moves the parameters by learning rate × gradient. For these data, rates above about 0.25 overshoot.', 'Try a learning rate around 0.1 to 0.2. Run again if it has not settled.'],
+      render(el, ctx) {
+        const s = ctx.st, d = s.clean, xs = d.map((p) => p[0]), ys = d.map((p) => p[1]); const best = DS.ols(xs, ys); const bestR = Math.sqrt(DS.mse(best.a, best.b, xs, ys));
+        let lr = 0.3, a = 0, b = 0, hist = [], anim = null, diverged = false, everDiverged = false, runs = 0, finished = false;
+        const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
+        const scat = Plot(L, { height: 200, x: [0, 3.1], y: [Math.min(...ys) - 200, Math.max(...ys) + 200], xlabel: 'Distance (km)', ylabel: 'Rent', yfmt: (v) => '£' + (v / 1000).toFixed(1) + 'k' });
+        const cost = Plot(Rr, { height: 200, x: [0, 200], y: [50, 1e5], ylog: true, xlabel: 'Step', ylabel: 'RMSE (£, log)', yfmt: (v) => (v >= 1000 ? v / 1000 + 'k' : v) });
+        const sl = slider('Learning rate', { min: -2.5, max: Math.log10(0.5), step: 0.01, value: Math.log10(lr), id: 'lrSlider', fmt: (v) => (10 ** v).toFixed(3), oninput: (v) => (lr = 10 ** v) });
+        const run = h('button', { class: 'btn primary', type: 'button', id: 'gdRun' }, 'Run 200 steps'), reset = h('button', { class: 'btn', type: 'button', id: 'gdReset' }, 'Reset to a = 0, b = 0');
+        const fb = h('div'); el.append(h('div', { class: 'controls' }, sl, run, reset), fb);
+        const draw = () => { scat.draw((p) => { p.dots(d, COL.c1, 3.5); if (isFinite(a) && isFinite(b)) p.line([0, 3.1], [a, a + b * 3.1], COL.signal, 2.2); }); cost.x = [0, Math.max(200, hist.length)]; cost.draw((p) => { p.line(hist.map((_, i) => i), hist.map((v) => DS.clamp(v, 50, 1e5)), COL.c6, 2); p.line([0, cost.x[1]], [bestR, bestR], COL.go, 1.4, [5, 4]); }); };
+        const step = (n) => { for (let i = 0; i < n; i++) { [a, b] = DS.gdStep(a, b, xs, ys, lr); const r = Math.sqrt(DS.mse(a, b, xs, ys)); hist.push(r); if (!isFinite(r) || r > 1e6) { diverged = true; return false; } } return true; };
+        run.onclick = () => {
+          if (anim) return; runs++; diverged = false; fb.replaceChildren(); let left = 200; run.disabled = true;
+          const tick = () => {
+            const ok = step(4); left -= 4; draw();
+            if (!ok || left <= 0) {
+              anim = null; run.disabled = false;
+              if (diverged) { everDiverged = true; ctx.trap('overshoot', 'Learning rate too large: gradient descent diverged.'); fb.replaceChildren(note('bad', `Overshoot. At learning rate ${lr.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`)); a = 0; b = 0; hist = []; }
+              else { const r = hist[hist.length - 1]; if (r < bestR * 1.005) { finished = true; s.fit = best; s.mine.gd = { a, b, lr }; ctx.process('lr', 'Learning rate', everDiverged ? 0.6 : 1, 1); fb.replaceChildren(note('ok', `Converged. Gradient descent: a = ${F.gbp(a)}, b = ${F.gbp(b)} per km. Exact least squares: a = ${F.gbp(best.a)}, b = ${F.gbp(best.b)} per km. Same answer; the formula exists only because this model is so simple.`)); ctx.done(); } else fb.replaceChildren(note('warn', `Still descending (RMSE ${F.gbp(r)}, best possible ${F.gbp(bestR)}). Raise the learning rate a little, or press Run again to continue from here.`)); }
+              return;
+            }
+            anim = requestAnimationFrame(tick);
+          };
+          anim = requestAnimationFrame(tick);
+        };
+        reset.onclick = () => { if (anim) return; a = 0; b = 0; hist = []; draw(); };
+        draw();
+      } },
+    { label: 'Validate', type: 'widget', title: 'How complex should the model be?', intro: 'Try polynomial curves. Training points are blue; a separate validation set (hollow orange) was held back. Pick the degree and ridge penalty that predict the validation set best, then lock it.',
+      hints: ['Training error always falls as the degree rises. Watch validation error instead.', 'When validation error rises while training error keeps falling, you are overfitting.', 'The simplest model with the lowest validation error wins. Ridge can tame a wiggly curve.'],
+      render(el, ctx) {
+        const s = ctx.st, d = s.clean, xs = d.map((p) => p[0]), ys = d.map((p) => p[1]), vx = s.val.map((p) => p[0]), vy = s.val.map((p) => p[1]);
+        const lams = [0, 1e-4, 1e-3, 1e-2, 0.1, 1]; let deg = 6, li = 0;
+        const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
+        const all = ys.concat(vy); const scat = Plot(L, { height: 220, x: [0, 3.1], y: [Math.min(...all) - 250, Math.max(...all) + 250], xlabel: 'Distance (km)', ylabel: 'Rent', yfmt: (v) => '£' + (v / 1000).toFixed(1) + 'k' });
+        const err = Plot(Rr, { height: 220, x: [0.5, 10.5], y: [0, 400], xlabel: 'Polynomial degree', ylabel: 'RMSE (£)', xfmt: (v) => (Number.isInteger(v) ? v : '') });
+        const read = h('div', { class: 'stats' });
+        const dS = slider('Degree', { min: 1, max: 10, step: 1, value: deg, id: 'degSlider', oninput: (v) => { deg = v; draw(); } });
+        const lS = slider('Ridge λ', { min: 0, max: 5, step: 1, value: 0, id: 'lamSlider', fmt: (v) => (lams[v] === 0 ? 'none' : lams[v]), oninput: (v) => { li = v; draw(); } });
+        const lock = h('button', { class: 'btn primary', type: 'button', id: 'lockPoly' }, 'Lock this model'); const fb = h('div');
+        el.append(h('div', { class: 'controls' }, dS, lS, lock), read, h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c1}` }), 'training RMSE'), h('span', {}, h('i', { style: `background:${COL.c2}` }), 'validation RMSE')), fb);
+        const draw = () => {
+          const m = DS.polyRidge(xs, ys, deg, lams[li]); const gx = []; for (let x = 0; x <= 3.1; x += 0.02) gx.push(x);
+          scat.draw((p) => { p.dots(d, COL.c1, 3.4); p.dots(s.val, COL.c2, 3.6, true); p.line(gx, gx.map(m.f), COL.signal, 2.2); });
+          const tr = [], va = []; for (let k = 1; k <= 10; k++) { const mk = DS.polyRidge(xs, ys, k, lams[li]); tr.push(DS.rmse(mk.f, xs, ys)); va.push(DS.rmse(mk.f, vx, vy)); }
+          err.y = [0, Math.min(800, Math.max(...va) * 1.1)];
+          err.draw((p) => { const ks = tr.map((_, i) => i + 1); p.line(ks, tr, COL.c1, 2); p.dots(ks.map((k, i) => [k, tr[i]]), COL.c1, 3); p.line(ks, va.map((v) => Math.min(v, 800)), COL.c2, 2); p.dots(ks.map((k, i) => [k, Math.min(va[i], 800)]), COL.c2, 3); p.vline(deg, COL.signal, 'yours'); });
+          read.replaceChildren(stat('Training RMSE', F.gbp(tr[deg - 1])), stat('Validation RMSE', F.gbp(va[deg - 1])));
+        };
+        lock.onclick = () => {
+          lock.disabled = true; dS.input.disabled = true; lS.input.disabled = true;
+          const tx = s.test.map((p) => p[0]), ty = s.test.map((p) => p[1]); const mine = DS.rmse(DS.polyRidge(xs, ys, deg, lams[li]).f, tx, ty);
+          let best = Infinity; for (let k = 1; k <= 10; k++) for (const l of lams) best = Math.min(best, DS.rmse(DS.polyRidge(xs, ys, k, l).f, tx, ty));
+          s.mine.poly = { deg, lam: lams[li], test: mine }; s.bestTest = best;
+          ctx.outcome('poly', 'Model complexity (hidden test set)', DS.clamp((best / mine) ** 2, 0, 1), 1);
+          if (deg >= 7 && lams[li] === 0) ctx.trap('overfit', 'Picked a high-degree polynomial with no regularisation.');
+          fb.replaceChildren(note(mine < best * 1.05 ? 'ok' : 'warn', `On 300 listings the model never saw, your model’s RMSE is ${F.gbp(mine)}; the best choice scores ${F.gbp(best)}. The true relationship here is a straight line, so extra wiggles only fit noise.`));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Decide', type: 'decide', title: 'Brief the union', prompt: 'What does Tomasz take into the negotiation?',
+      numeric: { label: 'Rent change per extra km from the river (£ per month)', truth: (s) => s.b, tol: 70, fmt: (v) => F.gbp(v) + '/km' },
+      options: [
+        { t: (s) => `“Each km further from the river is linked to about ${F.gbp(Math.abs(s.fit ? s.fit.b : 200))} lower rent a month”, with the caveat that distance is one factor among many`, s: 1, fb: 'A clear number with honest limits. Regression shows association, not proof that the river causes it.' },
+        { t: 'Present the degree-10 curve as the official rent formula', s: 0, fb: 'It wiggles to fit noise and fails on new listings.' },
+        { t: 'Say distance has no effect: the scatter is noisy', s: 0, fb: 'Noise around a clear downward trend is still a trend.' }],
+      keywords: ['slope', 'km', 'outlier', 'typo', 'validation', 'overfit', 'error', 'noise', 'caus', 'factor', 'line'],
+      hints: ['Use the slope b from the converged gradient-descent fit.', 'Rent falls with distance, so the number is negative.', 'Round to the nearest £10 and mention its limits.'] },
+  ],
+  rows: (s) => [['Slope (£/km)', s.mine.numeric != null ? F.gbp(s.mine.numeric) : '–', F.gbp(s.b) + ' (hidden truth)'], ['Least-squares slope on cleaned data', '', s.fit ? F.gbp(s.fit.b) : ''], ['Model test RMSE', s.mine.poly ? F.gbp(s.mine.poly.test) + ` (degree ${s.mine.poly.deg})` : '–', s.bestTest ? F.gbp(s.bestTest) : '']],
+  stronger: ['Plot before fitting: a single typo can bend a least-squares line, because squared error rewards chasing big misses.', 'Scale features before gradient descent so one learning rate suits every parameter.', 'Choose complexity on validation data, and keep a test set you never touch until the end.'],
+});
+
+/* ---------- 5. The 99% Camera (Courthouse · model validation) ---------- */
+CASES.push({
+  id: 'camera', district: 'court', no: 'DB-0202', title: 'The 99% Camera', citizen: 'Judge Amara Osei', role: 'Chair, Road Safety Panel', coat: 0x2b3446, skin: 0x7a4e33, difficulty: 3, minutes: 10, tier: 'pass', topic: 'Model validation', spot: [-6, -5],
+  objectives: ['See why accuracy misleads on rare events', 'Trade precision against recall with a threshold', 'Tune on validation, report on test'],
+  gen(r) {
+    const prev = r.uniform(0.009, 0.014), a1 = r.uniform(5, 6.5), b1 = r.uniform(2.2, 3.2);
+    const mk = (n) => { const sc = [], lb = []; for (let i = 0; i < n; i++) { const y = r.bern(prev); lb.push(y); sc.push(y ? r.beta(a1, b1) : r.beta(1.3, 7.5)); } return { sc, lb }; };
+    return { prev, val: mk(5000), test: mk(5000), vendorT: 0.93, mine: {} };
+  },
+  story: (s) => { const c = DS.confusion(s.val.sc, s.val.lb, s.vendorT); return `The city paid for a camera that spots cyclists jumping the red light at Court Junction. The vendor promises “${F.pct(c.acc, 1)} accuracy”. In its trial month it caught ${c.tp} of ${c.tp + c.fn} offences. Residents are furious and the vendor says the numbers prove it works.`; },
+  stakes: 'The panel must decide whether to keep paying for the camera, retune it, or scrap it, and every fine it issues must be defensible in court.',
+  concept: {
+    id: 'pr', title: 'Precision, recall and thresholds',
+    text: 'Accuracy hides rare events. If 1% of cases are positive, a model that always says “no” scores 99%. Instead count the four outcomes in a confusion matrix. Recall = TP ÷ (TP + FN): of real offences, how many we catch. Precision = TP ÷ (TP + FP): of our flags, how many are right. Moving the score threshold trades one for the other, and the ROC curve shows every trade-off at once. Tune the threshold on a validation set, then report on a test set you never touched.',
+    demo: 'threshold',
+    check: { q: 'Lowering the decision threshold usually…', options: [{ t: 'raises recall and lowers precision', ok: true, fb: 'More flags: more real offences caught, but more false alarms too.' }, { t: 'raises both', ok: false, fb: 'Rarely possible: you buy recall with false positives.' }, { t: 'changes nothing', ok: false, fb: 'The threshold decides which scores count as a flag.' }] },
+  },
+  steps: [
+    { label: 'Explore', type: 'widget', title: 'What is really going on?', intro: 'Trial month, vendor settings. Each event is a cyclist passing the junction on red or green.',
+      hints: ['Compare the number of offences with the number of events.', 'If almost nothing is positive, “always negative” scores almost perfectly.', 'Class imbalance makes accuracy meaningless here.'],
+      render(el, ctx) {
+        const s = ctx.st, c = DS.confusion(s.val.sc, s.val.lb, s.vendorT);
+        el.append(h('div', { class: 'stats' }, stat('Events', F.int(s.val.sc.length)), stat('Offences', F.int(c.tp + c.fn)), stat('Accuracy', F.pct(c.acc)), stat('Offences caught', `${c.tp} of ${c.tp + c.fn}`), stat('Vendor threshold', s.vendorT)));
+        el.append(choiceBlock(ctx, { key: 'why', label: 'Why accuracy misleads', prompt: 'How can a camera be 99% accurate and catch almost nobody?', options: [
+          { t: `Only about ${F.pct(s.prev, 1)} of events are offences, so predicting “no offence” every time already scores about 99%`, s: 1, fb: 'Class imbalance. Accuracy rewards the lazy answer.' },
+          { t: 'The camera hardware is broken', s: 0, fb: 'Its scores are fine; the problem is how we judge them.' },
+          { t: 'The vendor lied about accuracy', s: 0.2, fb: 'The accuracy figure is true. It is just the wrong measure.' }], onPick: () => ctx.done() }));
+      } },
+    { label: 'Metric', type: 'choice', title: 'Judge it properly', prompt: 'Which measures should the panel use?', key: 'metric',
+      options: [
+        { t: 'Recall (share of offences caught) and precision (share of flags that are real offences)', s: 1, fb: 'They answer the panel’s two worries: missed offences and wrongful fines.' },
+        { t: 'Accuracy, as the vendor reports', s: 0, fb: 'Accuracy is dominated by the 99% of innocent events.', trap: ['accuracy', 'Judged an imbalanced problem by accuracy.'] },
+        { t: 'R², as for regression', s: 0, fb: 'This is classification, not regression.' }],
+      hints: ['Name the two ways the camera can fail.', 'Missed offences and wrongful fines each need their own measure.', 'Recall for misses, precision for wrongful fines.'] },
+    { label: 'Threshold', type: 'widget', title: 'Set the threshold', intro: 'The panel wants the camera to catch at least 80% of offences, with precision as high as possible. Tune on the validation month, then lock it to run once on the untouched test month.',
+      hints: ['The vendor’s threshold is very high, so almost no scores cross it.', 'Slide the threshold down until recall reaches 80%; going lower only buys false alarms.', 'Stop at the highest threshold that still gives recall ≥ 80% on validation, maybe a touch lower for safety.'],
+      render(el, ctx) {
+        const s = ctx.st, V = s.val; let t = s.vendorT, locked = false;
+        const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
+        const pos = V.sc.filter((_, i) => V.lb[i]), neg = V.sc.filter((_, i) => !V.lb[i]);
+        const Hp = histogram(pos, 0, 1, 40), Hn = histogram(neg, 0, 1, 40); const np = Hp.cnt.map((c) => c / pos.length), nn = Hn.cnt.map((c) => c / neg.length);
+        const dist = Plot(L, { height: 200, x: [0, 1], y: [0, Math.max(...np, ...nn) * 1.1], xlabel: 'Camera score', ylabel: 'Share of class', yfmt: (v) => F.pct(v, 0) });
+        const R = DS.roc(V.sc, V.lb); const rocP = Plot(Rr, { height: 200, x: [0, 1], y: [0, 1], xlabel: 'False positive rate', ylabel: 'Recall', xfmt: (v) => F.pct(v, 0), yfmt: (v) => F.pct(v, 0) });
+        L.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c2}` }), 'offences'), h('span', {}, h('i', { style: `background:${COL.c1}` }), 'innocent events')));
+        Rr.append(h('div', { class: 'legend' }, h('span', {}, `ROC curve · AUC ${F.n(R.auc, 3)}`)));
+        const cm = h('div', { style: 'overflow-x:auto' }), read = h('div', { class: 'stats' });
+        const sl = slider('Threshold', { min: 0.02, max: 0.98, step: 0.005, value: t, id: 'thrSlider', fmt: (v) => v.toFixed(3), oninput: (v) => { t = v; draw(); } });
+        const lock = h('button', { class: 'btn primary', type: 'button', id: 'lockThr' }, 'Lock & run on test month'); const fb = h('div');
+        el.append(h('div', { class: 'controls' }, sl, lock), read, cm, fb);
+        const draw = () => {
+          const c = DS.confusion(V.sc, V.lb, t);
+          dist.draw((p) => { p.bars(Hn.e, nn, COL.c1, 0.6); p.bars(Hp.e, np, COL.c2, 0.7); p.band(t, 1, COL.signal, 0.08); p.vline(t, COL.signal, 'flag above ' + t.toFixed(2), [0, 0], 2); });
+          rocP.draw((p) => { p.line([0, 1], [0, 1], COL.muted, 1, [4, 4]); p.line(R.pts.map((q) => q[0]), R.pts.map((q) => q[1]), COL.c1, 2.2); p.dots([[c.fpr, c.rec]], COL.signal, 6); p.line([0, 1], [0.8, 0.8], COL.go, 1.2, [3, 3]); });
+          read.replaceChildren(stat('Recall', F.pct(c.rec)), stat('Precision', F.pct(c.prec)), stat('F1', c.prec + c.rec ? F.n(2 * c.prec * c.rec / (c.prec + c.rec), 2) : '0'), stat('Accuracy', F.pct(c.acc)));
+          cm.replaceChildren(h('table', { class: 'cm' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Flagged'), h('th', {}, 'Not flagged')), h('tr', {}, h('th', {}, 'Offence'), h('td', {}, c.tp), h('td', {}, c.fn)), h('tr', {}, h('th', {}, 'Innocent'), h('td', {}, c.fp), h('td', {}, F.int(c.tn)))));
+        };
+        lock.onclick = () => {
+          locked = true; lock.disabled = true; sl.input.disabled = true;
+          const T = s.test, c = DS.confusion(T.sc, T.lb, t); let bestP = 0; for (let u = 0.01; u < 1; u += 0.005) { const q = DS.confusion(T.sc, T.lb, u); if (q.rec >= 0.8) bestP = Math.max(bestP, q.prec); }
+          s.mine.t = t; s.testRes = c; s.bestP = bestP;
+          ctx.outcome('thr', 'Threshold on the test month', c.rec >= 0.78 ? DS.clamp(c.prec / bestP, 0, 1) : 0.5 * c.rec / 0.8, 1);
+          if (t >= 0.9) ctx.trap('vendor', 'Kept a threshold so high the camera misses most offences.');
+          fb.replaceChildren(note(c.rec >= 0.78 ? 'ok' : 'warn', `Test month at threshold ${t.toFixed(3)}: recall <b>${F.pct(c.rec)}</b>, precision <b>${F.pct(c.prec)}</b> (${c.tp} caught, ${c.fn} missed, ${c.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${F.pct(bestP)}.`));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Validate', type: 'widget', title: 'Read the learning curves', intro: 'The vendor also trained a heavier model. Here is its error as training data grows.',
+      hints: ['Look at the gap between the two curves.', 'Low training error with much higher validation error means the model memorises the training data.', 'Overfitting: more data or a simpler, regularised model.'],
+      render(el, ctx) {
+        const ns = [200, 400, 700, 1000, 1500, 2000, 3000, 4000, 5000]; const tr = ns.map((n) => 0.02 + 0.03 * Math.exp(-n / 900)), va = ns.map((n) => 0.11 + 0.9 / Math.sqrt(n / 30));
+        const plot = Plot(el, { height: 200, x: [0, 5200], y: [0, 0.9], xlabel: 'Training examples', ylabel: 'Error rate', xfmt: (v) => F.int(v), yfmt: (v) => F.pct(v, 0) });
+        plot.draw((p) => { p.line(ns, tr, COL.c1, 2.2); p.dots(ns.map((n, i) => [n, tr[i]]), COL.c1, 3); p.line(ns, va, COL.c2, 2.2); p.dots(ns.map((n, i) => [n, va[i]]), COL.c2, 3); });
+        el.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c1}` }), 'training error'), h('span', {}, h('i', { style: `background:${COL.c2}` }), 'validation error')));
+        let n = 0; const fin = () => { if (++n === 2) ctx.done(); };
+        el.append(choiceBlock(ctx, { key: 'curves', label: 'Learning curves', weight: 0.8, prompt: 'What do these curves say about the heavy model?', options: [
+          { t: 'Overfitting (high variance): a big gap that narrows with data. More data or a simpler, regularised model will help', s: 1, fb: 'Training error is near zero while validation error stays high.' },
+          { t: 'Underfitting (high bias): both errors are high and close together', s: 0, fb: 'That would show two high curves converging. Here they are far apart.' },
+          { t: 'The model is ready to deploy', s: 0, fb: 'Validation error is many times the training error.' }], onPick: fin }));
+        el.append(choiceBlock(ctx, { key: 'leak', label: 'Protecting the test set', weight: 0.8, prompt: 'Before go-live, the vendor wants to retune the threshold on the test month too, “to use all the data”. Should the panel agree?', options: [
+          { t: 'No. Once you tune on the test set, its score is no longer an honest estimate of future performance', s: 1, fb: 'Keep the test set untouched; if you need more tuning data, collect a new validation month.' },
+          { t: 'Yes. More data always helps', s: 0, fb: 'More data for training, yes. But then you have no unbiased test left.', trap: ['leak', 'Allowed tuning on the test set.'] }], onPick: fin }));
+      } },
+    { label: 'Decide', type: 'decide', title: 'Advise the panel', prompt: 'What should the Road Safety Panel do?',
+      options: [
+        { t: 'Keep the vendor’s 0.93 threshold; accuracy is excellent', s: 0, fb: 'It misses most offences.' },
+        { t: (s) => `Retune to threshold ${s.mine.t != null ? s.mine.t.toFixed(2) : 'from validation'} and send every flag to a human reviewer before any fine`, s: (s) => (s.testRes && s.testRes.rec >= 0.75 ? 1 : 0.6), fb: 'High recall from the camera; humans remove the false alarms so fines stay defensible.' },
+        { t: (s) => `Retune to threshold ${s.mine.t != null ? s.mine.t.toFixed(2) : 'from validation'} and issue fines automatically`, s: 0.3, fb: (s) => (s.testRes ? `At ${F.pct(s.testRes.prec, 0)} precision, most automatic fines would land on innocent cyclists.` : 'Low precision means many wrongful fines.') },
+        { t: 'Scrap the camera', s: 0.2, fb: 'Its scores separate offences well (high AUC). The threshold was the problem.' }],
+      keywords: ['recall', 'precision', 'imbalance', 'threshold', 'false positive', 'false alarm', 'review', 'accuracy', 'test'],
+      hints: ['Look at the precision you achieved on the test month.', 'At low precision, many flags are innocent cyclists.', 'Catch most offences, then check each flag before fining.'] },
+  ],
+  rows: (s) => [['Threshold', s.mine.t != null ? s.mine.t.toFixed(3) : '–', `vendor ${s.vendorT}`], ['Test recall', s.testRes ? F.pct(s.testRes.rec) : '–', '≥ 80% required'], ['Test precision', s.testRes ? F.pct(s.testRes.prec) : '–', s.bestP ? F.pct(s.bestP) + ' (best at recall ≥ 80%)' : '']],
+  stronger: ['Report a confusion matrix, never accuracy alone, when classes are imbalanced.', 'Choose the threshold from the costs: a missed offence versus a wrongful fine.', 'Keep three sets: train, validation for tuning, and an untouched test set for the final number.'],
+});
+
+/* ---------- 6. Where should the bike docks go? (Cluster Cove · unsupervised learning) ---------- */
+CASES.push({
+  id: 'docks', district: 'cove', no: 'DB-0203', title: 'Where Should the Bike Docks Go?', citizen: 'Rafi Lindqvist', role: 'Cycle scheme manager', coat: 0x3fa877, skin: 0xf0d0b0, difficulty: 3, minutes: 10, tier: 'pass', topic: 'Clustering', spot: [-14, 8],
+  objectives: ['Clean GPS noise with DBSCAN', 'Choose K with an elbow plot', 'Run k-means and avoid a poor local minimum'],
+  gen(r) {
+    const K = r.int(3, 5), C = [];
+    while (C.length < K) { const c = [r.uniform(0.15, 0.85), r.uniform(0.18, 0.82)]; if (C.every((q) => DS.d2(q, c) > 0.28 ** 2)) C.push(c); }
+    const pts = [], glitch = [];
+    C.forEach((c) => { const n = r.int(45, 75), sx = r.uniform(0.04, 0.065), sy = r.uniform(0.04, 0.065); for (let i = 0; i < n; i++) { pts.push([DS.clamp(r.normal(c[0], sx), 0.01, 0.99), DS.clamp(r.normal(c[1], sy), 0.01, 0.99)]); glitch.push(false); } });
+    let g = 0; while (g < 9) { const q = [r.uniform(0.02, 0.98), r.uniform(0.02, 0.98)]; if (C.every((c) => DS.d2(c, q) > 0.24 ** 2) && pts.every((p) => DS.d2(p, q) > 0.08 ** 2)) { pts.push(q); glitch.push(true); g++; } }
+    return { K, C, pts, glitch, mine: {} };
+  },
+  story: (s) => `We logged ${s.pts.length} trip starts around the Cove last month from the app’s GPS. The council will fund a handful of new docks. I want them where people actually start trips. Some of these GPS points look odd to me.`,
+  stakes: 'Docks in the wrong place sit empty and the scheme loses its funding.',
+  concept: {
+    id: 'kmeans', title: 'K-means and DBSCAN',
+    text: 'K-means splits points into K groups. Start with K centres, assign every point to its nearest centre, move each centre to the mean of its points, and repeat until nothing changes. It minimises inertia: total squared distance from points to their centre. Bad starting centres can trap it in a poor solution, so run it several times; k-means++ picks spread-out starts. To choose K, plot inertia against K and look for the elbow. K-means puts every point somewhere, so outliers drag centres. DBSCAN finds dense regions and labels isolated points as noise.',
+    demo: 'centroid',
+    check: { q: 'Inertia always falls as K grows. Why not set K to the number of points?', options: [{ t: 'Every trip would be its own cluster: zero inertia and no insight', ok: true, fb: 'We want few groups that each explain many points.' }, { t: 'K-means cannot run with large K', ok: false, fb: 'It can; it is just pointless.' }, { t: 'Inertia would go up', ok: false, fb: 'It would reach zero.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What kind of problem is this?', prompt: 'We have trip start locations and no labels. What are we doing?', key: 'frame',
+      options: [
+        { t: 'Unsupervised clustering: find groups of nearby trip starts', s: 1, fb: 'No target column, so we look for structure.' },
+        { t: 'Classification of trips into dock locations', s: 0, fb: 'Classification needs labelled examples; we have none.' },
+        { t: 'Regression of latitude on longitude', s: 0, fb: 'That fits a line through the map, which says nothing about hotspots.' }],
+      hints: ['Is there a target column?', 'No labels means unsupervised learning.', 'Group the points: clustering.'] },
+    { label: 'Clean', type: 'widget', title: 'Remove GPS noise with DBSCAN', intro: 'DBSCAN marks a point as noise when fewer than 5 points lie within ε of it. Choose ε so the isolated glitches are flagged but the real hotspots are kept, then drop the noise.',
+      hints: ['Too small an ε flags the edges of real clusters as noise.', 'Too large an ε swallows the glitches into clusters.', 'Look for an ε where only the scattered, isolated points turn grey.'],
+      render(el, ctx) {
+        const s = ctx.st; let eps = 0.03, lab = [];
+        const plot = Plot(el, { height: 300, x: [0, 1], y: [0, 1], xlabel: 'West → East', ylabel: 'South → North', xfmt: () => '', yfmt: () => '', m: { l: 30, r: 10, t: 10, b: 30 } });
+        const cnt = h('span', { class: 'val' }); const drop = h('button', { class: 'btn primary', type: 'button', id: 'dropNoise' }, 'Drop noise points'); const fb = h('div');
+        const sl = slider('ε (neighbourhood radius)', { min: 0.015, max: 0.2, step: 0.005, value: eps, id: 'epsSlider', fmt: (v) => v.toFixed(3), oninput: (v) => { eps = v; draw(); } });
+        el.append(h('div', { class: 'controls' }, sl, drop, cnt), fb);
+        const pal = [COL.c1, COL.c2, COL.c3, COL.c5, COL.c6, COL.c4];
+        const draw = () => { lab = DS.dbscan(s.pts, eps, 5); const noise = s.pts.filter((_, i) => lab[i] === -1); plot.draw((p) => { s.pts.forEach((q, i) => { if (lab[i] >= 0) p.dots([q], pal[lab[i] % pal.length], 3); }); p.cross(noise, COL.muted, 4); }); cnt.textContent = `${noise.length} noise · ${new Set(lab.filter((l) => l >= 0)).size} dense regions`; };
+        drop.onclick = () => {
+          drop.disabled = true; sl.input.disabled = true; let tp = 0, fp = 0, fn = 0; s.pts.forEach((_, i) => { const n = lab[i] === -1; if (n && s.glitch[i]) tp++; else if (n) fp++; else if (s.glitch[i]) fn++; });
+          const f1 = tp ? 2 * tp / (2 * tp + fp + fn) : 0; s.clean = s.pts.filter((_, i) => lab[i] !== -1); s.mine.noise = { tp, fp, fn };
+          ctx.outcome('noise', 'GPS glitches removed', f1, 0.8);
+          fb.replaceChildren(note(f1 > 0.7 ? 'ok' : 'warn', `You dropped ${tp + fp} points: ${tp} of the 9 real glitches, plus ${fp} genuine trips. ${fn ? fn + ' glitches remain and will pull centres off-target.' : 'No glitches remain.'}`));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Elbow', type: 'widget', title: 'How many docks?', intro: 'K-means was run for K = 1 to 9 on the cleaned points. Click the K where adding another cluster stops paying off.',
+      hints: ['Inertia always falls as K grows. Look for where the fall slows sharply.', 'The elbow is where the curve bends from steep to flat.', 'Pick the K at the bend, not after it.'],
+      render(el, ctx) {
+        const s = ctx.st, r = DS.rng(s.seed ^ 0xe1b0); const ks = [1, 2, 3, 4, 5, 6, 7, 8, 9]; const inert = ks.map((k) => DS.kmeansBest(s.clean, k, r, 6).inertia); let pick = null;
+        const plot = Plot(el, { height: 220, x: [0.5, 9.5], y: [0, inert[0] * 1.05], xlabel: 'Number of clusters K', ylabel: 'Inertia', xfmt: (v) => (Number.isInteger(v) ? v : ''), yfmt: (v) => F.n(v, 1) });
+        const fb = h('div'); el.append(h('p', { class: 'sub' }, 'Click a point on the chart to choose K.'), fb);
+        const draw = () => plot.draw((p) => { p.line(ks, inert, COL.c1, 2.2); p.dots(ks.map((k, i) => [k, inert[i]]), COL.c1, 5); if (pick) { p.dots([[pick, inert[pick - 1]]], COL.signal, 8); p.vline(pick, COL.signal, 'K = ' + pick); } });
+        plot.drag({ down: (x) => { const k = DS.clamp(Math.round(x), 1, 9); pick = k; s.Kp = k; draw(); const diff = Math.abs(k - s.K); s.mine.K = k; ctx.outcome('k', 'Number of docks (K)', diff === 0 ? 1 : diff === 1 ? 0.4 : 0, 1); fb.replaceChildren(note(diff === 0 ? 'ok' : 'warn', diff === 0 ? `K = ${k}: the curve flattens right after this point.` : `K = ${k}. Check the bend again: is the drop after ${k} still steep, or did it already flatten before ${k}?`)); ctx.done(); return false; } });
+        draw();
+      } },
+    { label: 'K-means', type: 'widget', title: 'Run k-means yourself', intro: 'Click the map to place your starting centres, then step through assign and update until nothing moves.',
+      hints: ['Spread the starting centres out: one per visible group.', 'Assign colours points by nearest centre; Update moves each centre to its points’ mean. Repeat.', 'If one centre ends up between two groups, restart with k-means++ starts.'],
+      render(el, ctx) {
+        const s = ctx.st, K = s.Kp, r = DS.rng(s.seed ^ 0x6b6d); let C = [], lab = null, phase = 'place', iters = 0, conv = false;
+        const best = DS.kmeansBest(s.clean, K, r, 12);
+        const plot = Plot(el, { height: 300, x: [0, 1], y: [0, 1], xlabel: 'West → East', ylabel: 'South → North', xfmt: () => '', yfmt: () => '', m: { l: 30, r: 10, t: 10, b: 30 } });
+        const stepB = h('button', { class: 'btn', type: 'button', id: 'kmStep', disabled: true }, 'Assign + update'), runB = h('button', { class: 'btn', type: 'button', id: 'kmRun', disabled: true }, 'Run to convergence'), ppB = h('button', { class: 'btn', type: 'button', id: 'kmPP' }, 'Use k-means++ starts'), clr = h('button', { class: 'btn ghost', type: 'button', id: 'kmClear' }, 'Clear');
+        const lock = h('button', { class: 'btn primary', type: 'button', id: 'kmLock', disabled: true }, 'Install docks here'); const read = h('div', { class: 'stats' }); const fb = h('div');
+        el.append(h('div', { class: 'controls' }, stepB, runB, ppB, clr, lock), read, fb);
+        const pal = [COL.c1, COL.c2, COL.c3, COL.c5, COL.c6, COL.c4, COL.info, COL.go, COL.stop];
+        const draw = () => {
+          plot.draw((p, g) => { s.clean.forEach((q, i) => p.dots([q], lab ? pal[lab[i] % pal.length] : COL.muted, 3)); C.forEach((c, k) => { const X = p.sx(c[0]), Y = p.sy(c[1]); g.fillStyle = COL.paper; g.strokeStyle = pal[k % pal.length]; g.lineWidth = 3; g.beginPath(); g.moveTo(X, Y - 9); g.lineTo(X + 9, Y); g.lineTo(X, Y + 9); g.lineTo(X - 9, Y); g.closePath(); g.fill(); g.stroke(); }); });
+          read.replaceChildren(stat('Centres', `${C.length} / ${K}`), stat('Iterations', iters), stat('Inertia', lab ? F.n(DS.inertia(s.clean, lab, C), 3) : '–'), stat('Status', phase === 'place' ? 'placing' : conv ? 'converged' : 'running'));
+        };
+        const ready = () => { phase = 'run'; stepB.disabled = false; runB.disabled = false; lab = DS.assign(s.clean, C); iters = 0; conv = false; draw(); };
+        const once = () => { const C2 = DS.update(s.clean, lab, C); const moved = C2.some((c, k) => DS.d2(c, C[k]) > 1e-10); C = C2; lab = DS.assign(s.clean, C); iters++; if (!moved) { conv = true; stepB.disabled = true; runB.disabled = true; lock.disabled = false; const mine = DS.inertia(s.clean, lab, C); fb.replaceChildren(note(mine < best.inertia * 1.05 ? 'ok' : 'warn', mine < best.inertia * 1.05 ? `Converged with inertia ${F.n(mine, 3)}, as good as the best of 12 random restarts (${F.n(best.inertia, 3)}).` : `Converged, but to a local minimum: inertia ${F.n(mine, 3)} versus ${F.n(best.inertia, 3)} from the best restart. Clear and try better-spread starts, or use k-means++.`)); } };
+        plot.drag({ down: (x, y) => { if (phase !== 'place' || C.length >= K) return false; C.push([DS.clamp(x, 0, 1), DS.clamp(y, 0, 1)]); if (C.length === K) ready(); else draw(); return false; } });
+        stepB.onclick = () => { once(); draw(); }; runB.onclick = () => { let n = 0; while (!conv && n++ < 100) once(); draw(); };
+        ppB.onclick = () => { C = DS.kppInit(s.clean, K, r); ready(); fb.replaceChildren(); lock.disabled = true; };
+        clr.onclick = () => { C = []; lab = null; phase = 'place'; iters = 0; conv = false; stepB.disabled = true; runB.disabled = true; lock.disabled = true; fb.replaceChildren(); draw(); };
+        lock.onclick = () => { lock.disabled = true; [ppB, clr].forEach((b) => (b.disabled = true)); const mine = DS.inertia(s.clean, lab, C); s.centres = C; s.points = s.clean; s.mine.inertia = mine; s.bestInertia = best.inertia; ctx.outcome('km', 'K-means solution quality', DS.clamp(best.inertia / mine, 0, 1) ** 2, 1); ctx.done(); };
+        draw();
+      } },
+    { label: 'Decide', type: 'decide', title: 'Brief Rafi', prompt: 'What should the cycle scheme do?',
+      options: [
+        { t: (s) => `Install a dock at each of the ${s.Kp || 'K'} cluster centres`, s: (s) => (s.Kp === s.K ? 1 : 0.7), fb: 'Each dock sits where a dense group of trips starts.' },
+        { t: 'Build one large dock at the average of all trip starts', s: 0, fb: 'The overall mean can fall in empty space between hotspots.', trap: ['onemean', 'Put a single dock at the global mean.'] },
+        { t: 'Put docks where the isolated GPS points are', s: 0, fb: 'Those were glitches, not demand.' }],
+      keywords: ['cluster', 'centre', 'center', 'k-means', 'kmeans', 'elbow', 'noise', 'outlier', 'demand', 'dense', 'dbscan'],
+      hints: ['Docks should sit where trips start in numbers.', 'Cluster centres are the mean location of each group.', 'One dock per cluster centre.'] },
+  ],
+  rows: (s) => [['Number of docks (K)', s.mine.K != null ? s.mine.K : '–', s.K + ' (hidden true hotspots)'], ['Glitches removed', s.mine.noise ? `${s.mine.noise.tp} of 9 (+${s.mine.noise.fp} real trips)` : '–', '9 of 9'], ['Inertia', s.mine.inertia != null ? F.n(s.mine.inertia, 3) : '–', s.bestInertia != null ? F.n(s.bestInertia, 3) + ' (best of 12)' : '']],
+  stronger: ['Clean obvious noise before k-means, because every point pulls a centre.', 'Check the elbow against a second measure such as the silhouette score.', 'Run k-means from several starts and keep the lowest inertia.'],
+});
+
+/* ---------- Concept-card demos (60-second interactive) ---------- */
+const DEMOS = {
+  baseRate(el) {
+    const read = h('div', { class: 'stats' }); const plot = Plot(el, { height: 150, x: [0, 2], y: [0, 600], xfmt: () => '', xlabel: 'Per 10,000 cases (hit rate 95%, false alarms 5%)', ylabel: 'Alarms', m: { l: 54, r: 14, t: 12, b: 30 } });
+    let b = 0.01; const draw = () => { const tp = 10000 * b * 0.95, fp = 10000 * (1 - b) * 0.05; plot.y = [0, Math.max(600, tp, fp) * 1.1]; plot.draw((p) => { p.bars([0.2, 0.8], [tp], COL.c2, 0.9); p.bars([1.2, 1.8], [fp], COL.c1, 0.9); p.text('true alarms', p.sx(0.5), p.sy(tp) - 10, COL.c2, 'center'); p.text('false alarms', p.sx(1.5), p.sy(fp) - 10, COL.c1, 'center'); }); read.replaceChildren(stat('True alarms', F.int(tp)), stat('False alarms', F.int(fp)), stat('P(real | alarm)', F.pct(tp / (tp + fp)))); };
+    el.append(h('div', { class: 'controls' }, slider('Base rate', { min: 0.001, max: 0.3, step: 0.001, value: b, id: 'demoBase', fmt: (v) => F.pct(v, 1), oninput: (v) => { b = v; draw(); } })), read); draw();
+  },
+  beta(el) {
+    let w = 3, l = 12; const plot = Plot(el, { height: 160, x: [0, 1], y: [0, 6], xlabel: 'Win rate', ylabel: 'Density', xfmt: (v) => F.pct(v, 0) });
+    const draw = () => { const G = DS.betaGrid(1 + w, 1 + l); plot.y = [0, Math.max(...G.dens) * 1.1]; plot.draw((p) => { p.area(G.xs, G.dens, COL.c1, 0.3); p.line(G.xs, G.dens, COL.c1, 2); }); };
+    el.append(h('div', { class: 'controls' }, slider('Wins', { min: 0, max: 30, step: 1, value: w, id: 'demoW', oninput: (v) => { w = v; draw(); } }), slider('Losses', { min: 0, max: 30, step: 1, value: l, id: 'demoL', oninput: (v) => { l = v; draw(); } }))); draw();
+  },
+  resample(el) {
+    const data = [12, 18, 9, 41, 15, 22, 11, 27, 14, 63], r = DS.rng(7); const row = h('div', { class: 'chips' }, data.map((v) => h('span', { class: 'chip' }, '£' + v))); const out = h('div', { class: 'chips' });
+    const go = h('button', { class: 'btn', type: 'button', id: 'demoRs' }, 'Draw one resample');
+    go.onclick = () => { const idx = data.map(() => Math.floor(r.u() * 10)); const c = {}; idx.forEach((i) => (c[i] = (c[i] || 0) + 1)); out.replaceChildren(...idx.map((i) => h('span', { class: 'chip' + (c[i] > 1 ? ' rep' : '') }, '£' + data[i])), h('span', { class: 'sub' }, ' mean £' + DS.mean(idx.map((i) => data[i])).toFixed(1))); };
+    el.append(h('div', { class: 'sub' }, 'Original sample, mean £' + DS.mean(data).toFixed(1)), row, go, out);
+  },
+  gd(el) {
+    let lr = 0.3, x = -2.6, path = [x]; const f = (v) => v * v; const plot = Plot(el, { height: 170, x: [-3, 3], y: [0, 9], xlabel: 'Parameter', ylabel: 'Error' });
+    const xs = []; for (let v = -3; v <= 3; v += 0.05) xs.push(v);
+    const draw = () => plot.draw((p) => { p.line(xs, xs.map(f), COL.c1, 2); p.line(path.map((v) => DS.clamp(v, -3, 3)), path.map((v) => Math.min(9, f(v))), COL.signal, 1.4, [3, 3]); p.dots(path.slice(-1).map((v) => [DS.clamp(v, -3, 3), Math.min(9, f(v))]), COL.signal, 6); });
+    const st = h('button', { class: 'btn', type: 'button', id: 'demoStep' }, 'Take a step'), rs = h('button', { class: 'btn ghost', type: 'button' }, 'Reset');
+    st.onclick = () => { x = x - lr * 2 * x; path.push(x); draw(); }; rs.onclick = () => { x = -2.6; path = [x]; draw(); };
+    el.append(h('div', { class: 'controls' }, slider('Learning rate', { min: 0.05, max: 1.1, step: 0.05, value: lr, id: 'demoLr', fmt: (v) => v.toFixed(2), oninput: (v) => { lr = v; x = -2.6; path = [x]; draw(); } }), st, rs), h('p', { class: 'sub' }, 'Try 0.3, then 0.95, then 1.05.')); draw();
+  },
+  threshold(el) {
+    let t = 0.5; const r = DS.rng(3); const neg = Array.from({ length: 900 }, () => r.beta(2, 6)), pos = Array.from({ length: 100 }, () => r.beta(6, 2.5));
+    const read = h('div', { class: 'stats' }); const plot = Plot(el, { height: 150, x: [0, 1], y: [0, 0.2], xlabel: 'Score', ylabel: 'Share', yfmt: (v) => F.pct(v, 0) });
+    const Hn = histogram(neg, 0, 1, 30), Hp = histogram(pos, 0, 1, 30);
+    const draw = () => { const sc = neg.concat(pos), lb = neg.map(() => 0).concat(pos.map(() => 1)); const c = DS.confusion(sc, lb, t); plot.draw((p) => { p.bars(Hn.e, Hn.cnt.map((v) => v / 900), COL.c1, 0.6); p.bars(Hp.e, Hp.cnt.map((v) => v / 100), COL.c2, 0.7); p.vline(t, COL.signal, '', [0, 0], 2); }); read.replaceChildren(stat('Recall', F.pct(c.rec)), stat('Precision', F.pct(c.prec))); };
+    el.append(h('div', { class: 'controls' }, slider('Threshold', { min: 0.05, max: 0.95, step: 0.01, value: t, id: 'demoThr', fmt: (v) => v.toFixed(2), oninput: (v) => { t = v; draw(); } })), read); draw();
+  },
+  centroid(el) {
+    const r = DS.rng(11); const cs = [[0.25, 0.3], [0.7, 0.35], [0.5, 0.78]]; const pts = []; cs.forEach((c) => { for (let i = 0; i < 40; i++) pts.push([r.normal(c[0], 0.07), r.normal(c[1], 0.07)]); });
+    const C = [[0.2, 0.8], [0.5, 0.5], [0.8, 0.8]]; const pal = [COL.c1, COL.c2, COL.c3]; let drag = -1;
+    const plot = Plot(el, { height: 200, x: [0, 1], y: [0, 1], xfmt: () => '', yfmt: () => '', m: { l: 14, r: 10, t: 10, b: 14 } });
+    const draw = () => { const lab = DS.assign(pts, C); plot.draw((p, g) => { pts.forEach((q, i) => p.dots([q], pal[lab[i]], 3)); C.forEach((c, k) => { g.fillStyle = COL.paper; g.strokeStyle = pal[k]; g.lineWidth = 3; g.beginPath(); g.arc(p.sx(c[0]), p.sy(c[1]), 8, 0, 7); g.fill(); g.stroke(); }); }); };
+    plot.drag({ down: (x, y) => { let b = -1, bd = 0.08; C.forEach((c, k) => { const d = Math.hypot(c[0] - x, c[1] - y); if (d < bd) { bd = d; b = k; } }); drag = b; if (b < 0) return false; }, move: (x, y) => { C[drag] = [x, y]; draw(); } });
+    const upd = h('button', { class: 'btn', type: 'button', id: 'demoUpd' }, 'Move centres to their points’ mean'); upd.onclick = () => { const lab = DS.assign(pts, C); DS.update(pts, lab, C).forEach((c, k) => (C[k] = c)); draw(); };
+    el.append(h('p', { class: 'sub' }, 'Drag a centre. Points recolour to their nearest centre.'), upd); draw();
+  },
+};
+/* ===================== App: progress, HUD, case flow, journal, map ===================== */
+const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks'];
+const RANKS = [[0, 'Intern'], [3, 'Junior Analyst'], [7, 'Analyst'], [11, 'Senior Analyst'], [15, 'Chief Data Officer']];
+const UPCOMING = [
+  ['Foundations', 'Workshop Alley', 'Git & best practice', 'The Broken Update'], ['Foundations', 'Records Office', 'SQL', 'The Double-Paid Suppliers'],
+  ['Learning', 'Tree Park', 'KNN, trees, SVM', 'Apartment Twins'], ['Learning', 'Neuron Heights', 'Neural networks', 'The Signal Reader'], ['Learning', 'Text Tower', 'NLP', 'The Complaint Desk'], ['Learning', 'Dispatch Depot', 'Reinforcement learning', 'Lunch-Truck Lottery'],
+  ['Scale & Ship', 'Warehouse Docks', 'NoSQL & graphs', 'The Fraud Ring'], ['Scale & Ship', 'Distribution Depot', 'MapReduce, Spark, Dask', 'Count a Million Receipts'], ['Scale & Ship', 'Control Tower', 'Deployment & APIs', 'Ship the Fraud Model'], ['Capstone', 'Bureau Plaza', 'Full pipeline', 'The Great Gridlock']];
+
+/* ---- ProgressRepository (local adapter; a cloud adapter can replace it) ---- */
+const Progress = {
+  key: 'datapolis.save.v1',
+  blank() { const id = () => Math.random().toString(36).slice(2, 10); return { v: 1, userId: 'guest-' + id(), deviceId: 'dev-' + id(), seed: Math.floor(Math.random() * 1e9), cases: {}, codex: [], visited: [], streak: { last: null, count: 0 }, intro: false, passAck: false, settings: { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', analytics: false } }; },
+  load() { try { const s = JSON.parse(localStorage.getItem(this.key)); if (s && s.v === 1) return Object.assign(this.blank(), s); } catch (e) {} return this.blank(); },
+  save(s) { try { localStorage.setItem(this.key, JSON.stringify(s)); } catch (e) {} },
+};
+const Analytics = { events: [], track(name, props = {}) { if (!SAVE.settings.analytics) return; this.events.push({ name, props, t: Date.now() }); } };
+const Entitlements = { canAccess: (tier) => true /* TODO(stub): prototype opens Analyst Pass content as a preview */ };
+let SAVE = Progress.load();
+const persist = () => Progress.save(SAVE);
+const caseById = (id) => CASES.find((c) => c.id === id);
+const distById = (id) => DISTRICTS.find((d) => d.id === id);
+const totalStars = () => Object.values(SAVE.cases).reduce((s, c) => s + (c.stars || 0), 0);
+const todayKey = () => new Date().toISOString().slice(0, 10);
+const dailyCase = () => { const k = todayKey(); let x = 0; for (const ch of k) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return { id: ORDER[x % ORDER.length], seed: x }; };
+const hashStr = (s) => { let x = 2166136261; for (const ch of s) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619) >>> 0; } return x; };
+
+/* ---- HUD ---- */
+let toastT = null;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+function updateHUD() {
+  const st = totalStars(); let rank = RANKS[0][1]; RANKS.forEach(([n, r]) => { if (st >= n) rank = r; });
+  $('#rankName').textContent = rank; $('#starCount').textContent = st; $('#starMax').textContent = CASES.length * 3;
+  $('#solvedCount').textContent = Object.keys(SAVE.cases).length; $('#streak').textContent = SAVE.streak.count;
+}
+function nextCase() { return ORDER.map(caseById).find((c) => !SAVE.cases[c.id]); }
+function updateObjective() {
+  const c = nextCase(); const el = $('#objText');
+  if (!c) { el.textContent = 'All open cases solved. Replay for three stars, or try the Daily Case in your journal.'; return; }
+  const d = distById(c.district), p = World.player; const dist = p ? Math.round(Math.hypot(p.position.x - d.x, p.position.z - d.z)) : 0;
+  el.textContent = `Find ${c.citizen} at ${d.name}: “${c.title}” · ${dist} m`;
+}
+
+/* ---- Map drawing (minimap + big map) ---- */
+function drawMap(cv, opts = {}) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; const X0 = -112, X1 = 112, Z0 = -112, Z1 = 102; const s = Math.min(W / (X1 - X0), H / (Z1 - Z0)); const ox = (W - (X1 - X0) * s) / 2, oz = (H - (Z1 - Z0) * s) / 2;
+  const mx = (x) => ox + (x - X0) * s, mz = (z) => oz + (z - Z0) * s;
+  g.fillStyle = '#16233a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#9aa58f'; g.globalAlpha = 0.25; g.fillRect(mx(BOUNDS.x0), mz(BOUNDS.z0), (BOUNDS.x1 - BOUNDS.x0) * s, (BOUNDS.z1 - BOUNDS.z0) * s); g.globalAlpha = 1;
+  g.fillStyle = '#2f6d96'; g.fillRect(mx(X0), mz(74), (X1 - X0) * s, (Z1 - 74) * s); g.fillRect(mx(BAY.x0), mz(BAY.z0), (X1 - BAY.x0) * s, (BAY.z1 - BAY.z0) * s);
+  g.fillStyle = '#56627a'; ROADS_H.forEach((r) => g.fillRect(mx(r.x0), mz(r.z - ROAD_W / 2), (r.x1 - r.x0) * s, ROAD_W * s)); ROADS_V.forEach((r) => g.fillRect(mx(r.x - ROAD_W / 2), mz(r.z0), ROAD_W * s, (r.z1 - r.z0) * s));
+  g.fillStyle = '#d9d2c2'; g.beginPath(); g.arc(mx(0), mz(0), 21 * s, 0, 7); g.fill();
+  g.fillStyle = '#ff8a3d'; [-101, 101].forEach((x) => g.fillRect(mx(x) - 2, mz(-6), 4, 12 * s));
+  DISTRICTS.forEach((d) => {
+    const c = caseById(d.caseId), solved = SAVE.cases[d.caseId]; g.fillStyle = '#' + new THREE.Color(d.pal[0]).getHexString(); g.globalAlpha = 0.9;
+    g.fillRect(mx(d.x - d.rx), mz(d.z - d.rz), d.rx * 2 * s, d.rz * 2 * s); g.globalAlpha = 1;
+    const cz = World.citizens[c.id]; if (cz) { g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[c.difficulty]; g.beginPath(); g.arc(mx(cz.pos[0]), mz(cz.pos[1]), opts.big ? 7 : 5.5, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 2; g.stroke(); }
+    if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
+  });
+  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'left'; g.fillText('Foundations · next build', mx(-104), mz(-12)); g.textAlign = 'right'; g.fillText('Scale & Ship · next build', mx(104), mz(-12)); g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); }
+  const p = World.player; if (p) { const X = mx(p.position.x), Y = mz(p.position.z), a = -World.S.yaw; g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); }
+  return { ix: (px) => X0 + (px - ox) / s, iz: (py) => Z0 + (py - oz) / s };
+}
+
+/* ---- Overlay plumbing ---- */
+const OV = $('#overlay');
+function openOverlay(node, center = false) { OV.replaceChildren(node); OV.className = center ? 'center' : ''; OV.hidden = false; World.S.paused = true; World.S.keys = {}; }
+function closeOverlay() { OV.hidden = true; OV.replaceChildren(); World.S.paused = false; $('#scene').focus(); }
+
+/* ---- Intro ---- */
+function showIntro() {
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'introT' },
+    h('div', { class: 'case-no' }, 'CITY DATA BUREAU · INDUCTION'), h('h1', { id: 'introT' }, 'Welcome to Datapolis'),
+    h('p', { class: 'lede' }, 'You are the Bureau’s newest analyst. Citizens across the city have problems that only data can settle: a fraud alert, a suspicious claw machine, a camera that catches nobody. Walk to them, open their case file, and solve it with real analysis. Every case you close changes the city.'),
+    h('div', { class: 'keysgrid' }, h('kbd', {}, 'W A S D'), h('span', {}, 'Walk (hold Shift to run). On a phone, use the joystick.'), h('kbd', {}, 'Drag'), h('span', {}, 'Look around; scroll to zoom'), h('kbd', {}, 'E'), h('span', {}, 'Talk to a citizen under a beacon'), h('kbd', {}, 'M'), h('span', {}, 'City map and fast travel'), h('kbd', {}, 'J'), h('span', {}, 'Journal: skill tree, concept codex, daily case, settings')),
+    h('p', { class: 'sub' }, 'Beacon colours show difficulty: green easy, yellow medium, red hard. Gold means solved. Cases have no timer; hints cost points, never progress.'),
+    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'startShift', onclick: () => { SAVE.intro = true; persist(); closeOverlay(); toast('Follow the objective at the top of the screen'); } }, 'Start your first shift')));
+  openOverlay(m, true);
+}
+
+/* ---- Concept card ---- */
+function showConcept(c, { required, onDone } = {}) {
+  const cc = c.concept; let answered = !required;
+  const go = h('button', { class: 'btn primary', type: 'button', id: 'conceptDone', disabled: required }, required ? 'Answer the check to continue' : 'Close');
+  const fb = h('div');
+  const opts = cc.check.options.map((o, i) => { const b = h('button', { class: 'opt', type: 'button', id: 'chk-' + i }, h('span', {}, o.t)); b.onclick = () => { opts.forEach((x) => (x.disabled = true)); b.classList.add(o.ok ? 'ok' : 'bad'); if (!o.ok) opts[cc.check.options.findIndex((q) => q.ok)].classList.add('ok'); fb.replaceChildren(note(o.ok ? 'ok' : 'warn', o.fb)); answered = true; go.disabled = false; go.textContent = required ? 'Start the case' : 'Close'; }; return b; });
+  const demo = h('div', { class: 'card' });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'case-no' }, 'CONCEPT CARD · ' + c.topic.toUpperCase()), h('h1', {}, cc.title), h('p', { class: 'lede' }, cc.text), demo,
+    h('div', { class: 'eyebrow' }, 'Quick check'), h('p', { class: 'lede' }, cc.check.q), h('div', { class: 'opts' }, opts), fb, h('div', { class: 'controls' }, go));
+  go.onclick = () => { if (!answered) return; if (!SAVE.codex.includes(cc.id)) { SAVE.codex.push(cc.id); persist(); } onDone ? onDone() : closeOverlay(); };
+  openOverlay(m, true); DEMOS[cc.demo](demo);
+}
+
+/* ---- Analyst Pass seam ---- */
+function showPass(c, onContinue) {
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('div', {}, h('span', { class: 'pill pass' }, 'Analyst Pass')), h('h1', {}, `${distById(c.district).name} is Analyst Pass content`),
+    h('p', { class: 'lede' }, 'Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass.'),
+    h('p', { class: 'sub' }, 'This prototype opens Pass districts as a free preview. Purchases are not switched on yet.'),
+    h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', disabled: true }, 'Get the Analyst Pass · coming soon'), h('button', { class: 'btn primary', type: 'button', id: 'passContinue', onclick: () => { SAVE.passAck = true; persist(); Analytics.track('pack_previewed', { district: c.district }); onContinue(); } }, 'Continue the preview')));
+  Analytics.track('paywall_viewed', { district: c.district }); openOverlay(m, true);
+}
+
+/* ---- Case flow ---- */
+let RUN = null;
+function openCase(id, { daily } = {}) {
+  const c = caseById(id); if (!c) return;
+  if (c.tier === 'pass' && !SAVE.passAck) return showPass(c, () => openCase(id, { daily }));
+  const plays = (SAVE.cases[id] && SAVE.cases[id].plays) || 0;
+  const seed = daily ? dailyCase().seed : (SAVE.seed + hashStr(id) + plays * 7919) >>> 0;
+  const st = c.gen(DS.rng(seed)); st.seed = seed;
+  RUN = { c, st, daily: !!daily, idx: -1, process: {}, outcome: {}, traps: {}, rec: null, hints: 0, hintsByStep: {}, ready: false };
+  Analytics.track('case_started', { case: id, daily: !!daily });
+  renderCase();
+}
+function renderCase() {
+  const { c } = RUN, d = distById(c.district);
+  const close = h('button', { class: 'btn ghost close', type: 'button', 'aria-label': 'Leave case', id: 'caseClose' }, 'Leave ✕');
+  const head = h('header', {}, h('div', { class: 'case-no' }, `CASE ${c.no} · ${d.name.toUpperCase()} · ${c.topic.toUpperCase()}${RUN.daily ? ' · DAILY CASE' : ''}`), h('h1', {}, c.title),
+    h('div', { class: 'meta' }, h('span', {}, `${c.citizen}, ${c.role}`), h('span', {}, `about ${c.minutes} min`), h('span', {}, '★'.repeat(c.difficulty) + ' difficulty'), h('span', { class: 'pill ' + (c.tier === 'pass' ? 'pass' : 'free') }, c.tier === 'pass' ? 'Analyst Pass · preview' : 'Free')), close);
+  const labels = ['Brief', ...c.steps.map((s) => s.label), 'Debrief'];
+  const stepper = h('div', { class: 'stepper', 'aria-label': 'Case progress' }, labels.map((l, i) => h('span', { class: i - 1 < RUN.idx ? 'done' : i - 1 === RUN.idx ? 'now' : '' }, l)));
+  const main = h('main', { id: 'caseMain' }); const foot = h('footer');
+  const dos = h('section', { class: 'dossier', role: 'dialog', 'aria-modal': 'true', 'aria-label': c.title }, head, stepper, main, foot);
+  close.onclick = () => confirmLeave(foot);
+  if (RUN.idx === -1) renderBrief(main, foot);
+  else if (RUN.idx < c.steps.length) renderStep(main, foot);
+  else renderDebrief(main, foot);
+  openOverlay(dos); main.scrollTop = 0;
+}
+function confirmLeave(foot) {
+  if (RUN.idx >= RUN.c.steps.length) { finishToCity(); return; }
+  foot.replaceChildren(h('span', { class: 'grow' }, 'Leave this case? Progress inside it will be lost.'), h('button', { class: 'btn', type: 'button', onclick: () => renderCase() }, 'Stay'), h('button', { class: 'btn primary', type: 'button', id: 'confirmLeave', onclick: () => { RUN = null; closeOverlay(); } }, 'Leave case'));
+}
+function renderBrief(main, foot) {
+  const { c, st } = RUN; const seen = SAVE.codex.includes(c.concept.id);
+  main.append(h('div', { class: 'story' }, h('div', { class: 'who' }, c.citizen, ' ', h('span', {}, c.role)), h('p', {}, '“' + c.story(st) + '”')), h('div', { class: 'stakes' }, c.stakes),
+    h('div', { class: 'eyebrow' }, 'You will'), h('ul', { class: 'obj' }, c.objectives.map((o) => h('li', {}, o))),
+    note('', `Concept card: <b>${c.concept.title}</b>. ${seen ? 'You have this in your codex; review it any time.' : 'You will see it before the first step; it takes about a minute.'}`));
+  const start = h('button', { class: 'btn primary', type: 'button', id: 'caseStart' }, 'Open the case');
+  start.onclick = () => { const go = () => { RUN.idx = 0; renderCase(); }; if (!seen) showConcept(c, { required: true, onDone: go }); else go(); };
+  foot.append(seen ? h('button', { class: 'btn', type: 'button', onclick: () => showConcept(c, { onDone: () => renderCase() }) }, 'Review concept card') : '', h('span', { class: 'grow' }), start);
+}
+function makeCtx(stepEl, onReady) {
+  return {
+    st: RUN.st, rng: (salt) => DS.rng(RUN.st.seed ^ salt),
+    done: () => { RUN.ready = true; onReady(); },
+    process: (k, label, frac, w = 1) => { if (!(k in RUN.process)) RUN.process[k] = { label, frac, w }; },
+    outcome: (k, label, frac, w = 1) => { RUN.outcome[k] = { label, frac: DS.clamp(frac, 0, 1), w }; },
+    trap: (k, text) => { RUN.traps[k] = text; },
+  };
+}
+function renderStep(main, foot) {
+  const { c } = RUN, step = c.steps[RUN.idx]; RUN.ready = false;
+  const body = h('div', { style: 'display:grid;gap:14px;min-width:0' });
+  main.append(h('div', { class: 'eyebrow' }, `Step ${RUN.idx + 1} of ${c.steps.length} · ${step.label}`), h('h2', { class: 'step' }, step.title));
+  if (step.intro) main.append(h('p', { class: 'lede' }, step.intro));
+  const hintBox = h('div', { style: 'display:grid;gap:8px' }); main.append(body, hintBox);
+  const next = h('button', { class: 'btn primary', type: 'button', id: 'nextStep', disabled: true }, RUN.idx === c.steps.length - 1 ? 'Close the case' : 'Next step');
+  const used = RUN.hintsByStep[RUN.idx] || 0;
+  const hintBtn = h('button', { class: 'btn', type: 'button', id: 'hintBtn' }, used >= 3 ? 'No more hints' : `Hint ${used + 1}/3 (−5 pts)`); hintBtn.disabled = used >= 3;
+  const tiers = ['Nudge', 'Concept', 'Worked step'];
+  const showHints = () => { hintBox.replaceChildren(...(step.hints || []).slice(0, RUN.hintsByStep[RUN.idx] || 0).map((t, i) => h('div', { class: 'hint' }, h('b', {}, tiers[i]), h('span', {}, t)))); };
+  hintBtn.onclick = () => { const u = (RUN.hintsByStep[RUN.idx] || 0) + 1; RUN.hintsByStep[RUN.idx] = u; RUN.hints++; Analytics.track('hint_used', { case: c.id, step: RUN.idx, tier: u }); showHints(); hintBtn.textContent = u >= 3 ? 'No more hints' : `Hint ${u + 1}/3 (−5 pts)`; hintBtn.disabled = u >= 3; };
+  showHints();
+  const ctx = makeCtx(body, () => { next.disabled = false; });
+  next.onclick = () => { Analytics.track('step_completed', { case: c.id, step: RUN.idx }); RUN.idx++; renderCase(); };
+  foot.append(hintBtn, h('span', { class: 'grow' }), next);
+  if (step.type === 'choice') body.append(choiceBlock(ctx, { key: step.key, label: step.title, prompt: step.prompt, options: step.options, weight: step.weight || 1, onPick: () => ctx.done() }));
+  else if (step.type === 'widget') step.render(body, ctx);
+  else if (step.type === 'decide') renderDecide(body, step, ctx);
+}
+function renderDecide(el, step, ctx) {
+  const st = ctx.st, val = (v) => (typeof v === 'function' ? v(st) : v); let pick = -1;
+  el.append(h('p', { class: 'lede' }, step.prompt));
+  let numInp = null;
+  if (step.numeric) { numInp = h('input', { type: 'number', step: 'any', id: 'decNum', 'aria-label': step.numeric.label }); el.append(h('div', { class: 'controls' }, h('label', {}, step.numeric.label, numInp))); }
+  const btns = step.options.map((o, i) => { const fb = h('span', { class: 'fb' }); const b = h('button', { class: 'opt', type: 'button', id: 'dec-' + i, 'aria-pressed': 'false' }, h('span', {}, val(o.t)), fb); b._fb = fb; b.onclick = () => { pick = i; btns.forEach((x, j) => { x.setAttribute('aria-pressed', String(j === i)); x.style.borderColor = j === i ? COL.signal : ''; }); check(); }; return b; });
+  el.append(h('div', { class: 'opts' }, btns));
+  const conf = slider('Confidence', { min: 50, max: 100, step: 5, value: 75, id: 'decConf', fmt: (v) => v + '%' });
+  const why = h('textarea', { id: 'decWhy', placeholder: 'One sentence of reasoning for the citizen…', 'aria-label': 'Reasoning' });
+  const submit = h('button', { class: 'btn primary', type: 'button', id: 'decSubmit', disabled: true }, 'Submit recommendation'); const fbBox = h('div');
+  el.append(h('div', { class: 'controls' }, conf), why, h('p', { class: 'sub' }, 'Reasoning is checked for the key idea behind your answer, so name it.'), h('div', { class: 'controls' }, submit), fbBox);
+  const check = () => { submit.disabled = pick < 0 || (numInp && numInp.value === ''); };
+  if (numInp) numInp.addEventListener('input', check);
+  submit.onclick = () => {
+    submit.disabled = true; btns.forEach((b) => (b.disabled = true)); conf.input.disabled = true; why.disabled = true; if (numInp) numInp.disabled = true;
+    const o = step.options[pick], s = DS.clamp(val(o.s), 0, 1), cf = +conf.input.value, txt = why.value.toLowerCase();
+    btns[pick].classList.add(s >= 1 ? 'ok' : s > 0 ? 'part' : 'bad'); btns[pick]._fb.textContent = val(o.fb) || '';
+    if (s < 1) { const bi = step.options.findIndex((q) => val(q.s) >= 1); if (bi >= 0) { btns[bi].classList.add('ok'); btns[bi]._fb.textContent = 'Best answer. ' + (val(step.options[bi].fb) || ''); } }
+    const calib = s >= 1 ? (cf >= 70 ? 4 : 2) : (cf <= 65 ? 3 : 0);
+    const words = txt.split(/\s+/).filter(Boolean).length, hit = (step.keywords || []).some((k) => txt.includes(k));
+    const reason = words >= 6 && hit ? 4 : words >= 6 ? 2 : words >= 2 && hit ? 2 : 0;
+    RUN.rec = { action: s * 12, calib, reason, frac: (s * 12 + calib + reason) / 20 };
+    if (o.trap) ctx.trap(o.trap[0], o.trap[1]);
+    if (step.numeric) { const v = parseFloat(numInp.value), t = step.numeric.truth(st); st.mine.numeric = v; ctx.outcome('numeric', step.numeric.label, 1 - Math.abs(v - t) / step.numeric.tol, 1); }
+    fbBox.replaceChildren(note(s >= 1 ? 'ok' : 'warn', `Action ${F.n(s * 12, 0)}/12 · confidence calibration ${calib}/4 · reasoning ${reason}/4${reason < 4 ? ' (name the key idea in at least six words)' : ''}.`));
+    ctx.done();
+  };
+}
+function computeScore() {
+  const agg = (obj) => { const v = Object.values(obj); if (!v.length) return 1; const W = v.reduce((s, x) => s + x.w, 0); return v.reduce((s, x) => s + x.w * x.frac, 0) / W; };
+  const P = agg(RUN.process), O = agg(RUN.outcome), R = RUN.rec ? RUN.rec.frac : 0;
+  const raw = 50 * P + 30 * O + 20 * R, pen = 5 * RUN.hints, total = Math.max(0, Math.round(raw - pen));
+  return { P, O, R, pen, total, stars: total >= 85 ? 3 : total >= 65 ? 2 : 1 };
+}
+function renderDebrief(main, foot) {
+  const { c, st } = RUN; const sc = computeScore(); const prev = SAVE.cases[c.id];
+  if (!RUN.saved) {
+    RUN.saved = true;
+    const rec = prev || { best: 0, stars: 0, plays: 0 }; rec.plays++; rec.best = Math.max(rec.best, sc.total); rec.stars = Math.max(rec.stars, sc.stars);
+    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
+    SAVE.cases[c.id] = rec;
+    if (RUN.daily) { const k = todayKey(); if (SAVE.streak.last !== k) { const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10); SAVE.streak.count = SAVE.streak.last === y ? SAVE.streak.count + 1 : 1; SAVE.streak.last = k; } }
+    persist(); updateHUD(); Analytics.track('case_completed', { case: c.id, score: sc.total, stars: sc.stars });
+  }
+  const stars = h('div', { class: 'bigstars', 'aria-label': `${sc.stars} of 3 stars` }, [0, 1, 2].map((i) => h('span', { class: i < sc.stars ? 'star' : 'off' }, '★')));
+  main.append(h('div', { class: 'eyebrow' }, 'Case closed'), h('h2', { class: 'step' }, `${sc.total} / 100`), stars,
+    h('div', { class: 'scoreline' }, stat('Process', `${Math.round(50 * sc.P)}/50`), stat('Outcome', `${Math.round(30 * sc.O)}/30`), stat('Recommendation', `${Math.round(20 * sc.R)}/20`), stat('Hints', sc.pen ? '−' + sc.pen : '0')));
+  const rows = c.rows(st);
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Your analysis against the hidden ground truth'), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cmp' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Yours'), h('th', {}, 'Reference')), rows.map((r) => h('tr', {}, h('td', {}, r[0]), h('td', { class: 'n' }, r[1]), h('td', { class: 'n' }, r[2])))))));
+  const items = [...Object.values(RUN.process).map((x) => ['Process', x]), ...Object.values(RUN.outcome).map((x) => ['Outcome', x])];
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'How each part scored'), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cmp' }, items.map(([k, x]) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, k), h('td', { class: 'n' }, F.pct(x.frac, 0))))))));
+  const traps = Object.values(RUN.traps);
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, traps.length ? 'Traps you walked into' : 'Traps'), traps.length ? h('ul', { class: 'obj' }, traps.map((t) => h('li', { class: 'trap' }, t))) : h('p', { class: 'sub' }, 'None. Clean work.')));
+  main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'A stronger analysis would'), h('ul', { class: 'obj' }, c.stronger.map((t) => h('li', {}, t)))));
+  foot.append(h('button', { class: 'btn', type: 'button', id: 'replay', onclick: () => openCase(c.id) }, 'Replay with new data'), h('span', { class: 'grow' }), h('button', { class: 'btn primary', type: 'button', id: 'toCity', onclick: finishToCity }, 'Return to the city'));
+}
+function finishToCity() {
+  const { c, st } = RUN; World.applyConsequence(c.id, st); const d = distById(c.district); RUN = null; closeOverlay(); updateObjective();
+  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: 'The arcade lights up: “Fair Play Certified” at last', boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin' };
+  toast(`${msgs[c.id]} · ${d.name} health ${districtHealth(d.id)}%`);
+}
+const districtHealth = (id) => { const c = SAVE.cases[distById(id).caseId]; return 30 + (c ? c.stars : 0) * 23; };
+
+/* ---- Map modal ---- */
+function showMap() {
+  const cv = h('canvas', { id: 'bigmap', width: 1100, height: 1000, 'aria-label': 'City map. Click a visited district to fast-travel.' });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'CITY MAP'), h('h1', {}, 'Datapolis'), cv, h('div', { class: 'controls' }, h('span', { class: 'sub' }, 'Districts you have walked into become fast-travel stations.'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Close')));
+  openOverlay(m, true); const inv = drawMap(cv, { big: true });
+  cv.onclick = (e) => { const r = cv.getBoundingClientRect(); const x = inv.ix((e.clientX - r.left) * cv.width / r.width), z = inv.iz((e.clientY - r.top) * cv.height / r.height); const d = DISTRICTS.find((q) => Math.abs(q.x - x) < q.rx + 4 && Math.abs(q.z - z) < q.rz + 4); if (!d) return; if (!World.visited.has(d.id)) { toast(`Walk to ${d.name} once to unlock fast travel`); return; } World.teleport(d); closeOverlay(); toast('Fast travel: ' + d.name); };
+}
+
+/* ---- Journal ---- */
+function showJournal(tab = 'skills') {
+  const tabs = [['skills', 'Skill tree'], ['codex', 'Codex'], ['daily', 'Daily case'], ['pass', 'Analyst Pass'], ['settings', 'Settings']];
+  const body = h('div', { style: 'display:grid;gap:12px' });
+  const bar = h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), id: 'tab-' + k, onclick: () => showJournal(k) }, l)));
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'ANALYST JOURNAL'), h('h1', {}, $('#rankName').textContent), bar, body, h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', id: 'closeJournal', onclick: closeOverlay }, 'Close')));
+  if (tab === 'skills') {
+    body.append(h('div', { class: 'eyebrow' }, 'District health'), h('div', { class: 'health' }, DISTRICTS.map((d) => { const v = districtHealth(d.id); return h('div', { class: 'hb' }, h('span', {}, d.name), h('span', { class: 'track' }, h('span', { class: 'fill', style: `width:${v}%;display:block` })), h('span', { class: 'mono' }, v + '%')); })));
+    body.append(h('div', { class: 'eyebrow' }, 'Open now'), h('div', { class: 'grid2' }, ORDER.map((id) => { const c = caseById(id), r = SAVE.cases[id]; return h('div', { class: 'node-card' }, h('div', {}, h('span', { class: 'pill ' + (c.tier === 'pass' ? 'pass' : 'free') }, c.tier === 'pass' ? 'Pass' : 'Free')), h('span', { class: 't' }, c.topic), h('span', { class: 'd' }, `${distById(c.district).name} · ${c.title}`), h('span', { class: 'star', 'aria-label': `${r ? r.stars : 0} stars` }, '★'.repeat(r ? r.stars : 0) + '☆'.repeat(3 - (r ? r.stars : 0))), r ? h('span', { class: 'd' }, `Best ${r.best}/100 · played ${r.plays}×`) : ''); })));
+    body.append(h('div', { class: 'eyebrow' }, 'Coming in later builds'), h('div', { class: 'grid2' }, UPCOMING.map(([b, d, t, cs]) => h('div', { class: 'node-card', style: 'opacity:.7' }, h('div', {}, h('span', { class: 'pill soon' }, b)), h('span', { class: 't' }, t), h('span', { class: 'd' }, `${d} · ${cs}`)))));
+  } else if (tab === 'codex') {
+    const cards = CASES.filter((c) => SAVE.codex.includes(c.concept.id));
+    body.append(cards.length ? h('div', { class: 'grid2' }, cards.map((c) => h('button', { class: 'node-card opt', type: 'button', onclick: () => showConcept(c, { onDone: () => showJournal('codex') }) }, h('span', { class: 't' }, c.concept.title), h('span', { class: 'd' }, c.topic + ' · open card')))) : h('p', { class: 'sub' }, 'Concept cards you meet in cases are kept here.'),
+      h('p', { class: 'sub' }, `${cards.length} of ${CASES.length} cards collected.`));
+  } else if (tab === 'daily') {
+    const dc = dailyCase(), c = caseById(dc.id); const done = SAVE.streak.last === todayKey();
+    body.append(h('p', { class: 'lede' }, `Today’s case is “${c.title}” with a dataset seeded for ${todayKey()}. Everyone who plays today gets the same data.`), h('div', { class: 'stats' }, stat('Streak', SAVE.streak.count + (SAVE.streak.count === 1 ? ' day' : ' days')), stat('Today', done ? 'Done' : 'Not yet')), h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'playDaily', onclick: () => openCase(dc.id, { daily: true }) }, 'Play today’s case')));
+  } else if (tab === 'pass') {
+    body.append(h('p', { class: 'lede' }, 'Free forever: Foundations, the Uncertainty borough, Linear Lane and the Daily Case. The Analyst Pass will add the rest of the Learning borough, Scale & Ship and the capstone, plus career packs such as Quant Finance.'),
+      h('p', { class: 'sub' }, 'No pay-to-win: the Pass never sells stars, answers or hints, and nothing is ever locked in the middle of a case. In this prototype Pass districts are open as a preview.'),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', disabled: true }, 'Get the Analyst Pass · coming soon')));
+  } else {
+    const rm = h('input', { type: 'checkbox', id: 'setRM', checked: SAVE.settings.reduceMotion }); rm.onchange = () => { SAVE.settings.reduceMotion = rm.checked; World.S.reduceMotion = rm.checked; persist(); };
+    const q = h('select', { id: 'setQ' }, h('option', { value: 'high' }, 'High (shadows)'), h('option', { value: 'low' }, 'Low (faster)')); q.value = SAVE.settings.quality; q.style.cssText = 'background:var(--ink-3);color:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px'; q.onchange = () => { SAVE.settings.quality = q.value; World.setQuality(q.value); persist(); };
+    const an = h('input', { type: 'checkbox', id: 'setAn', checked: SAVE.settings.analytics }); an.onchange = () => { SAVE.settings.analytics = an.checked; persist(); };
+    const reset = h('button', { class: 'btn', type: 'button', id: 'resetBtn' }, 'Reset all progress');
+    reset.onclick = () => { reset.replaceWith(h('span', { class: 'controls' }, h('span', { class: 'sub' }, 'This clears stars, codex and streak.'), h('button', { class: 'btn primary', type: 'button', onclick: () => { SAVE = Progress.blank(); SAVE.intro = true; persist(); location.reload(); } }, 'Yes, reset'))); };
+    body.append(h('div', { class: 'controls' }, h('label', {}, rm, 'Reduce motion (stops the day cycle and bobbing)')), h('div', { class: 'controls' }, h('label', {}, 'Graphics', q)), h('div', { class: 'controls' }, h('label', {}, an, 'Allow anonymous usage events (kept on this device only in this build)')),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: showIntro }, 'How to play'), reset), h('p', { class: 'sub' }, `Guest profile ${SAVE.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
+  }
+  openOverlay(m, true);
+}
+
+/* ---- Boot ---- */
+async function boot() {
+  readTokens();
+  try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  World.S.reduceMotion = SAVE.settings.reduceMotion; World.S.quality = SAVE.settings.quality;
+  World.init($('#scene'), CASES);
+  SAVE.visited.forEach((v) => World.markVisited(v));
+  Object.entries(SAVE.cases).forEach(([id, r]) => World.applyConsequence(id, r.cons || {}));
+  World.listeners.visit.push((d) => { if (!SAVE.visited.includes(d.id)) { SAVE.visited.push(d.id); persist(); toast(`Fast-travel station unlocked: ${d.name}`); } });
+  World.listeners.near.push((c) => {
+    const pr = $('#prompt'); if (!c) { pr.hidden = true; $('#talk').hidden = true; return; }
+    const r = SAVE.cases[c.id]; $('#promptWho').textContent = c.citizen; $('#promptWhat').textContent = `· ${c.title}${r ? ' · ' + '★'.repeat(r.stars) : ''}`; pr.hidden = false; if (coarse) $('#talk').hidden = false;
+  });
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
+  $('#talk').onclick = () => { if (World.nearCase) openCase(World.nearCase.id); };
+  $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
+  addEventListener('keydown', (e) => {
+    if (e.target.matches && e.target.matches('input, textarea, select')) return;
+    if (!OV.hidden) { if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
+    if (e.code === 'KeyE' && World.nearCase) openCase(World.nearCase.id);
+    if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
+  });
+  const mm = $('#minimap'); let acc = 0; World.frameHooks.push((dt) => { acc += dt; if (acc > 0.12) { acc = 0; drawMap(mm); updateObjective(); } });
+  updateHUD(); updateObjective();
+  if (!SAVE.intro) showIntro();
+  window.__dp = { openCase, World, SAVE: () => SAVE, RUN: () => RUN, CASES, Analytics };
+}
+boot();
+</script>
