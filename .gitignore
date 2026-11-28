@@ -3,3 +3,4 @@ dist/
 test/www/
 *.log
 test/shots/
+scratch-view/

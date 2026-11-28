@@ -54,11 +54,11 @@ button { font: inherit; color: inherit; }
 #objText { font-size: 13.5px; line-height: 1.35; }
 #objText b { font-weight: 600; }
 #objText .d { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
-#prompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
-#prompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#prompt .ptext { display: grid; line-height: 1.2; }
-#prompt .who { font-weight: 700; }
-#prompt .what { color: var(--muted); font-size: 12.5px; }
+#prompt, #carPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
+#prompt .key, #carPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
+#prompt .ptext, #carPrompt .ptext { display: grid; line-height: 1.2; }
+#prompt .who, #carPrompt .who { font-weight: 700; }
+#prompt .what, #carPrompt .what { color: var(--muted); font-size: 12.5px; }
 @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 #bar { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; }
 #bar .btns { display: flex; gap: 2px; padding: 4px; }
@@ -77,6 +77,11 @@ button { font: inherit; color: inherit; }
 .btn.primary .k { color: var(--signal-ink); border-color: rgba(0,0,0,.25); }
 #joy { left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 120px; height: 120px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 55%, transparent); touch-action: none; }
 #joy i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--signal); opacity: .85; }
+#speedo { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 16px 8px; display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; justify-items: start; }
+#speedo .num { font-family: var(--f-display); font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; justify-self: end; }
+#speedo .unit { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+#speedo .sub { grid-column: 1 / -1; justify-self: center; color: var(--muted); font-size: 11.5px; margin-top: 2px; white-space: nowrap; }
+#drive { right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 #talk { right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 #toast { position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 14px; font-weight: 600; font-size: 13.5px; pointer-events: none; opacity: 0; transition: opacity .3s; max-width: calc(100vw - 32px); text-align: center; }
 #toast.on { opacity: 1; }
@@ -111,8 +116,8 @@ button { font: inherit; color: inherit; }
 @keyframes stamp { from { transform: scale(1.8) rotate(-6deg); opacity: 0; } to { transform: rotate(-2deg); opacity: 1; } }
 @keyframes pop { from { transform: scale(0); } to { transform: none; } }
 #perf { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 8px 10px; font-family: var(--f-mono); font-size: 11.5px; line-height: 1.45; color: var(--paper); }
-@media (max-width: 640px) { #mapStack { width: 150px; } #minimapWrap { width: 120px; height: 120px; } #minimap { width: 108px; height: 108px; } #analyst { min-width: 0; max-width: 170px; padding: 8px 10px; } #analyst .rank { font-size: 18px; } #keys { display: none; } #objText { font-size: 12px; } }
-@media (prefers-reduced-motion: reduce) { .note-card, #banner .stamp, #banner .stars span, #prompt { animation: none; } }
+@media (max-width: 640px) { #mapStack { width: 150px; } #minimapWrap { width: 120px; height: 120px; } #minimap { width: 108px; height: 108px; } #analyst { min-width: 0; max-width: 170px; padding: 8px 10px; } #analyst .rank { font-size: 18px; } #keys { display: none; } #speedo .sub { display: none; } #objText { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .note-card, #banner .stamp, #banner .stars span, #prompt, #carPrompt { animation: none; } }
 
 /* ---------- Overlays ---------- */
 #overlay { position: absolute; inset: 0; background: rgba(5,10,20,.55); display: flex; justify-content: flex-end; z-index: 5; }
@@ -248,9 +253,11 @@ a { color: var(--info); }
   </div>
 
   <div id="prompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who" id="promptWho"></span><span class="what" id="promptWhat"></span></span></div>
+  <div id="carPrompt" class="hud sign" hidden><span class="key">F</span><span class="ptext"><span class="who">Drive the car</span><span class="what">Get in and drive · F again to get out</span></span></div>
+  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span></div>
 
   <div id="bar" class="hud">
-    <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk</span>
+    <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk · F drive</span>
     <div class="sign btns">
       <button class="btn ghost" id="btnMap" title="City map (M)">Map <span class="k">M</span></button>
       <button class="btn ghost" id="btnJournal" title="Journal (J)">Journal <span class="k">J</span></button>
@@ -263,6 +270,7 @@ a { color: var(--info); }
   <pre id="perf" class="hud sign" hidden></pre>
   <div id="joy" class="hud" hidden><i></i></div>
   <button id="talk" class="hud btn primary" hidden>Talk</button>
+  <button id="drive" class="hud btn primary" hidden>Drive</button>
   <div id="toast" class="sign"></div>
   <div id="overlay" hidden></div>
 </div>

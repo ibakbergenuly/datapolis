@@ -7,7 +7,7 @@ A 3D city adventure where you learn data science by solving citizens' problems w
 ```bash
 npm install
 npm run dev        # local dev server
-npm run build      # builds dist/game.js and packages artifact/ (index.html, game.js, people.glb.js)
+npm run build      # builds dist/game.js and packages artifact/ (index.html, game.js, people.glb.js, vehicles.glb.js)
 npm run typecheck
 ```
 
@@ -27,7 +27,9 @@ Regression test (plays all six cases headlessly; needs Python Playwright):
 | `src/legacy/finds.js` | Data Card texts |
 | `src/world/` | Engine layer behind the `World` interface: rendering, city, Rapier physics, camera rig, characters, audio |
 | `src/world/people.ts` | Character models: loading, clothes, retargeted animation, baked-animation crowd |
+| `src/world/vehicle.ts` | Vehicle models, traffic and parked fleet (instanced), driving physics and handling |
 | `public/people.glb` | Quaternius characters (CC0), compressed for the web by `scripts/build-people.mjs` |
+| `public/vehicles.glb` | Ten vehicle models, sized and compressed by `scripts/build-vehicles.mjs` |
 | `src/page/` | Page markup and styles |
 | `archive/datapolis-v1.html` | The original single-file prototype |
 
@@ -45,8 +47,22 @@ node scripts/build-people.mjs "path/to/Universal Base Characters[Standard]"
 
 If the model file is missing, the game falls back to its code-built characters.
 
+## Vehicles
+
+Ten vehicles are parked around the city: saloon, sports car, SUV, taxi, police car, pickup, ambulance, school bus, city bus and fire engine. Traffic uses the same models. To rebuild `public/vehicles.glb` from the source models (one `.glb` per vehicle, with the kind in the file name, such as `red-sports-car.glb`):
+
+```bash
+node scripts/build-vehicles.mjs path/to/folder-with-vehicle-glbs
+```
+
+If the file is missing, the game draws code-built cars instead.
+
 ## Controls
 
-WASD to walk, Shift to run, Space to jump, drag to look, E to talk, M for the map, J for the journal, F3 for the performance overlay.
+On foot: WASD to walk, Shift to run, Space to jump, drag to look, E to talk, F to get into a vehicle, M for the map, J for the journal, F3 for the performance overlay.
 
-See `CHANGES.md` for the engine rebuild and the character upgrade and `THIRD_PARTY_LICENSES.md` for dependencies.
+Driving: W/S or the arrow keys to accelerate and brake or reverse, A/D to steer, Space for the handbrake, H for the horn (the siren on emergency vehicles), F to get out.
+
+Driving check (needs the test server from `./test/stage.sh` on port 8765): `python3 test/drive.py`.
+
+See `CHANGES.md` for the engine rebuild, the character upgrade and the vehicles and `THIRD_PARTY_LICENSES.md` for dependencies.

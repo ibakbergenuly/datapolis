@@ -20,9 +20,11 @@
   </div>
 
   <div id="prompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who" id="promptWho"></span><span class="what" id="promptWhat"></span></span></div>
+  <div id="carPrompt" class="hud sign" hidden><span class="key">F</span><span class="ptext"><span class="who">Drive the car</span><span class="what">Get in and drive · F again to get out</span></span></div>
+  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span></div>
 
   <div id="bar" class="hud">
-    <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk</span>
+    <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk · F drive</span>
     <div class="sign btns">
       <button class="btn ghost" id="btnMap" title="City map (M)">Map <span class="k">M</span></button>
       <button class="btn ghost" id="btnJournal" title="Journal (J)">Journal <span class="k">J</span></button>
@@ -35,6 +37,7 @@
   <pre id="perf" class="hud sign" hidden></pre>
   <div id="joy" class="hud" hidden><i></i></div>
   <button id="talk" class="hud btn primary" hidden>Talk</button>
+  <button id="drive" class="hud btn primary" hidden>Drive</button>
   <div id="toast" class="sign"></div>
   <div id="overlay" hidden></div>
 </div>

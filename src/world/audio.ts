@@ -21,6 +21,37 @@ export class Audio {
     if (!paused && day > 0.5 && t > this.nextBird) { this.nextBird = t + 2 + Math.random() * 5; this.bird(); }
     if (!paused && day < 0.3 && t > this.nextCricket) { this.nextCricket = t + 0.9 + Math.random() * 1.4; this.cricket(); }
   }
+  private eng: { o1: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null;
+  /** Engine note while driving: speed in m/s, throttle -1..1. Off when on is false. */
+  engine(on: boolean, speed: number, throttle: number, low = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime;
+    if (!this.eng) {
+      if (!on) return;
+      const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.Q.value = 2; g.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g).connect(this.master); o1.start(); o2.start(); this.eng = { o1, o2, f, g };
+    }
+    // a simple four-gear box: the note climbs through each gear and drops on the change
+    const s = Math.abs(speed), gears = [0, 5, 9.5, 14, 99]; let gi = 0; while (s > gears[gi + 1]) gi++;
+    const inGear = (s - gears[gi]) / ((gears[gi + 1] === 99 ? 20 : gears[gi + 1]) - gears[gi]);
+    const rpm = 0.25 + 0.75 * Math.min(1, inGear) + Math.max(0, throttle) * 0.12, f0 = (38 + rpm * 70) * (1 - 0.35 * low);
+    const e = this.eng; e.o1.frequency.setTargetAtTime(f0, t, 0.05); e.o2.frequency.setTargetAtTime(f0 / 2, t, 0.05); e.f.frequency.setTargetAtTime(240 + rpm * 900 + Math.abs(throttle) * 300, t, 0.08);
+    e.g.gain.setTargetAtTime(on && this.enabled ? 0.035 + 0.035 * Math.abs(throttle) + rpm * 0.02 : 0, t, on ? 0.08 : 0.25);
+  }
+  private sir: { o: OscillatorNode; lfo: OscillatorNode; g: GainNode } | null = null;
+  /** Wailing siren, on or off. */
+  siren(on: boolean) {
+    const c = this.ctx; if (!c) return;
+    if (!on) { if (this.sir) { const s = this.sir; s.g.gain.setTargetAtTime(0, c.currentTime, 0.08); setTimeout(() => { s.o.stop(); s.lfo.stop(); }, 600); this.sir = null; } return; }
+    if (this.sir || !this.enabled) return;
+    const o = c.createOscillator(), lfo = c.createOscillator(), depth = c.createGain(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 760; lfo.type = 'triangle'; lfo.frequency.value = 0.45; depth.gain.value = 300; f.type = 'lowpass'; f.frequency.value = 2200; g.gain.value = 0;
+    lfo.connect(depth).connect(o.frequency); o.connect(f).connect(g).connect(this.master); o.start(); lfo.start(); g.gain.setTargetAtTime(0.045, c.currentTime, 0.05);
+    this.sir = { o, lfo, g };
+  }
+  horn() { this.tone(392, 392, 0.4, 0.07, 'square'); this.tone(494, 494, 0.4, 0.05, 'square'); }
+  bump(strength: number) { this.burst(160, 0.35, Math.min(0.45, 0.12 + strength * 0.02), 0.7); this.burst(900, 0.12, Math.min(0.2, strength * 0.012), 1.2); }
+  carDoor() { this.burst(260, 0.18, 0.22, 1.1); this.tone(140, 90, 0.12, 0.08, 'triangle', 0.02); }
   private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
     const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);

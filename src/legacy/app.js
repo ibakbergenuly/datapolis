@@ -351,6 +351,7 @@ function drawMinimap(cv) {
   Object.values(World.citizens).forEach((cz) => { const solved = SAVE.cases[cz.c.id], obj = n && n.id === cz.c.id;
     if (obj) { g.strokeStyle = '#ffc531'; g.lineWidth = 1.5 / scale * 1.5; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 5 + Math.sin(t * 4) * 1.5, 0, 7); g.stroke(); }
     g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[cz.c.difficulty]; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 3.2, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 1; g.stroke(); });
+  (World.carSpots || []).forEach((c) => { if (c.driving) return; g.save(); g.translate(c.x, c.z); g.rotate(-c.yaw); g.fillStyle = '#62b2f5'; g.fillRect(-c.w / 2 - 0.3, -c.l / 2 - 0.3, c.w + 0.6, c.l + 0.6); g.restore(); });
   g.restore();
   // objective off the edge: arrow on the rim
   if (n) { const cz = World.citizens[n.id], dx = cz.pos[0] - p.position.x, dz = cz.pos[1] - p.position.z; if (Math.hypot(dx, dz) * scale > R - 8) { const sx = dx * Math.cos(yaw) - dz * Math.sin(yaw), sy = dx * Math.sin(yaw) + dz * Math.cos(yaw), a = Math.atan2(sy, sx); g.save(); g.translate(R + Math.cos(a) * (R - 12), R + Math.sin(a) * (R - 12)); g.rotate(a); g.fillStyle = '#ffc531'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); } }
@@ -376,11 +377,26 @@ async function boot() {
   const coarse = matchMedia('(pointer: coarse)').matches;
   if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
   $('#talk').onclick = () => { if (World.nearCase) talkTo(World.nearCase.id); };
+  // driving: F (or the Drive button on touch screens) to get in and out
+  $('#drive').onclick = () => World.toggleCar?.();
+  World.listeners.car?.push((st) => {
+    if (st === 'blocked') toast('No room to get out here. Move the car a little.');
+    if (st === 'in' && !SAVE.drove) { SAVE.drove = true; persist(); toast(coarse ? 'Joystick to drive · Get out button to stop' : 'W accelerate · S brake and reverse · A D steer · Space handbrake · F get out'); }
+  });
+  const carP = $('#carPrompt'), carWho = carP.querySelector('.who'), speedo = $('#speedo'), speedNum = $('#speedNum'), speedHint = $('#speedHint'), driveBtn = $('#drive'); let lastName = '';
+  World.frameHooks.push(() => {
+    const drv = !!World.driving, canDrive = !drv && World.nearCar && !World.nearCase && OV.hidden;
+    carP.hidden = !canDrive; speedo.hidden = !drv;
+    const name = World.carName || ''; if (canDrive && name !== lastName) { lastName = name; carWho.textContent = `Drive the ${name}`; }
+    if (drv) { speedNum.textContent = String(Math.round(Math.abs(World.speed) * 3.6)); speedHint.textContent = World.exiting ? 'Stopping to get out…' : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(World.carName) ? 'siren' : 'horn'}`; }
+    if (coarse) { driveBtn.hidden = !(drv || canDrive) || !OV.hidden; driveBtn.textContent = drv ? 'Get out' : 'Drive'; }
+  });
   $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
   addEventListener('keydown', (e) => {
     if (e.target.matches && e.target.matches('input, textarea, select')) return;
     if (!OV.hidden) { if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
     if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
+    if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });

@@ -11,6 +11,7 @@ import { buildCity, type City } from './city';
 import { Humanoid, randomLook, type Look } from './characters';
 import { loadPeople, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
 import { Audio } from './audio';
+import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 
@@ -22,7 +23,7 @@ type Char = Humanoid | Person | CrowdHandle;
 type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
-const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[] };
+const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
 const frameHooks: ((dt: number) => void)[] = [];
 const citizens: Record<string, Citizen> = {};
 const visited = new Set<string>();
@@ -32,9 +33,13 @@ const audio = new Audio();
 const prevFeet = new THREE.Vector3(), curFeet = new THREE.Vector3(), viewFeet = new THREE.Vector3();
 let vel = new THREE.Vector2(), playerYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
 let crowdVAT: Crowd | null = null;
-let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number }[] = [];
+let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number; x: number; z: number }[] = [];
 let extras: Char[] = []; let queue: Char[] = [];
-let cars: THREE.InstancedMesh, carData: { rd: any; s: number; dir: number; v: number; vmax: number; len: number }[] = [];
+/** Traffic: each vehicle drives one road, keeping left; `off` is its lateral offset from the road centre. */
+let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
+let vlib: VehicleLib | null = null, fleet: Fleet;
+/** Drivable vehicles. */
+let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
@@ -43,7 +48,8 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THRE
 /* ---------------- setup ---------------- */
 async function prepare() {
   const people = loadPeople(document.baseURI).then((l) => { lib = l; }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
-  await Promise.all([Physics.load(), people]);
+  const vehicles = loadVehicles(document.baseURI).then((l) => { vlib = l; }).catch((e) => console.warn('vehicles.glb did not load; using code-built cars.', e));
+  await Promise.all([Physics.load(), people, vehicles]);
 }
 /** Random passer-by: the real model when available. */
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
@@ -102,7 +108,7 @@ function buildCrowd(r: any) {
   for (let i = 0; i < n; i++) {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = lib ? null : passerBy(r);
     const v = speeds[i]; if (h) { h.set('walk', 0, v / 1.4); R.scene.add(h.root); }
-    crowd.push({ h, i, yaw: 0, rd, s: r.uniform(4, len - 4), side: r.pick([-1, 1]) * (ROAD_W / 2 + SIDEWALK * r.uniform(0.35, 0.65)), v, len, dir: r.pick([-1, 1]), dodge: 0 });
+    crowd.push({ h, i, yaw: 0, rd, s: r.uniform(4, len - 4), side: r.pick([-1, 1]) * (ROAD_W / 2 + SIDEWALK * r.uniform(0.35, 0.65)), v, len, dir: r.pick([-1, 1]), dodge: 0, x: 0, z: 0 });
   }
   if (!queue.length) {
     for (let i = 0; i < QUEUE; i++) { const h = lib ? new CrowdHandle(n + i, 'idle') : passerBy(r); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
@@ -110,17 +116,16 @@ function buildCrowd(r: any) {
   }
 }
 function buildCars(r: any) {
-  const geo = mergeParts([
-    { g: new THREE.BoxGeometry(1.9, 0.62, 4.3), c: 0xffffff, m: M.t(0, 0.62, 0) }, { g: new THREE.BoxGeometry(1.7, 0.55, 2.3), c: 0x2a313c, m: M.t(0, 1.2, -0.2) },
-    { g: new THREE.BoxGeometry(1.72, 0.06, 2.2), c: 0xffffff, m: M.t(0, 1.5, -0.2) },
-    ...[-1, 1].flatMap((sx) => [-1.35, 1.35].map((sz) => ({ g: new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12), c: 0x18191c, m: M.trs(sx * 0.9, 0.34, sz, 0, 0, Math.PI / 2) }))),
-    { g: new THREE.BoxGeometry(1.5, 0.12, 0.06), c: 0xfff3c8, m: M.t(0, 0.72, 2.16) }, { g: new THREE.BoxGeometry(1.5, 0.12, 0.06), c: 0xb3261e, m: M.t(0, 0.72, -2.16) },
-  ]);
-  const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))]; const n = S.quality === 'low' ? 10 : 18;
-  cars = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.5 }), n); cars.castShadow = true; cars.frustumCulled = false;
-  const pal = [0xc8453b, 0x3a6ea5, 0xe8e4da, 0x2b3446, 0xd9a441, 0x6b7f8a, 0x2f7d5f, 0xf2f2f2, 0x1f2328]; const col = new THREE.Color();
-  for (let i = 0; i < n; i++) { const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, vmax = r.uniform(7, 10.5); carData.push({ rd, s: r.uniform(0, len), dir: r.pick([-1, 1]), v: vmax, vmax, len }); cars.setColorAt(i, col.set(r.pick(pal))); }
-  R.scene.add(cars);
+  const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))];
+  // traffic mix: mostly cars, a few buses and the odd emergency vehicle
+  const mix: Kind[] = ['sedan', 'taxi', 'suv', 'sedan', 'bus', 'pickup', 'taxi', 'sedan', 'suv', 'schoolbus', 'sports', 'taxi', 'sedan', 'police', 'suv', 'bus', 'pickup', 'ambulance'];
+  const kinds = mix.slice(0, S.quality === 'low' ? 10 : 18);
+  kinds.forEach((kind, slot) => {
+    const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, sp = SPECS[kind], vmax = r.uniform(7, 10.5) * (sp.heavy ? 0.8 : 1), dir = r.pick([-1, 1]);
+    carData.push({ kind, slot, rd, s: r.uniform(0, len), dir, v: vmax, vmax, len, w: sp.w, l: sp.l, off: rd.h ? -dir * 1.6 : dir * 1.6, x: 0, z: 0, fx: 0, fz: 0 });
+  });
+  fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
+  garage = new Garage(R.scene, phys, fleet, kinds.length);
 }
 function buildFx() {
   confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
@@ -136,15 +141,15 @@ function burst(x: number, y: number, z: number) {
 /* ---------------- input ---------------- */
 function bindInput(canvas: HTMLCanvasElement) {
   const typing = (e: Event) => (e.target as HTMLElement)?.matches?.('input, textarea, select');
-  addEventListener('keydown', (e) => { if (typing(e)) return; S.keys[e.code] = true; audio.unlock(); if (e.code === 'F3') { S.perf = !S.perf; e.preventDefault(); } if (e.code === 'Space' && !S.paused) e.preventDefault(); });
+  addEventListener('keydown', (e) => { if (typing(e)) return; S.keys[e.code] = true; audio.unlock(); if (e.code === 'F3') { S.perf = !S.perf; e.preventDefault(); } if (e.code === 'Space' && !S.paused) e.preventDefault(); if (e.code === 'KeyH' && garage?.driving && !S.paused && !e.repeat) honk(); });
   addEventListener('keyup', (e) => { S.keys[e.code] = false; });
   addEventListener('blur', () => { S.keys = {}; });
   addEventListener('pointerdown', () => audio.unlock(), { once: false });
   let drag: { x: number; y: number; id: number } | null = null;
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
-  canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId || rig.busy) return; S.yaw -= (e.clientX - drag.x) * 0.0055; S.pitch = THREE.MathUtils.clamp(S.pitch + (e.clientY - drag.y) * 0.004, 0.05, 1.1); drag.x = e.clientX; drag.y = e.clientY; });
+  canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId || rig.busy) return; lastLook = clockT; S.yaw -= (e.clientX - drag.x) * 0.0055; S.pitch = THREE.MathUtils.clamp(S.pitch + (e.clientY - drag.y) * 0.004, 0.05, 1.1); drag.x = e.clientX; drag.y = e.clientY; });
   canvas.addEventListener('pointerup', () => (drag = null)); canvas.addEventListener('pointercancel', () => (drag = null));
-  canvas.addEventListener('wheel', (e) => { rig.dist = THREE.MathUtils.clamp(rig.dist + e.deltaY * 0.01, 4, 20); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { lastLook = clockT; rig.dist = THREE.MathUtils.clamp(rig.dist + e.deltaY * 0.01, 4, 20); e.preventDefault(); }, { passive: false });
   const joy = document.getElementById('joy'); const knob = joy?.querySelector('i') as HTMLElement | null; let jid: number | null = null;
   if (joy && knob) {
     const mv = (e: PointerEvent) => { const b = joy.getBoundingClientRect(); let dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); const m = Math.hypot(dx, dy), lim = 44; if (m > lim) { dx *= lim / m; dy *= lim / m; } knob.style.transform = `translate(${dx}px, ${dy}px)`; S.joy = [dx / lim, dy / lim]; };
@@ -170,7 +175,48 @@ function stepPlayer(dt: number) {
   const target = new THREE.Vector2(wx * speed, wz * speed); vel.lerp(target, 1 - Math.exp(-dt * (speed ? 10 : 14)));
   phys.step(vel.x * dt, vel.y * dt, !locked && !!k.Space, dt);
 }
+/** Horn; emergency vehicles switch their siren on and off instead. */
+function honk() { const c = garage.driving!; if (c.spec.siren) { c.siren = !c.siren; audio.siren(c.siren); } else audio.horn(); }
+/** One fixed step at the wheel: W/S or arrows for throttle and brake/reverse, A/D to steer, Space handbrake. */
+function stepDrive(dt: number) {
+  const k = S.keys, c = garage.driving!, locked = S.paused || rig.busy; let th = 0, st = 0;
+  if (!locked) {
+    if (k.KeyW || k.ArrowUp) th += 1; if (k.KeyS || k.ArrowDown) th -= 1; if (k.KeyA || k.ArrowLeft) st -= 1; if (k.KeyD || k.ArrowRight) st += 1;
+    th -= S.joy[1]; st += S.joy[0];
+  }
+  let hb = !locked && !!k.Space;
+  if (exiting) { th = Math.abs(c.v) > 0.8 ? -Math.sign(c.v) : 0; hb = true; st = 0; }
+  th = THREE.MathUtils.clamp(th, -1, 1); st = THREE.MathUtils.clamp(st, -1, 1); throttleIn = th;
+  garage.step(dt, { throttle: th, steer: st, handbrake: hb }, obstacles);
+  if (garage.hit > 0) audio.bump(garage.hit);
+}
+/** Traffic and pedestrians near the driven car, for its collision checks. */
+function gatherObstacles() {
+  obstacles.length = 0; const p = garage.driving!.pos, near = (x: number, z: number) => Math.abs(x - p.x) < 20 && Math.abs(z - p.z) < 20;
+  for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2 }); }
+  for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
+  for (const h of [...extras, ...queue]) { const q = h.root.position; if (h.root.visible && near(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, r: 0.35, soft: true }); }
+}
+function enterCar(): boolean {
+  if (garage.driving || S.paused || rig.busy || S.talking) return false;
+  const c = garage.near(player.root.position); if (!c) return false;
+  garage.enter(c); phys.collider.setEnabled(false); phys.camExclude = c.collider;
+  player.root.visible = false; vel.set(0, 0); walkDist = rig.dist; rig.dist = THREE.MathUtils.clamp(c.spec.l + 4, Math.max(rig.dist, 8.5), 16);
+  curFeet.copy(c.pos); prevFeet.copy(c.pos); lastLook = -9; exiting = false; carNear = false;
+  audio.carDoor(); listeners.car.forEach((f) => f('in')); return true;
+}
+/** Get out. At speed the car brakes first and the driver gets out once it stops. Returns 'blocked' if there is no room. */
+function exitCar(force = false): boolean | 'blocked' {
+  const c = garage.driving; if (!c) return false;
+  if (!force && Math.abs(c.v) > 0.8) { exiting = true; return true; }
+  const spot = garage.exitSpot(c); if (!spot && !force) { exiting = false; listeners.car.forEach((f) => f('blocked')); return 'blocked'; }
+  exiting = false; garage.leave(); phys.collider.setEnabled(true); phys.camExclude = null;
+  if (spot) { phys.teleport(spot.x, spot.z); phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); player.root.position.copy(curFeet); }
+  playerYaw = c.yaw; player.root.rotation.y = playerYaw; player.root.visible = true; rig.dist = walkDist; vel.set(0, 0);
+  audio.engine(false, 0, 0); audio.siren(false); audio.carDoor(); listeners.car.forEach((f) => f('out')); return true;
+}
 function updatePlayerVisual(dt: number, alpha: number) {
+  if (garage.driving) { viewFeet.copy(garage.driving.view); player.root.position.copy(viewFeet); return; }
   viewFeet.lerpVectors(prevFeet, curFeet, alpha);
   player.root.position.copy(viewFeet);
   const sp = vel.length();
@@ -194,7 +240,7 @@ function updateCitizens(dt: number) {
     const vis = !talking, bs = vis ? (c.solved ? 0.6 : 1) : 0;
     tmpQ.setFromAxisAngle(UP, clockT * 1.4 + c.idx); tmpM.compose(tmpV.set(c.pos[0], 2.75 + (S.reduceMotion ? 0 : Math.sin(clockT * 2 + c.pos[0]) * 0.12), c.pos[1]), tmpQ, new THREE.Vector3(bs, bs, bs)); beacons.setMatrixAt(c.idx, tmpM);
     const rs = vis ? 1 + (S.reduceMotion ? 0 : Math.sin(clockT * 3 + c.idx) * 0.04) : 0; tmpM.compose(tmpV.set(c.pos[0], 0.07, c.pos[1]), tmpQ.identity(), new THREE.Vector3(rs, 1, rs)); rings.setMatrixAt(c.idx, tmpM);
-    if (d < nd) { nd = d; near = c.c; }
+    if (d < nd && !garage.driving) { nd = d; near = c.c; }
   }
   beacons.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
   if (near !== nearCase) { nearCase = near; if (near) audio.talk(); listeners.near.forEach((f) => f(near)); }
@@ -203,10 +249,12 @@ function updateCrowd(dt: number) {
   const cam = R.camera.position, p = player.root.position;
   for (const c of crowd) {
     const ahead = c.rd.h ? [c.rd.r.x0 + c.s + c.dir * 1.5, c.rd.r.z + c.side] : [c.rd.r.x + c.side, c.rd.r.z0 + c.s + c.dir * 1.5];
-    const close = Math.hypot(ahead[0] - p.x, ahead[1] - p.z) < 1.6; c.dodge += ((close ? 0.9 : 0) - c.dodge) * Math.min(1, dt * 4);
+    // step aside for the player on foot (towards the kerb), or away from the kerb when a driven vehicle comes close
+    const drv = garage.driving, close = drv ? drv.distTo(ahead[0], ahead[1]) < 1.4 : Math.hypot(ahead[0] - p.x, ahead[1] - p.z) < 1.6;
+    c.dodge += ((close ? 0.9 : 0) - c.dodge) * Math.min(1, dt * 4);
     c.s += c.v * c.dir * dt; if (c.s < 2 || c.s > c.len - 2) { c.dir *= -1; c.s = THREE.MathUtils.clamp(c.s, 2, c.len - 2); }
-    const off = c.side + Math.sign(c.side) * -c.dodge;
-    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + off, z = c.rd.h ? c.rd.r.z + off : c.rd.r.z0 + c.s;
+    const off = c.side + Math.sign(c.side) * (drv ? c.dodge : -c.dodge);
+    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + off, z = c.rd.h ? c.rd.r.z + off : c.rd.r.z0 + c.s; c.x = x; c.z = z;
     const yaw = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
     let dd = yaw - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 6);
     const dist = Math.hypot(x - cam.x, z - cam.z);
@@ -222,15 +270,32 @@ function updateCrowd(dt: number) {
 }
 function updateCars(dt: number) {
   const p = player.root.position;
-  carData.forEach((c, i) => {
-    const lane = c.rd.h ? -c.dir * 2.2 : c.dir * 2.2;
-    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + lane, z = c.rd.h ? c.rd.r.z + lane : c.rd.r.z0 + c.s;
-    const fx = c.rd.h ? c.dir : 0, fz = c.rd.h ? 0 : c.dir; const rx = p.x - x, rz = p.z - z; const along = rx * fx + rz * fz, lat = Math.abs(rx * fz - rz * fx);
-    const blocked = along > 0 && along < 9 && lat < 2.0; c.v += ((blocked ? 0 : c.vmax) - c.v) * Math.min(1, dt * (blocked ? 4 : 0.8));
+  for (const c of carData) {
+    // traffic keeps left; the kerbside lane is left free for parked vehicles, which traffic steers round
+    const base = c.rd.h ? -c.dir * 1.6 : c.dir * 1.6, sb = Math.sign(base);
+    const fx = c.rd.h ? c.dir : 0, fz = c.rd.h ? 0 : c.dir, cx = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + c.off, cz = c.rd.h ? c.rd.r.z + c.off : c.rd.r.z0 + c.s;
+    let want = base, blocked = false;
+    const consider = (ox: number, oz: number, hw: number, hl: number, parked: boolean) => {
+      const along = (ox - cx) * fx + (oz - cz) * fz, lat = c.rd.h ? oz - c.rd.r.z : ox - c.rd.r.x;
+      if (along < -(c.l / 2 + hl) || along > c.l / 2 + hl + 9) return;
+      const need = hw + c.w / 2 + 0.3; if (Math.abs(lat - base) >= need) return;
+      if (parked && Math.sign(lat) === sb && Math.abs(lat) > Math.abs(base)) { const w2 = lat - sb * need; if (sb * w2 > -0.9) { if (sb * w2 < sb * want) want = w2; return; } }
+      if (along > 0) blocked = true;
+    };
+    if (!garage.driving) consider(p.x, p.z, 0.35, 0.35, false);
+    for (const g of garage.cars) {
+      // the vehicle's half extents across and along this road, whichever way it is facing
+      const ca = Math.abs(c.rd.h ? Math.sin(g.viewYaw) : Math.cos(g.viewYaw)), sa = Math.sqrt(1 - ca * ca);
+      consider(g.view.x, g.view.z, g.hx * ca + g.hz * sa, g.hz * ca + g.hx * sa, g !== garage.driving && ca > 0.97);
+    }
+    c.v += ((blocked ? 0 : c.vmax) - c.v) * Math.min(1, dt * (blocked ? 4 : 0.8));
+    const prev = c.off; c.off += (want - c.off) * Math.min(1, dt * 1.3); const lv = (c.off - prev) / Math.max(dt, 1e-4);
     c.s += c.v * c.dir * dt; if (c.s > c.len) c.s -= c.len; if (c.s < 0) c.s += c.len;
-    tmpQ.setFromAxisAngle(UP, Math.atan2(fx, fz)); tmpM.compose(tmpV.set(x, 0.02, z), tmpQ, ONE); cars.setMatrixAt(i, tmpM);
-  });
-  cars.instanceMatrix.needsUpdate = true;
+    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + c.off, z = c.rd.h ? c.rd.r.z + c.off : c.rd.r.z0 + c.s;
+    c.x = x; c.z = z; c.fx = fx; c.fz = fz;
+    const yaw = Math.atan2(fx * Math.max(c.v, 1) + (c.rd.h ? 0 : lv), fz * Math.max(c.v, 1) + (c.rd.h ? lv : 0));
+    fleet.set(c.slot, x, 0, z, yaw);
+  }
 }
 function updateFx(dt: number, night: number) {
   if (confetti.count) {
@@ -253,13 +318,27 @@ function loop(now: number) {
     if ((fpsN++ % 6) !== 0) { requestAnimationFrame(loop); return; }
   }
   acc += dt; let steps = 0;
-  while (acc >= FIXED && steps < 5) { prevFeet.copy(curFeet); stepPlayer(FIXED); phys.feet(curFeet); acc -= FIXED; steps++; }
+  if (garage.driving) gatherObstacles();
+  while (acc >= FIXED && steps < 5) {
+    prevFeet.copy(curFeet);
+    if (garage.driving) { stepDrive(FIXED); curFeet.copy(garage.driving.pos); } else { stepPlayer(FIXED); phys.feet(curFeet); }
+    acc -= FIXED; steps++;
+  }
   if (steps === 5) acc = 0;
+  if (exiting && garage.driving && Math.abs(garage.driving.v) <= 0.8) exitCar();
+  garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
+  carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
+  audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
+  if (garage.driving && !rig.busy) {
+    // chase camera: swing in behind the car unless the player has looked around recently
+    const c = garage.driving;
+    if (clockT - lastLook > 1.6 && Math.abs(c.v) > 0.6) { let d = c.viewYaw + Math.PI - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * (1.2 + Math.abs(c.v) * 0.12)); S.pitch += (0.26 - S.pitch) * Math.min(1, dt * 1.5); }
+  }
   const night = R.updateSky(dt, S.reduceMotion);
   city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position);
   updateCitizens(dt); updateCrowd(dt); updateCars(dt); updateFx(dt, night);
-  rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, viewFeet);
+  rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
   R.followShadow(viewFeet);
   for (const d of DISTRICTS) if (!visited.has(d.id) && Math.abs(viewFeet.x - d.x) < d.rx && Math.abs(viewFeet.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); }
   const wd = Math.min(Math.abs(RIVER_Z - viewFeet.z), Math.hypot(Math.max(0, BAY.x0 - viewFeet.x), Math.max(0, BAY.z0 - viewFeet.z, viewFeet.z - BAY.z1)));
@@ -331,6 +410,7 @@ function celebrate(caseId: string): Promise<void> {
 /* ---------------- interface ---------------- */
 function setQuality(q: Quality) { S.quality = q; R.setQuality(q); }
 function teleport(d: any) {
+  if (garage.driving) exitCar(true);
   const [cx, cz] = CITIZEN_SPOTS[d.caseId] || [d.x, d.z]; const dx = d.x - cx, dz = d.z - cz, l = Math.hypot(dx, dz) || 1;
   const x = cx + (dx / l) * 3.5, z = cz + (dz / l) * 3.5; phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet);
   S.yaw = Math.atan2(x - cx, z - cz); // camera behind the player, facing the citizen
@@ -347,9 +427,23 @@ export const World = {
   setObjective: (id: string | null) => (objectiveId = id), setHealth: (h: Record<string, number>) => city.setHealth(h),
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
   get dayFactor() { return R.day; },
+  /** Driving: is the player at the wheel, is a car close enough to get into, speed in m/s. */
+  get driving() { return !!garage?.driving; }, get nearCar() { return carNear; }, get speed() { return garage?.driving?.v ?? 0; },
+  get exiting() { return exiting; },
+  enterCar, exitCar, toggleCar: () => (garage.driving ? exitCar() : enterCar()),
+  /** Drivable car positions (minimap). */
+  get carSpots() { return garage?.spots() ?? []; },
+  /** Debug: the vehicle meshes. */
+  get fleet() { return fleet; },
+  /** Debug: the driven vehicle's state and the obstacles it is checking. */
+  get driveDebug() { const c = garage?.driving; return c ? { v: c.v, pos: c.pos.toArray(), yaw: c.yaw, obstacles: obstacles.map((o) => [+o.x.toFixed(1), +o.z.toFixed(1), o.r, !!o.soft]) } : null; },
+  /** Name of the vehicle being driven or close enough to get into. */
+  get carName() { const c = garage?.driving ?? (carNear ? garage.near(player.root.position) : null); return c ? c.spec.name : ''; },
   /** Debug/photo: hold the camera at a point looking at another (release with endShot). */
   shot: (from: number[], to: number[]) => { const f = new THREE.Vector3(...from), t = new THREE.Vector3(...to); rig.play(() => f, () => t, 0.01, true); },
   endShot: () => rig.release(0.01),
+  /** Debug: put the player (on foot) at x, z facing yaw. */
+  warp: (x: number, z: number, yaw = S.yaw) => { if (garage.driving) exitCar(true); phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet); S.yaw = yaw; },
   get crowd() { return crowdVAT; },
   /** Debug: position of crowd walker i. */
   walker: (i: number) => { const c = crowd[i]; return c.rd.h ? [c.rd.r.x0 + c.s, c.rd.r.z + c.side] : [c.rd.r.x + c.side, c.rd.r.z0 + c.s]; },

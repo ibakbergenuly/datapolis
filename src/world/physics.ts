@@ -13,7 +13,8 @@ export class Physics {
   static async load() { await RAPIER.init(); }
   constructor() { this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.ball = new RAPIER.Ball(0.3); }
 
-  addGround() { this.world.createCollider(RAPIER.ColliderDesc.cuboid(300, 0.5, 300).setTranslation(0, -0.5, 0)); }
+  ground!: RAPIER.Collider;
+  addGround() { this.ground = this.world.createCollider(RAPIER.ColliderDesc.cuboid(300, 0.5, 300).setTranslation(0, -0.5, 0)); }
   addBoxes(boxes: Box[]) {
     for (const b of boxes) {
       const y0 = b.y0 ?? 0, hx = (b.x1 - b.x0) / 2, hz = (b.z1 - b.z0) / 2, hy = b.h / 2;
@@ -42,9 +43,11 @@ export class Physics {
   teleport(x: number, z: number) { this.body.setTranslation({ x, y: this.half + this.radius + 0.05, z }, true); this.body.setNextKinematicTranslation({ x, y: this.half + this.radius + 0.05, z }); this.vy = 0; }
   /** Feet position of the player. */
   feet(out: THREE.Vector3) { const p = this.body.translation(); return out.set(p.x, p.y - this.half - this.radius, p.z); }
+  /** Collider the camera ignores (the car being driven); the player's own collider otherwise. */
+  camExclude: RAPIER.Collider | null = null;
   /** Distance a 0.3 m sphere can travel from `from` along unit `dir` before touching the city. */
-  sphereCast(from: THREE.Vector3, dir: THREE.Vector3, max: number): number {
-    const hit = this.world.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, max, true, undefined, undefined, this.collider);
+  sphereCast(from: THREE.Vector3, dir: THREE.Vector3, max: number, exclude?: RAPIER.Collider): number {
+    const hit = this.world.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, max, true, undefined, undefined, exclude ?? this.camExclude ?? this.collider);
     return hit ? (hit as any).time_of_impact ?? (hit as any).timeOfImpact ?? max : max;
   }
 }

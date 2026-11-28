@@ -1,4 +1,38 @@
-# Datapolis v0.3: real characters
+# Datapolis v0.4: drivable vehicles
+
+28 Nov 2026. You can now get into any of ten parked vehicles and drive them round the city. Traffic uses the same ten models. Walking, cases, scoring and saves are unchanged.
+
+## What changed
+
+- **Ten vehicles**: saloon, sports car, SUV, taxi, police car, pickup, ambulance, school bus, city bus and fire engine. `scripts/build-vehicles.mjs` scales each model to real-world size, sits it on the ground, simplifies it to about a quarter of its triangles (4–7.5k each) and resizes its textures to WebP. The result is `public/vehicles.glb`, 1.8 MB.
+- **Driving**:
+  - Walk up to a parked vehicle and press **F** (or **Drive** on touch screens) to get in.
+  - Controls: **W/S** or the arrow keys for accelerate and brake or reverse, **A/D** to steer, **Space** for the handbrake, **H** for the horn, **F** to get out.
+  - Police cars, ambulances and the fire engine have a siren on **H**: a wailing tone and a red and blue wash on the road.
+  - Each vehicle handles differently. Top speeds range from about 50 km/h (buses) to about 97 km/h (sports car), and heavy vehicles accelerate, steer and lean less.
+- **Physics**: each vehicle is a Rapier kinematic body with its own character controller. Vehicles slide along walls, climb kerbs and stop at buildings, and the city edge and river walls keep them in. Hitting a wall loses speed in proportion to how square the hit was, with a thump. Traffic is solid. Pedestrians make the car stop dead rather than pass through them.
+- **Getting out**: on the driver's side if there is room, otherwise the other side, behind or in front. At speed the vehicle brakes to a stop first.
+- **Camera**: a chase camera swings in behind the vehicle unless you have looked around in the last 1.6 seconds. It pulls back further for longer vehicles.
+- **Traffic**:
+  - It keeps left in a lane that leaves the kerb free for parked vehicles.
+  - It steers round parked vehicles and stops for the player and for the vehicle being driven.
+  - Its mix is mostly cars, with two buses, a school bus and the odd emergency vehicle.
+  - All vehicles of one kind, moving or parked, draw as one instanced mesh, which is 10 draw calls for every vehicle in the city.
+- **HUD**:
+  - A "Drive the …" prompt appears near a vehicle.
+  - While driving, a speedometer in km/h shows the keys for that vehicle.
+  - Parked vehicles appear on the minimap.
+  - The first time you get in, a one-time hint lists the controls.
+- **Sound**: an engine note that climbs through four gears, plus horn, siren, door and crash sounds. All of it is procedural.
+- **Night**: headlights throw a pool of light on the road ahead of the vehicle you drive.
+- **Fallback**: if `vehicles.glb` cannot load, every kind is drawn with a code-built car body.
+
+## Not yet
+
+- The wheels are part of each model, so they do not turn or steer.
+- Traffic does not use the vehicle physics. It runs on rails along its road, and it ignores junctions and the other traffic.
+
+# v0.3: real characters
 
 28 Nov 2026. People are now the Quaternius *Universal Base Characters* (CC0) instead of code-built figures. Gameplay, cases, scoring and saves are unchanged.
 
