@@ -1,7 +1,9 @@
-// Packages the build as a Claude artifact: a page fragment (no <html>/<head>/<body>) plus game.js beside it.
+// Packages the build as a Claude artifact: a page fragment (no <html>/<head>/<body>) plus game.js and people.glb beside it.
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
 const out = 'artifact'; mkdirSync(out, { recursive: true });
 const head = readFileSync('src/page/head.html', 'utf8'), body = readFileSync('src/page/body.html', 'utf8');
 writeFileSync(`${out}/index.html`, `${head}\n${body}\n<script type="module" src="game.js"></script>\n`);
 copyFileSync('dist/game.js', `${out}/game.js`);
-console.log('artifact/index.html', statSync(`${out}/index.html`).size, 'bytes; artifact/game.js', statSync(`${out}/game.js`).size, 'bytes');
+// The artifact viewer serves only standard web file types (not .glb), so ship the model as a JS module.
+writeFileSync(`${out}/people.glb.js`, `export default "${readFileSync('public/people.glb').toString('base64')}";\n`);
+console.log('artifact/index.html', statSync(`${out}/index.html`).size, 'bytes; artifact/game.js', statSync(`${out}/game.js`).size, 'bytes; artifact/people.glb.js', statSync(`${out}/people.glb.js`).size, 'bytes');

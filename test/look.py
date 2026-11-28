@@ -1,7 +1,8 @@
 # Quick visual check: load, start, take shots from a few vantage points, print perf.
 import asyncio, sys, json
 from playwright.async_api import async_playwright
-OUT='/tmp/claude-0/-home-claude/58c9b4a9-f5ec-5511-b519-83c90d601f74/scratchpad/v2'
+import os
+OUT=os.environ.get('DP_SHOTS', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots'))
 import os; os.makedirs(OUT, exist_ok=True)
 async def main():
   async with async_playwright() as p:

@@ -7,7 +7,7 @@ A 3D city adventure where you learn data science by solving citizens' problems w
 ```bash
 npm install
 npm run dev        # local dev server
-npm run build      # builds dist/game.js and packages artifact/ (index.html + game.js)
+npm run build      # builds dist/game.js and packages artifact/ (index.html, game.js, people.glb.js)
 npm run typecheck
 ```
 
@@ -26,13 +26,27 @@ Regression test (plays all six cases headlessly; needs Python Playwright):
 | `src/legacy/app.js`, `uikit.js` | Case flow, scoring, journal, minimap, HUD, saves |
 | `src/legacy/finds.js` | Data Card texts |
 | `src/world/` | Engine layer behind the `World` interface: rendering, city, Rapier physics, camera rig, characters, audio |
+| `src/world/people.ts` | Character models: loading, clothes, retargeted animation, baked-animation crowd |
+| `public/people.glb` | Quaternius characters (CC0), compressed for the web by `scripts/build-people.mjs` |
 | `src/page/` | Page markup and styles |
 | `archive/datapolis-v1.html` | The original single-file prototype |
 
 The mission and UI layer talks to the 3D world only through `World` in `src/world/index.ts`.
 
+## Characters
+
+People are the Quaternius *Universal Base Characters* (CC0): a man and a woman with six hairstyles. The game dresses them in code (tops, trousers or shorts, shoes, per-person colours and skin tones) and retargets its idle, walk, run, talk and wave animations onto their skeleton. Walkers, the bank queue and chatting pairs are drawn as a baked-animation crowd in four draw calls.
+
+To rebuild `public/people.glb` from the pack (download the free version from quaternius.com and unzip it):
+
+```bash
+node scripts/build-people.mjs "path/to/Universal Base Characters[Standard]"
+```
+
+If the model file is missing, the game falls back to its code-built characters.
+
 ## Controls
 
 WASD to walk, Shift to run, Space to jump, drag to look, E to talk, M for the map, J for the journal, F3 for the performance overlay.
 
-See `CHANGES.md` for the v0.2 engine rebuild and `THIRD_PARTY_LICENSES.md` for dependencies.
+See `CHANGES.md` for the engine rebuild and the character upgrade and `THIRD_PARTY_LICENSES.md` for dependencies.

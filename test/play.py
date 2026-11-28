@@ -1,7 +1,8 @@
 import asyncio, sys, json
 from playwright.async_api import async_playwright
 BASE='http://127.0.0.1:8765/index.html'
-OUT='/tmp/claude-0/-home-claude/58c9b4a9-f5ec-5511-b519-83c90d601f74/scratchpad/shots'
+import os
+OUT=os.environ.get('DP_SHOTS', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots'))
 import os; os.makedirs(OUT, exist_ok=True)
 errs=[]; logs=[]
 async def main():

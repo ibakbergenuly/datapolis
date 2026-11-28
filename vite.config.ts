@@ -8,5 +8,6 @@ export default defineConfig({
     lib: { entry: 'src/main.ts', formats: ['es'], fileName: () => 'game.js' },
     rollupOptions: { output: { inlineDynamicImports: true } },
     reportCompressedSize: false,
+    copyPublicDir: false,
   },
 });

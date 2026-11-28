@@ -99,7 +99,8 @@ const gait = (amp: number, knee: number, arm: number, fore: number, lean: number
   };
 };
 let CLIPS: Record<string, THREE.AnimationClip> | null = null;
-function clips() {
+/** The keyframed clips, authored for the 13-bone code skeleton (rest pose: every bone unrotated, arms and legs straight down). */
+export function clips() {
   if (CLIPS) return CLIPS;
   const w = gait(0.42, 0.95, 0.32, -0.22, 0.04, 0.018, 0.08), r = gait(0.78, 1.55, 0.7, -1.3, 0.22, 0.05, 0.14);
   const { _bob: wb, ...wk } = w; const { _bob: rb, ...rk } = r;
@@ -118,6 +119,8 @@ const BODY_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness:
 export type State = 'idle' | 'walk' | 'run' | 'talk' | 'wave';
 
 export class Humanoid {
+  setShadow(on: boolean) { this.mesh.castShadow = on; }
+  setLOD(_far: boolean) {}
   root = new THREE.Group(); mesh: THREE.SkinnedMesh; mixer: THREE.AnimationMixer; state: State = 'idle';
   actions: Record<State, THREE.AnimationAction>; bones: THREE.Bone[]; head: THREE.Bone; neck: THREE.Bone;
   private lookYaw = 0; private acc = 0;

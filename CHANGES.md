@@ -1,3 +1,33 @@
+# Datapolis v0.3: real characters
+
+28 Nov 2026. People are now the Quaternius *Universal Base Characters* (CC0) instead of code-built figures. Gameplay, cases, scoring and saves are unchanged.
+
+## What changed
+
+- **Models**: a man and a woman with faces, eyes, eyebrows and six hairstyles (parted, buzzed, beard, long, buns, short). `scripts/build-people.mjs` packs them into `public/people.glb`: 1.7 MB, with textures resized to WebP and geometry compressed losslessly with meshopt. It also adds 30% simplified copies for distance and crowds.
+- **Clothes**: the free pack ships bases in underwear, so the game dresses them in code. Each vertex gets bind-pose coordinates along the arm and leg. Per-person hem lengths turn these into T-shirts or long sleeves, trousers or shorts, and shoes with soles. Hems are decided per pixel, so they are clean. Clothed areas move to a smoothed, draped shell that loosens from chest to hem and widens toward the ankle. There is no extra geometry and one draw call per body.
+- **Variety**: 7 skin tones, 8 hair colours, 14 top colours and 8 trouser colours. Citizens keep their case colours, and the player wears a navy jacket over a white shirt with the Bureau badge.
+- **Animation**: the existing idle, walk, run, talk and wave clips are retargeted onto the 65-bone rig, with a pose correction that lowers the T-pose arms. Fingers rest in a relaxed curl, and the head-look works in world space.
+- **Crowd**: walkers, the bank queue and chatting pairs use a baked-animation crowd. Walk, idle and talk are sampled into float textures (24 frames each), and every person is an instance that reads its own frame. That is 4 draw calls for all 31 people, plus 4 in the shadow pass.
+- **Detail levels**: the player and citizens use the full model with eyes up close and swap to the simplified model beyond about 20 m.
+- **Fallback**: if the model file cannot load, the game uses the v0.2 code-built characters.
+- **Artifact packaging**: the Claude artifact viewer refuses `.glb`, so the build ships the model as `people.glb.js`, a base64 module the loader imports.
+
+## Performance (headless, software renderer)
+
+| View | v0.2 draw calls | v0.3 draw calls | v0.3 triangles |
+| --- | --- | --- | --- |
+| Widest street view, Chance Market | 153 | 147 | 613k |
+| Cluster Cove towards plaza | 134 | 132 | 606k |
+| Bank queue close-up | | 73 | 547k |
+
+Triangles rose because the characters are real models: 14k triangles up close, 4–6k in the crowd. Frame rate still needs checking on a real integrated GPU (F3 shows it).
+
+## Checks run
+
+- All six cases play through to the debrief, with no console errors other than blocked web fonts in the sandbox.
+- The real models load in the Claude artifact viewer, and the code-built fallback works when the model file is missing.
+
 # Datapolis v0.2: engine rebuild
 
 28 Nov 2026. This release follows option C from the engine decision doc: the content and mission layers are kept, and only the engine layer behind the `World` interface is rebuilt.

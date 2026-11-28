@@ -9,6 +9,7 @@ import { Physics } from './physics';
 import { CameraRig } from './camera';
 import { buildCity, type City } from './city';
 import { Humanoid, randomLook, type Look } from './characters';
+import { loadPeople, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
 import { Audio } from './audio';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
@@ -16,20 +17,23 @@ import * as TX from './textures';
 export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
 
 type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
-type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Humanoid; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
+/** A character: Quaternius model when people.glb loaded, otherwise the code-built fallback. */
+type Char = Humanoid | Person | CrowdHandle;
+type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
 const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[] };
 const frameHooks: ((dt: number) => void)[] = [];
 const citizens: Record<string, Citizen> = {};
 const visited = new Set<string>();
-let R: Renderer, phys: Physics, rig: CameraRig, city: City, player: Humanoid;
+let R: Renderer, phys: Physics, rig: CameraRig, city: City, player: Char; let lib: PeopleLib | null = null;
 let nearCase: CaseLike | null = null;
 const audio = new Audio();
 const prevFeet = new THREE.Vector3(), curFeet = new THREE.Vector3(), viewFeet = new THREE.Vector3();
 let vel = new THREE.Vector2(), playerYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
-let crowd: { h: Humanoid; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number }[] = [];
-let extras: Humanoid[] = []; let queue: Humanoid[] = [];
+let crowdVAT: Crowd | null = null;
+let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number }[] = [];
+let extras: Char[] = []; let queue: Char[] = [];
 let cars: THREE.InstancedMesh, carData: { rd: any; s: number; dir: number; v: number; vmax: number; len: number }[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
@@ -37,7 +41,13 @@ let shadowTex: THREE.Texture;
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
 /* ---------------- setup ---------------- */
-async function prepare() { await Physics.load(); }
+async function prepare() {
+  const people = loadPeople(document.baseURI).then((l) => { lib = l; }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
+  await Promise.all([Physics.load(), people]);
+}
+/** Random passer-by: the real model when available. */
+function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
+const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm' };
 
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   R = new Renderer(canvas, S.quality);
@@ -48,7 +58,9 @@ function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   rig = new CameraRig(R.camera, phys);
   // blob shadows only where the shadow map is off (low quality); otherwise they would cost a draw call each
   shadowTex = S.quality === 'low' ? TX.radial('rgba(0,0,0,0.6)', 'rgba(0,0,0,0)') : (undefined as any);
-  player = new Humanoid({ skin: 0xc99a78, hair: 0x2b2118, top: 0xe8e4da, jacket: 0x24365a, legs: 0x2b3446, shoes: 0x1d1d1d, hairStyle: 'short', build: 'a', badge: true, height: 1.0 }, shadowTex);
+  player = lib
+    ? new Person(lib, { gender: 'm', skin: 0xd29f7c, hair: ['SimpleParted'], hairColor: 0x2b1d14, top: 'long', topColor: 0x24365a, shirt: 0xf2f2f2, badge: true, bottom: 'trousers', bottomColor: 0x2b3446, shoeColor: 0x1d1d1d, height: 1 }, { eyes: true })
+    : new Humanoid({ skin: 0xc99a78, hair: 0x2b2118, top: 0xe8e4da, jacket: 0x24365a, legs: 0x2b3446, shoes: 0x1d1d1d, hairStyle: 'short', build: 'a', badge: true, height: 1.0 }, shadowTex);
   R.scene.add(player.root);
   phys.feet(curFeet); prevFeet.copy(curFeet);
   buildCitizens(cases, r);
@@ -70,25 +82,31 @@ function buildCitizens(cases: CaseLike[], r: any) {
   for (const c of cases) {
     const [px, pz] = CITIZEN_SPOTS[c.id] || city.citizenSpot(c.district, c.spot); const d = DISTRICTS.find((q) => q.id === c.district)!;
     const look: Look = { ...randomLook(r.u), top: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, height: 1.02 };
-    const h = new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
+    const h: Char = lib ? new Person(lib, randomPersonLook(r.u, { gender: CITIZEN_GENDER[c.id] ?? 'm', topColor: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, top: 'long', bottom: 'trousers', height: 1.0 }), { eyes: true }) : new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
     const idx = Object.keys(citizens).length; beacons.setColorAt(idx, new THREE.Color(dc[c.difficulty])); rings.setColorAt(idx, new THREE.Color(dc[c.difficulty]));
     phys.addBoxes([{ x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45, h: 2 }]);
     citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true };
   }
 }
 function buildCrowd(r: any) {
-  crowd.forEach((c) => R.scene.remove(c.h.root)); crowd = [];
+  crowd.forEach((c) => c.h && R.scene.remove(c.h.root)); crowd = [];
   const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))];
-  const n = PRESETS[S.quality].crowd;
+  const n = PRESETS[S.quality].crowd, speeds = Array.from({ length: n }, () => r.uniform(1.15, 1.55));
+  // with the real models, walkers are drawn by the baked-animation crowd (4 draw calls for everyone)
+  // the bank queue (idle) and the chatting pairs (talk) join the same baked crowd
+  const QUEUE = 5, SPOTS: [number, number, number][] = [[-7, 16, 0.6], [-5.6, 17.2, -2.4], [16, 8, 2.2], [17.2, 9.4, -0.9], [-52, -38, 0.4], [-51, -36.8, -2.6], [44, 40, 1], [45.2, 41.2, -2.1]];
+  if (lib) {
+    crowdVAT?.meshes.forEach((m) => m && R.scene.remove(m));
+    crowdVAT = new Crowd(lib, R.scene, [...speeds.map((v) => ({ clip: 'walk' as const, speed: v })), ...Array.from({ length: QUEUE }, () => ({ clip: 'idle' as const })), ...SPOTS.map(() => ({ clip: 'talk' as const }))], r.u);
+  }
   for (let i = 0; i < n; i++) {
-    const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = new Humanoid(randomLook(r.u), shadowTex);
-    const v = r.uniform(1.15, 1.55); h.set('walk', 0, v / 1.4); R.scene.add(h.root);
-    crowd.push({ h, rd, s: r.uniform(4, len - 4), side: r.pick([-1, 1]) * (ROAD_W / 2 + SIDEWALK * r.uniform(0.35, 0.65)), v, len, dir: r.pick([-1, 1]), dodge: 0 });
+    const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = lib ? null : passerBy(r);
+    const v = speeds[i]; if (h) { h.set('walk', 0, v / 1.4); R.scene.add(h.root); }
+    crowd.push({ h, i, yaw: 0, rd, s: r.uniform(4, len - 4), side: r.pick([-1, 1]) * (ROAD_W / 2 + SIDEWALK * r.uniform(0.35, 0.65)), v, len, dir: r.pick([-1, 1]), dodge: 0 });
   }
   if (!queue.length) {
-    for (let i = 0; i < 5; i++) { const h = new Humanoid(randomLook(r.u), shadowTex); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
-    const spots: [number, number, number][] = [[-7, 16, 0.6], [-5.6, 17.2, -2.4], [16, 8, 2.2], [17.2, 9.4, -0.9], [-52, -38, 0.4], [-51, -36.8, -2.6], [44, 40, 1], [45.2, 41.2, -2.1]];
-    for (const [x, z, ry] of spots) { const h = new Humanoid(randomLook(r.u), shadowTex); h.root.position.set(x, 0, z); h.root.rotation.y = ry; h.set('talk', 0, 0.8 + r.u() * 0.4); h.mixer.update(r.u() * 3); R.scene.add(h.root); extras.push(h); }
+    for (let i = 0; i < QUEUE; i++) { const h = lib ? new CrowdHandle(n + i, 'idle') : passerBy(r); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
+    SPOTS.forEach(([x, z, ry], k) => { const h = lib ? new CrowdHandle(n + QUEUE + k, 'talk') : passerBy(r); h.root.position.set(x, 0, z); h.root.rotation.y = ry; h.set('talk', 0, 0.8 + r.u() * 0.4); h.mixer.update(r.u() * 3); R.scene.add(h.root); extras.push(h); });
   }
 }
 function buildCars(r: any) {
@@ -172,7 +190,7 @@ function updateCitizens(dt: number) {
     else if (c.waveT > 0) { c.waveT -= dt; if (c.waveT <= 0) c.h.set('idle', 0.4); }
     if (d > 26) c.waved = false;
     if (talking || d < 12) { const want = Math.atan2(p.x - c.pos[0], p.z - c.pos[1]); let dd = want - c.group.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (talking || Math.abs(dd) > 1.3) c.group.rotation.y += dd * Math.min(1, dt * 3); }
-    c.h.update(dt, d > 60 ? 3 : 1); c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : null, dt);
+    c.h.setLOD(d > 22); c.h.update(dt, d > 60 ? 3 : 1); c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : null, dt);
     const vis = !talking, bs = vis ? (c.solved ? 0.6 : 1) : 0;
     tmpQ.setFromAxisAngle(UP, clockT * 1.4 + c.idx); tmpM.compose(tmpV.set(c.pos[0], 2.75 + (S.reduceMotion ? 0 : Math.sin(clockT * 2 + c.pos[0]) * 0.12), c.pos[1]), tmpQ, new THREE.Vector3(bs, bs, bs)); beacons.setMatrixAt(c.idx, tmpM);
     const rs = vis ? 1 + (S.reduceMotion ? 0 : Math.sin(clockT * 3 + c.idx) * 0.04) : 0; tmpM.compose(tmpV.set(c.pos[0], 0.07, c.pos[1]), tmpQ.identity(), new THREE.Vector3(rs, 1, rs)); rings.setMatrixAt(c.idx, tmpM);
@@ -189,11 +207,18 @@ function updateCrowd(dt: number) {
     c.s += c.v * c.dir * dt; if (c.s < 2 || c.s > c.len - 2) { c.dir *= -1; c.s = THREE.MathUtils.clamp(c.s, 2, c.len - 2); }
     const off = c.side + Math.sign(c.side) * -c.dodge;
     const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + off, z = c.rd.h ? c.rd.r.z + off : c.rd.r.z0 + c.s;
-    c.h.root.position.set(x, 0.14, z); const yaw = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
-    let dd = yaw - c.h.root.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.h.root.rotation.y += dd * Math.min(1, dt * 6);
-    const dist = Math.hypot(x - cam.x, z - cam.z); c.h.root.visible = dist < 120; c.h.mesh.castShadow = Math.hypot(x - p.x, z - p.z) < 26; if (dist < 120) c.h.update(dt, dist > 50 ? 3 : 1);
+    const yaw = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
+    let dd = yaw - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 6);
+    const dist = Math.hypot(x - cam.x, z - cam.z);
+    if (c.h) { c.h.root.position.set(x, 0.14, z); c.h.root.rotation.y = c.yaw; c.h.root.visible = dist < 120; c.h.setShadow(Math.hypot(x - p.x, z - p.z) < 26); c.h.setLOD(dist > 28); if (dist < 120) c.h.update(dt, dist > 50 ? 3 : 1); }
+    else crowdVAT!.place(c.i, x, 0.14, z, c.yaw, dist < 130);
   }
-  for (const h of [...extras, ...queue]) { if (!h.root.visible) continue; const dist = h.root.position.distanceTo(cam); h.mesh.castShadow = h.root.position.distanceTo(p) < 26; if (dist < 110) h.update(dt, dist > 50 ? 3 : 1); }
+  crowdVAT?.update(dt);
+  for (const h of [...extras, ...queue]) {
+    const dist = h.root.position.distanceTo(cam);
+    if (h instanceof CrowdHandle) { const q = h.root.position; crowdVAT!.place(h.i, q.x, q.y, q.z, h.root.rotation.y, h.root.visible && dist < 130); continue; }
+    if (!h.root.visible) continue; h.setShadow(h.root.position.distanceTo(p) < 26); h.setLOD(dist > 18); if (dist < 110) h.update(dt, dist > 50 ? 3 : 1);
+  }
 }
 function updateCars(dt: number) {
   const p = player.root.position;
@@ -322,6 +347,14 @@ export const World = {
   setObjective: (id: string | null) => (objectiveId = id), setHealth: (h: Record<string, number>) => city.setHealth(h),
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
   get dayFactor() { return R.day; },
+  /** Debug/photo: hold the camera at a point looking at another (release with endShot). */
+  shot: (from: number[], to: number[]) => { const f = new THREE.Vector3(...from), t = new THREE.Vector3(...to); rig.play(() => f, () => t, 0.01, true); },
+  endShot: () => rig.release(0.01),
+  get crowd() { return crowdVAT; },
+  /** Debug: position of crowd walker i. */
+  walker: (i: number) => { const c = crowd[i]; return c.rd.h ? [c.rd.r.x0 + c.s, c.rd.r.z + c.side] : [c.rd.r.x + c.side, c.rd.r.z0 + c.s]; },
+  /** Debug: force a character state on every person (idle, walk, run, talk, wave). */
+  poseAll: (st: string) => { for (const h of [player, ...Object.values(citizens).map((c) => c.h), ...extras, ...queue]) h.set(st as any, 0.01); },
   /** Set the time of day (0..1, 0.2 = morning, 0.85 = night). */
   setTime: (t: number) => { R.t = t; },
   /** Debug: meshes inside the camera frustum, grouped by kind. */
