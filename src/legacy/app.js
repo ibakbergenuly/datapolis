@@ -86,7 +86,35 @@ function showIntro() {
     h('p', { class: 'lede' }, 'You are the Bureau’s newest analyst. Citizens across the city have problems that only data can settle: a fraud alert, a suspicious claw machine, a camera that catches nobody. Walk to them, open their case file, and solve it with real analysis. Every case you close changes the city.'),
     h('div', { class: 'keysgrid' }, h('kbd', {}, 'W A S D'), h('span', {}, 'Walk (hold Shift to run). On a phone, use the joystick.'), h('kbd', {}, 'Drag'), h('span', {}, 'Look around; scroll to zoom'), h('kbd', {}, 'E'), h('span', {}, 'Talk to a citizen under a beacon'), h('kbd', {}, 'M'), h('span', {}, 'City map and fast travel'), h('kbd', {}, 'J'), h('span', {}, 'Journal: skill tree, codex, Data Cards, daily case, settings'), h('kbd', {}, 'Space'), h('span', {}, 'Jump'), h('kbd', {}, 'F3'), h('span', {}, 'Performance overlay')),
     h('p', { class: 'sub' }, 'Beacon colours show difficulty: green easy, yellow medium, red hard. Gold means solved. Twelve glowing Data Cards are hidden around the city. Cases have no timer; hints cost points, never progress.'),
-    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'startShift', onclick: () => { SAVE.intro = true; persist(); closeOverlay(); World.audio?.unlock(); notify({ kicker: 'First shift', title: 'Follow the yellow beam to your first citizen', icon: '!' }); } }, 'Start your first shift')));
+    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'startShift', onclick: () => { World.audio?.unlock(); if (SAVE.intro) { closeOverlay(); return; } showCharacterPicker(true); } }, SAVE.intro ? 'Back to the city' : 'Choose your character')));
+  openOverlay(m, true);
+}
+
+/* ---- Character picker ---- */
+function showCharacterPicker(first = false) {
+  const choices = World.playerChoices || []; let pick = SAVE.character || World.playerCharacter || 'analyst';
+  const go = h('button', { class: 'btn primary', type: 'button', id: 'pickGo' });
+  const label = () => { const c = choices.find((x) => x.id === pick); go.textContent = first ? `Start as ${c?.name ?? 'Alex'}` : `Play as ${c?.name ?? 'Alex'}`; };
+  const cards = choices.map((c) => {
+    const b = h('button', { class: 'pick-card', type: 'button', 'aria-pressed': String(c.id === pick), 'data-id': c.id },
+      h('img', { src: new URL(`portraits/${c.id}.webp`, document.baseURI).href, alt: '', width: 120, height: 150, loading: 'lazy' }),
+      h('span', { class: 'pick-name' }, c.name), h('span', { class: 'pick-job' }, c.job));
+    b.onclick = () => { pick = c.id; cards.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === pick))); label(); };
+    return b;
+  });
+  label();
+  const note = h('p', { class: 'sub', id: 'pickNote' }, 'Your character is how you look in the city. Professions will shape your story in a later update.');
+  go.onclick = async () => {
+    go.disabled = true; go.textContent = 'Loading…';
+    const ok = await World.setPlayerCharacter(pick);
+    if (!ok) { go.disabled = false; label(); note.textContent = 'That character could not be loaded. Try another, or try again.'; return; }
+    SAVE.character = pick; if (first) SAVE.intro = true; persist(); closeOverlay();
+    if (first) notify({ kicker: 'First shift', title: 'Follow the yellow beam to your first citizen', icon: '!' });
+  };
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pickT' },
+    h('div', { class: 'case-no' }, 'CITY DATA BUREAU · WHO ARE YOU?'), h('h1', { id: 'pickT' }, 'Choose your character'),
+    h('div', { class: 'pick-grid', role: 'group', 'aria-label': 'Characters' }, ...cards), note,
+    h('div', { class: 'controls' }, go, first ? null : h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Cancel')));
   openOverlay(m, true);
 }
 
@@ -292,7 +320,7 @@ function showJournal(tab = 'skills') {
     const reset = h('button', { class: 'btn', type: 'button', id: 'resetBtn' }, 'Reset all progress');
     reset.onclick = () => { reset.replaceWith(h('span', { class: 'controls' }, h('span', { class: 'sub' }, 'This clears stars, codex and streak.'), h('button', { class: 'btn primary', type: 'button', onclick: () => { SAVE = Progress.blank(); SAVE.intro = true; persist(); location.reload(); } }, 'Yes, reset'))); };
     body.append(h('div', { class: 'controls' }, h('label', {}, rm, 'Reduce motion (stops the day cycle and bobbing)')), h('div', { class: 'controls' }, h('label', {}, 'Graphics', q)), h('div', { class: 'controls' }, h('label', {}, so, 'Sound'), vol), h('div', { class: 'controls' }, h('label', {}, pf, 'Performance overlay (F3)')), h('div', { class: 'controls' }, h('label', {}, an, 'Allow anonymous usage events (kept on this device only in this build)')),
-      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: showIntro }, 'How to play'), reset), h('p', { class: 'sub' }, `Guest profile ${SAVE.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: () => showCharacterPicker(false) }, 'Change character'), h('button', { class: 'btn', type: 'button', onclick: showIntro }, 'How to play'), reset), h('p', { class: 'sub' }, `Guest profile ${SAVE.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
   }
   openOverlay(m, true);
 }
@@ -406,6 +434,7 @@ async function boot() {
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
   updateHUD(); updateObjective();
   if (!SAVE.intro) showIntro();
+  else if (SAVE.character && SAVE.character !== 'analyst') World.setPlayerCharacter?.(SAVE.character);
   window.__dp = { openCase, talkTo, World, SAVE: () => SAVE, RUN: () => RUN, CASES, Analytics, DISTRICTS };
 }
 

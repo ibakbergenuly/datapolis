@@ -221,6 +221,14 @@ table.cmp td.n { font-family: var(--f-mono); font-variant-numeric: tabular-nums;
 .pill.free { background: var(--ink-3); color: var(--go); border: 1px solid var(--go); }
 .pill.pass { background: var(--signal); color: var(--signal-ink); }
 .pill.soon { background: var(--ink-3); color: var(--muted); border: 1px solid var(--line); }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+.pick-card { display: grid; justify-items: center; gap: 2px; padding: 8px 6px 10px; background: var(--ink-3); border: 1px solid var(--line); border-radius: 8px; color: var(--paper); cursor: pointer; font: inherit; }
+.pick-card img { width: 100%; max-width: 120px; height: auto; aspect-ratio: 4 / 5; object-fit: contain; background: radial-gradient(ellipse at 50% 40%, rgba(255,255,255,.10), rgba(255,255,255,0) 70%); border-radius: 6px; }
+.pick-card:hover { border-color: var(--muted); }
+.pick-card[aria-pressed="true"] { border-color: var(--signal); box-shadow: 0 0 0 2px var(--signal) inset; }
+.pick-card:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.pick-name { font-weight: 700; font-size: 15px; }
+.pick-job { color: var(--muted); font-size: 12.5px; }
 .keysgrid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
 .keysgrid kbd { font-family: var(--f-mono); background: var(--ink-3); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; font-size: 12.5px; justify-self: start; }
 .health { display: grid; gap: 6px; }

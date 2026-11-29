@@ -20,6 +20,10 @@ async def main():
     await pg.goto(BASE); await pg.wait_for_timeout(2500)
     await pg.screenshot(path=OUT+'/01-intro.png')
     await pg.click('#startShift'); await pg.wait_for_timeout(300)
+    # character picker: shot, then pick Kate (a model loaded on demand) to cover the swap
+    await pg.screenshot(path=OUT+'/01b-picker.png')
+    await pg.click('.pick-card[data-id="kate"]'); await pg.click('#pickGo'); await pg.wait_for_function('!document.querySelector("#pickGo")', timeout=60000); await pg.wait_for_timeout(500)
+    assert await pg.evaluate('__dp.World.playerCharacter') == 'kate', 'character not applied'
     await pg.keyboard.down('KeyW'); await pg.wait_for_timeout(1200); await pg.keyboard.up('KeyW')
     await pg.screenshot(path=OUT+'/02-city.png')
     print('info', await pg.evaluate('__dp.World.info()'))
@@ -80,7 +84,7 @@ async def main():
     m=await b.new_page(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)
     m.on('pageerror', lambda e: errs.append('m-pageerror:'+str(e)))
     await m.route('**/*', route); await m.goto(BASE); await m.wait_for_timeout(2500); await m.screenshot(path=OUT+'/22-phone-intro.png')
-    await m.click('#startShift'); await m.wait_for_timeout(300); await m.screenshot(path=OUT+'/23-phone-city.png')
+    await m.click('#startShift'); await m.wait_for_timeout(300); await m.screenshot(path=OUT+'/22b-phone-picker.png'); await m.click('#pickGo'); await m.wait_for_timeout(800); await m.screenshot(path=OUT+'/23-phone-city.png')
     await m.evaluate("__dp.openCase('bank')"); await m.wait_for_timeout(300); await m.screenshot(path=OUT+'/24-phone-case.png')
     sw=await m.evaluate("document.documentElement.scrollWidth"); print('phone scrollWidth', sw)
     await b.close()

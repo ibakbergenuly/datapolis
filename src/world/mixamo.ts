@@ -10,10 +10,27 @@ import type { State } from './characters';
 /** Which case citizen wears which model. */
 export const CITIZEN_MODELS: Record<string, string> = { bank: 'Ch07', docks: 'Ch17', boot: 'Ch22' };
 
+/**
+ * Characters the player can choose at the start. `model` names a model in citizens.glb (shared with a case citizen,
+ * who then switches to a standard character) or a file characters/<model>.glb; 'analyst' is the original
+ * code-dressed Bureau analyst. The profession is a label for now; Life Paths will give it gameplay.
+ */
+export const PLAYER_CHOICES: { id: string; name: string; job: string; model: string | null }[] = [
+  { id: 'analyst', name: 'Alex', job: 'Bureau analyst', model: null },
+  { id: 'sophie', name: 'Sophie', job: 'Student', model: 'girl_student' },
+  { id: 'sam', name: 'Sam', job: 'Student', model: 'black_student' },
+  { id: 'kate', name: 'Kate', job: 'Accountant', model: 'kate' },
+  { id: 'morgan', name: 'Dr Morgan', job: 'Doctor', model: 'doctor' },
+  { id: 'louise', name: 'Louise', job: 'Lawyer', model: 'Ch07' },
+  { id: 'pete', name: 'Pete', job: 'Construction worker', model: 'Ch17' },
+  { id: 'mia', name: 'Mia', job: 'Office worker', model: 'Ch22' },
+];
+
 const SIDE = (s: 'Left' | 'Right') => (s === 'Left' ? 'l' : 'r');
 /** Mixamo bone (without its "mixamorigN" prefix) -> Universal Animation Library bone. */
 function ualName(mixamo: string): string | undefined {
-  const n = mixamo.replace(/^mixamorig\d*:?/, '');
+  // some converted files carry the skeleton twice (the copy's bones end in _1, _2…): both copies get the clip
+  const n = mixamo.replace(/^mixamorig\d*:?/, '').replace(/_\d+$/, '');
   const core: Record<string, string> = { Hips: 'pelvis', Spine: 'spine_01', Spine1: 'spine_02', Spine2: 'spine_03', Neck: 'neck_01', Head: 'Head' };
   if (core[n]) return core[n];
   let m = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)$/.exec(n);
@@ -24,18 +41,28 @@ function ualName(mixamo: string): string | undefined {
 }
 const UAL_FOR: Partial<Record<State, string>> = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', run: 'Sprint_Loop', talk: 'Idle_Talking_Loop', wave: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop', drive: 'Driving_Loop' };
 
-export type CitizenModel = { root: THREE.Object3D; clips: Partial<Record<State, THREE.AnimationClip>> };
+export type CitizenModel = { root: THREE.Object3D; clips: Partial<Record<State, THREE.AnimationClip>>; hipsY: number };
 export type CitizenLib = Record<string, CitizenModel>;
 
-export async function loadCitizens(base: string, people: PeopleLib): Promise<CitizenLib> {
-  if (!people.ual) throw new Error('people.glb has no animation library');
-  let buf: ArrayBuffer;
+/** A .glb shipped as `<name>.glb.js` (base64, for hosts that refuse .glb) or served as `<name>.glb`. */
+async function fetchGlb(base: string, name: string): Promise<ArrayBuffer> {
   try {
-    const mod = await import(/* @vite-ignore */ new URL('citizens.glb.js', base).href);
-    const bin = atob(mod.default), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); buf = u8.buffer;
+    const mod = await import(/* @vite-ignore */ new URL(`${name}.glb.js`, base).href);
+    const bin = atob(mod.default), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8.buffer;
   } catch {
-    const res = await fetch(new URL('citizens.glb', base).href); if (!res.ok) throw new Error(`citizens.glb: HTTP ${res.status}`); buf = await res.arrayBuffer();
+    const res = await fetch(new URL(`${name}.glb`, base).href); if (!res.ok) throw new Error(`${name}.glb: HTTP ${res.status}`); return res.arrayBuffer();
   }
+}
+export async function loadCitizens(base: string, people: PeopleLib): Promise<CitizenLib> {
+  return modelsFrom(await fetchGlb(base, 'citizens'), people);
+}
+/** One player character from characters/<name>.glb, loaded when chosen. */
+export async function loadCharacter(base: string, name: string, people: PeopleLib): Promise<CitizenModel> {
+  const lib = await modelsFrom(await fetchGlb(base, `characters/${name}`), people), m = Object.values(lib)[0];
+  if (!m) throw new Error(`characters/${name}.glb has no character`); return m;
+}
+async function modelsFrom(buf: ArrayBuffer, people: PeopleLib): Promise<CitizenLib> {
+  if (!people.ual) throw new Error('people.glb has no animation library');
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '');
   const out: CitizenLib = {};
   for (const root of [...gltf.scene.children]) {
@@ -43,10 +70,14 @@ export async function loadCitizens(base: string, people: PeopleLib): Promise<Cit
     let hips = ''; root.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o.name; });
     const clips: CitizenModel['clips'] = {};
     for (const [st, nm] of Object.entries(UAL_FOR) as [State, string][]) {
-      const c = people.ual.clips.find((a) => a.name === nm); if (c) clips[st] = retargetUAL(people.ual.root, root, c, st, ualName, hips);
+      const c = people.ual.clips.find((a) => a.name === nm); if (!c) continue;
+      const clip = (clips[st] = retargetUAL(people.ual.root, root, c, st, ualName, hips));
+      // a second copy of the skeleton follows the hips' height too (computed in its own parent's space)
+      root.traverse((o) => { if (o.name !== hips && /Hips_\d+$/.test(o.name)) { const t = retargetUAL(people.ual!.root, root, c, st, () => undefined, o.name).tracks.find((k) => k.name === `${o.name}.position`); if (t) clip.tracks.push(t); } });
     }
     root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-    out[root.name] = { root, clips };
+    const hipsY = (root.getObjectByName(hips)?.getWorldPosition(new THREE.Vector3()).y ?? 95) * 0.01;
+    out[root.name] = { root, clips, hipsY };
   }
   return out;
 }
@@ -56,8 +87,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class MixamoPerson {
   root = new THREE.Group(); mixer: THREE.AnimationMixer; actions: Partial<Record<State, THREE.AnimationAction>> = {}; state: State = 'idle';
   head: THREE.Object3D; neck: THREE.Object3D; private meshes: THREE.Mesh[] = []; private lookYaw = 0; private acc = 0;
+  /** Ground speeds (m/s) the walk and run cycles cover at normal playback, for this body's leg length. */
+  gait: { walk: number; run: number };
   constructor(model: CitizenModel) {
-    const body = model.root; body.scale.setScalar(0.01); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); this.root.add(body);
+    const body = model.root; this.gait = { walk: (1.05 * model.hipsY) / 0.92, run: (4.4 * model.hipsY) / 0.92 }; body.scale.setScalar(0.01); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); this.root.add(body);
     let head: THREE.Object3D | null = null, neck: THREE.Object3D | null = null;
     body.traverse((o) => { if (/Head$/.test(o.name) && !head) head = o; if (/Neck$/.test(o.name) && !neck) neck = o; if ((o as THREE.Mesh).isMesh) this.meshes.push(o as THREE.Mesh); });
     this.head = head!; this.neck = neck!;

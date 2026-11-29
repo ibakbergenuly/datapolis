@@ -1,4 +1,31 @@
-# Datapolis v0.5: new animations, Kenney buildings, realistic case citizens
+# Datapolis v0.6: choose your character
+
+29 Nov 2026. A new player now chooses their character before the first shift.
+
+- **Character picker:** eight characters, each with a portrait card, name and profession:
+  - Alex, Bureau analyst (the original)
+  - Sophie and Sam, students
+  - Kate, accountant
+  - Dr Morgan, doctor
+  - Louise, lawyer
+  - Pete, construction worker
+  - Mia, office worker
+
+  The choice is saved. You can change it any time from the Journal's settings ("Change character"). Professions are labels for now; the Life Paths design will give them gameplay.
+- **Loaded when chosen:** each new character is its own file under `characters/` (0.5–1 MB), so the game downloads only the one you pick.
+- **Model sources:**
+  - Four new Mixamo models: Kate, Dr Morgan and two students. They were converted and compressed with `scripts/build-citizens.mjs --each public/characters`.
+  - Louise, Pete and Mia reuse the case citizens' models. When you play as one of them, that citizen switches to a standard character, so there is never a lookalike, and switches back if you change again.
+- **Animation:** every character walks, runs and idles with the animation library, retargeted onto its Mixamo skeleton.
+  - Some converted files carry their skeleton twice (clothes bound to one copy, body to the other). Both copies now receive the clip; this fixes sleeves that stayed in a T-pose.
+- **Portraits:** rendered from the game itself in the idle pose (`scripts/dev/portraits.py`) and shipped as small WebP images (about 5 KB each).
+
+## Not yet
+
+- Three of the uploaded files (the boss, the SWAT officer and a student) are in an older FBX format (version 6.1) that the converter cannot read. They need downloading again from Mixamo in the current FBX format.
+- Three uploads were copies of models already in the game. Louise is the bank citizen's model, Pete is the bike-dock citizen's model, and Sophie appears twice.
+
+# v0.5: new animations, Kenney buildings, realistic case citizens
 
 29 Nov 2026. This release uses the three asset packs supplied for the game. Cases, scoring, saves and driving are unchanged.
 

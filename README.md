@@ -43,7 +43,7 @@ The mission and UI layer talks to the 3D world only through `World` in `src/worl
 
 People are the Quaternius *Universal Base Characters* (CC0): a man and a woman with six hairstyles. The game dresses them in code (tops, trousers or shorts, shoes, per-person colours and skin tones) and retargets its idle, walk, run, talk and wave animations onto their skeleton. Walkers, the bank queue and chatting pairs are drawn as a baked-animation crowd in four draw calls.
 
-People move with clips from the Quaternius *Universal Animation Library* (CC0): idle, walk, sprint, talking, sitting and driving. They are retargeted onto each character at load. Three case citizens use Mixamo characters instead (`src/world/mixamo.ts`).
+Players choose their character at the start (eight options, `PLAYER_CHOICES` in `src/world/mixamo.ts`); the chosen model loads on demand from `characters/`. People move with clips from the Quaternius *Universal Animation Library* (CC0): idle, walk, sprint, talking, sitting and driving. They are retargeted onto each character at load. Three case citizens use Mixamo characters instead (`src/world/mixamo.ts`).
 
 To rebuild `public/people.glb` from the packs (both are in `assets-src/`; unzip them first):
 

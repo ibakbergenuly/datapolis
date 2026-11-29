@@ -21,6 +21,7 @@ async def main():
     await pg.route('**/*', route)
     await pg.goto('http://127.0.0.1:8765/index.html'); await pg.wait_for_timeout(6000)
     if await pg.query_selector('#startShift'): await pg.click('#startShift')
+    if await pg.query_selector('#pickGo'): await pg.click('#pickGo'); await pg.wait_for_timeout(1500)
     await pg.wait_for_timeout(800)
     W = '__dp.World'
     async def hold(key, ms):

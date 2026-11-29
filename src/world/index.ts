@@ -12,7 +12,8 @@ import { Humanoid, randomLook, type Look } from './characters';
 import { loadPeople, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
 import { Audio } from './audio';
 import { loadCityKit, type CityKit } from './citykit';
-import { loadCitizens, MixamoPerson, CITIZEN_MODELS, type CitizenLib } from './mixamo';
+import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
@@ -22,7 +23,7 @@ export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
 type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
 /** A character: Quaternius model when people.glb loaded, otherwise the code-built fallback. */
 type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
-type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
+type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
 const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
@@ -39,6 +40,8 @@ let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: n
 let extras: Char[] = []; let queue: Char[] = [];
 /** Traffic: each vehicle drives one road, keeping left; `off` is its lateral offset from the road centre. */
 let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
+/** The model the player chose, if a case citizen also wears it (that citizen then uses a standard character). */
+let takenModel = '', playerChoice = 'analyst';
 let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null, citizenLib: CitizenLib | null = null;
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
@@ -56,6 +59,8 @@ async function prepare() {
 }
 /** Random passer-by: the real model when available. */
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
+/** The original Bureau analyst. */
+const PLAYER_LOOK = { gender: 'm' as const, skin: 0xd29f7c, hair: ['SimpleParted'], hairColor: 0x2b1d14, top: 'long' as const, topColor: 0x24365a, shirt: 0xf2f2f2, badge: true, bottom: 'trousers' as const, bottomColor: 0x2b3446, shoeColor: 0x1d1d1d, height: 1 };
 const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm' };
 
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
@@ -68,7 +73,7 @@ function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   // blob shadows only where the shadow map is off (low quality); otherwise they would cost a draw call each
   shadowTex = S.quality === 'low' ? TX.radial('rgba(0,0,0,0.6)', 'rgba(0,0,0,0)') : (undefined as any);
   player = lib
-    ? new Person(lib, { gender: 'm', skin: 0xd29f7c, hair: ['SimpleParted'], hairColor: 0x2b1d14, top: 'long', topColor: 0x24365a, shirt: 0xf2f2f2, badge: true, bottom: 'trousers', bottomColor: 0x2b3446, shoeColor: 0x1d1d1d, height: 1 }, { eyes: true })
+    ? new Person(lib, PLAYER_LOOK, { eyes: true })
     : new Humanoid({ skin: 0xc99a78, hair: 0x2b2118, top: 0xe8e4da, jacket: 0x24365a, legs: 0x2b3446, shoes: 0x1d1d1d, hairStyle: 'short', build: 'a', badge: true, height: 1.0 }, shadowTex);
   R.scene.add(player.root);
   phys.feet(curFeet); prevFeet.copy(curFeet);
@@ -92,10 +97,13 @@ function buildCitizens(cases: CaseLike[], r: any) {
     const [px, pz] = CITIZEN_SPOTS[c.id] || city.citizenSpot(c.district, c.spot); const d = DISTRICTS.find((q) => q.id === c.district)!;
     const look: Look = { ...randomLook(r.u), top: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, height: 1.02 };
     const model = citizenLib?.[CITIZEN_MODELS[c.id]];
-    const h: Char = model ? new MixamoPerson(model) : lib ? new Person(lib, randomPersonLook(r.u, { gender: CITIZEN_GENDER[c.id] ?? 'm', topColor: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, top: 'long', bottom: 'trousers', height: 1.0 }), { eyes: true }) : new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
+    // the standard look is always drawn from the seed (so the city stays the same) and kept, in case the player takes this citizen's model
+    const pLook = lib ? randomPersonLook(r.u, { gender: CITIZEN_GENDER[c.id] ?? 'm', topColor: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, top: 'long', bottom: 'trousers', height: 1.0 }) : null;
+    const standard = (): Char => (lib && pLook ? new Person(lib, pLook, { eyes: true }) : new Humanoid(look, shadowTex));
+    const h: Char = model && CITIZEN_MODELS[c.id] !== takenModel ? new MixamoPerson(model) : standard(); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
     const idx = Object.keys(citizens).length; beacons.setColorAt(idx, new THREE.Color(dc[c.difficulty])); rings.setColorAt(idx, new THREE.Color(dc[c.difficulty]));
     phys.addBoxes([{ x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45, h: 2 }]);
-    citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true };
+    citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true, standard };
   }
 }
 function buildCrowd(r: any) {
@@ -203,6 +211,40 @@ function gatherObstacles() {
   for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2 }); }
   for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
   for (const h of [...extras, ...queue]) { const q = h.root.position; if (h.root.visible && near(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, r: 0.35, soft: true }); }
+}
+/** A new body for one of PLAYER_CHOICES (its model loaded on first use), or null if it cannot load. */
+async function makeBody(id: string): Promise<Person | MixamoPerson | null> {
+  const choice = PLAYER_CHOICES.find((c) => c.id === id); if (!choice || !lib) return null;
+  if (!choice.model) return new Person(lib, PLAYER_LOOK, { eyes: true });
+  let model: CitizenModel | undefined = citizenLib?.[choice.model];
+  if (model) model = { ...model, root: cloneSkinned(model.root) };
+  else { try { model = await loadCharacter(document.baseURI, choice.model, lib); } catch (e) { console.warn('character did not load', e); return null; } }
+  return new MixamoPerson(model);
+}
+/** Dev: a portrait of a player choice in its idle pose, as a WebP data URL (scripts/dev/portraits.py saves them). */
+async function portrait(id: string, w = 240, h = 300): Promise<string> {
+  const b = await makeBody(id); if (!b) return '';
+  b.set('idle', 0); b.update(1.3);
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(w, h); r.setPixelRatio(1); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene(); sc.environment = R.scene.environment; sc.add(new THREE.HemisphereLight(0xeef4ff, 0x5a6270, 2.4)); const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(1.5, 3, 3); sc.add(key, b.root);
+  const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50); cam.position.set(0.55, 1.15, 4.6); cam.lookAt(0, 0.92, 0);
+  r.render(sc, cam); const url = r.domElement.toDataURL('image/webp', 0.86); r.dispose(); return url;
+}
+/** Swap the player's body for a chosen character (PLAYER_CHOICES). */
+async function setPlayerCharacter(id: string): Promise<boolean> {
+  const choice = PLAYER_CHOICES.find((c) => c.id === id); if (!choice) return false;
+  const body = await makeBody(id); if (!body) return false;
+  const old = player; body.root.position.copy(old.root.position); body.root.rotation.copy(old.root.rotation); body.root.visible = old.root.visible;
+  R.scene.remove(old.root); R.scene.add(body.root); player = body; playerChoice = id;
+  // a case citizen wearing the same model switches to a standard character, and back when the player changes again
+  const prevTaken = takenModel; takenModel = choice.model && Object.values(CITIZEN_MODELS).includes(choice.model) ? choice.model : '';
+  for (const c of Object.values(citizens)) {
+    const m = CITIZEN_MODELS[c.c.id]; if (!m || (m !== takenModel && m !== prevTaken)) continue;
+    const next: Char = m === takenModel ? c.standard() : citizenLib?.[m] ? new MixamoPerson(citizenLib[m]) : c.standard();
+    next.root.position.copy(c.h.root.position); next.root.rotation.copy(c.h.root.rotation); next.root.visible = c.h.root.visible;
+    R.scene.remove(c.h.root); R.scene.add(next.root); c.h = next; c.group = next.root;
+  }
+  return true;
 }
 function enterCar(): boolean {
   if (garage.driving || S.paused || rig.busy || S.talking) return false;
@@ -443,6 +485,8 @@ export const World = {
   enterCar, exitCar, toggleCar: () => (garage.driving ? exitCar() : enterCar()),
   /** Drivable car positions (minimap). */
   get carSpots() { return garage?.spots() ?? []; },
+  /** Characters the player can choose, the current choice, and the swap. */
+  playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, portrait,
   /** Debug: the vehicle meshes. */
   get fleet() { return fleet; },
   /** Debug: where the bench sitters are. */

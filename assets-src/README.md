@@ -18,3 +18,7 @@ Three Mixamo characters (Ch07, Ch17, Ch22, downloaded as FBX with skin) play thr
 3. Build: `node scripts/build-citizens.mjs <out>/Ch07.glb <out>/Ch17.glb <out>/Ch22.glb`.
 
 Without the file the game uses the standard characters for every citizen.
+
+Player characters (Kate, the doctor, two students) are built the same way, one file each:
+`node scripts/build-citizens.mjs --each public/characters <out>/kate.glb <out>/doctor.glb <out>/girl_student.glb <out>/black_student.glb`.
+Their portraits for the picker are rendered by the game: stage it (`./test/stage.sh`, serve `test/www` on 8765) and run `python3 scripts/dev/portraits.py`.
