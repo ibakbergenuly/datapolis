@@ -100,6 +100,36 @@ export class ChunkedBatches {
   }
 }
 
+/** Static instances split into spatial chunks so three.js can frustum-cull them; indices stay global. */
+export class ChunkedInstances {
+  meshes: THREE.InstancedMesh[] = []; private at: [THREE.InstancedMesh, number][] = [];
+  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, xz: number[][], parent: THREE.Object3D, o: { size?: number; cast?: boolean; name?: string } = {}) {
+    // light sets (few triangles in total) stay one mesh: splitting them would only add draw calls
+    const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3, size = tris * xz.length < 30000 ? Infinity : o.size ?? 100, groups = new Map<string, number[]>();
+    xz.forEach(([x, z], i) => { const k = size === Infinity ? '' : Math.floor(x / size) + ',' + Math.floor(z / size); let g = groups.get(k); if (!g) groups.set(k, (g = [])); g.push(i); });
+    for (const ids of groups.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, ids.length); im.castShadow = o.cast ?? true; im.receiveShadow = true; if (o.name) im.name = o.name;
+      ids.forEach((i, j) => (this.at[i] = [im, j])); this.meshes.push(im); parent.add(im);
+    }
+  }
+  setMatrixAt(i: number, m: THREE.Matrix4) { const [im, j] = this.at[i]; im.setMatrixAt(j, m); }
+  setColorAt(i: number, c: THREE.Color) { const [im, j] = this.at[i]; im.setColorAt(j, c); }
+  set renderOrder(n: number) { for (const im of this.meshes) im.renderOrder = n; }
+  colorsChanged() { for (const im of this.meshes) if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  /** After the last matrix change: upload and refresh the bounds used for culling. */
+  finish() { for (const im of this.meshes) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); } this.colorsChanged(); return this; }
+}
+
+/** Hides objects whose bounding sphere lies wholly beyond a draw distance (fog has already faded them). */
+export class DistanceCull {
+  private items: { o: THREE.Object3D; s: THREE.Sphere }[] = [];
+  add(o: THREE.Mesh | THREE.InstancedMesh) {
+    const s = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).boundingSphere : (o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere));
+    if (s) this.items.push({ o, s: s.clone().applyMatrix4(o.matrixWorld) });
+  }
+  update(cam: THREE.Vector3, dist: number) { for (const it of this.items) it.o.visible = it.s.center.distanceTo(cam) - it.s.radius < dist; }
+}
+
 /** Merge primitive parts (each with its own colour and transform) into one vertex-coloured geometry. */
 export function mergeParts(parts: { g: THREE.BufferGeometry; c: number; m?: THREE.Matrix4 }[]): THREE.BufferGeometry {
   const gs = parts.map(({ g, c, m }) => {

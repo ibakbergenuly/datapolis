@@ -2,7 +2,7 @@
 // street furniture, trees, landmarks, doors and the objects that change when a case is solved.
 import * as THREE from 'three';
 import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, SIDEWALK, BOUNDS, CORE, BAY, RIVER_Z, CARD_SPOTS, CITIZEN_SPOTS, HOODS, HOSPITAL, UNI_HALL, hoodAt, onRoad, inDistrict, nearestDistrict, intersections } from './layout';
-import { ChunkedBatches, Batch, mergeParts, M } from './geom';
+import { ChunkedBatches, Batch, mergeParts, M, ChunkedInstances, DistanceCull } from './geom';
 import * as TX from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from './physics';
@@ -14,7 +14,7 @@ const C = (hex: number) => new THREE.Color(hex);
 
 export type Door = { pivots: THREE.Object3D[]; kind: 'swing' | 'slide'; x: number; z: number; open: number; axis: number[]; amount: number; was: boolean };
 export type City = {
-  colliders: Box[]; doors: Door[]; dyn: Record<string, any>; lampsNight: (n: number) => void; update: (dt: number, t: number, night: number, player: THREE.Vector3, cam?: THREE.Vector3) => void;
+  colliders: Box[]; doors: Door[]; dyn: Record<string, any>; lampsNight: (n: number) => void; update: (dt: number, t: number, night: number, player: THREE.Vector3, cam?: THREE.Vector3) => void; cullProps: (cam: THREE.Vector3, dist: number) => void;
   cards: { id: number; group: THREE.Group; x: number; z: number; taken: boolean }[]; setHealth: (h: Record<string, number>) => void; citizenSpot: (d: string, spot?: number[]) => [number, number]; footprints: number[][];
   /** Benches: [x, z, yaw, seat height]; the seat faces local +z. */
   benches: number[][];
@@ -442,29 +442,30 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null):
   for (let x = -208; x < 96; x += 16) { if (Math.abs(x) < 8) continue; benches.push([x, RIVER_Z - 2, Math.PI]); lamps.push([x + 8, RIVER_Z - 1.2, Math.PI]); }
   for (const [ix, iz] of intersections()) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = ix + sx * (HALF + 0.6), pz = iz + sz * (HALF + 0.6); if (onRoadAt(px, pz)) continue; tls.push([px, pz, Math.atan2(-sx, -sz)]); bollards.push([ix + sx * (HALF + 0.5), iz + sz * (SW_OUT + 0.4)], [ix + sx * (SW_OUT + 0.4), iz + sz * (HALF + 0.5)]); }
   function onRoadAt(x: number, z: number) { return x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > 72 || (x > BAY.x0 - 1 && z > BAY.z0 && z < BAY.z1); }
+  const props: ChunkedInstances[] = [];
   const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, list: number[][], y = 0, collide = 0, shadow = true) => {
-    const im = new THREE.InstancedMesh(geo, mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const im = new ChunkedInstances(geo, mat, list, city, { cast: shadow }), m = new THREE.Matrix4(), q = new THREE.Quaternion();
     list.forEach(([x, z, ry = 0], i) => { m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m); if (collide) colliders.push({ x0: x - collide, x1: x + collide, z0: z - collide, z1: z + collide, h: 2 }); });
-    im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; city.add(im); return im;
+    props.push(im); return im.finish();
   };
   inst(lampGeo, propMat, lamps, CURB * 0, 0.2); inst(benchGeo, propMat, benches, CURB, 0); inst(binGeo, propMat, bins, CURB, 0.28); inst(bollardGeo, propMat, bollards, CURB, 0.14); inst(hydrantGeo, propMat, hydrants, CURB, 0.2); inst(tlGeo, propMat, tls, CURB, 0.12);
   // lamp heads, light pools
   const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff3d1, emissive: 0xffd28a, emissiveIntensity: 0.1 });
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 10, 6), bulbMat, lamps.length);
+  const bulbs = new ChunkedInstances(new THREE.SphereGeometry(0.2, 10, 6), bulbMat, lamps, city, { cast: false });
   const poolMat = new THREE.MeshBasicMaterial({ map: TX.radial('rgba(255,214,150,1)', 'rgba(255,214,150,0)'), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), poolMat, lamps.length);
+  const pools = new ChunkedInstances(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), poolMat, lamps, city, { cast: false });
   { const m = new THREE.Matrix4(); lamps.forEach(([x, z, ry], i) => { const hx = x + Math.sin(ry) * 1.0, hz = z + Math.cos(ry) * 1.0; m.makeTranslation(hx, 4.48, hz); bulbs.setMatrixAt(i, m); m.makeTranslation(hx, 0.2, hz); pools.setMatrixAt(i, m); }); }
-  bulbs.frustumCulled = pools.frustumCulled = false; pools.renderOrder = 2; city.add(bulbs, pools);
+  bulbs.finish(); pools.finish(); pools.renderOrder = 2; props.push(bulbs, pools);
   // traffic light heads (red, amber, green) cycle
-  const tlBulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), tls.length * 3);
+  const tlBulbs = new ChunkedInstances(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), tls.flatMap((t) => [t, t, t]), city, { cast: false });
   { const m = new THREE.Matrix4(), q = new THREE.Quaternion(); tls.forEach(([x, z, ry], i) => { for (let k = 0; k < 3; k++) { const off = new THREE.Vector3(0, 3.7 - k * 0.3, 0.16).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry); m.compose(new THREE.Vector3(x + off.x, CURB + off.y, z + off.z), q, new THREE.Vector3(1, 1, 1)); tlBulbs.setMatrixAt(i * 3 + k, m); } }); }
-  tlBulbs.frustumCulled = false; city.add(tlBulbs);
+  { const c = new THREE.Color(0x222222); for (let i = 0; i < tls.length * 3; i++) tlBulbs.setColorAt(i, c); } tlBulbs.finish(); props.push(tlBulbs);
   // trees: trunk + three-lobed crown, tinted per tree
   const crownGeo = mergeParts([{ g: new THREE.IcosahedronGeometry(1.5, 1), c: 0xffffff, m: M.t(0, 3.9, 0) }, { g: new THREE.IcosahedronGeometry(1.1, 1), c: 0xf0f0f0, m: M.t(0.8, 3.3, 0.3) }, { g: new THREE.IcosahedronGeometry(1.05, 1), c: 0xe6e6e6, m: M.t(-0.6, 3.4, -0.5) }]);
   const trunkGeo = mergeParts([{ g: new THREE.CylinderGeometry(0.14, 0.22, 3.0, 7), c: 0x6b4f37, m: M.t(0, 1.5, 0) }, { g: new THREE.BoxGeometry(1.2, 0.05, 1.2), c: 0x3b3128, m: M.t(0, 0.02, 0) }]);
   const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
   const tr = inst(trunkGeo, propMat, trees, CURB * 0.5, 0.3); const cr = inst(crownGeo, crownMat, trees, CURB * 0.5);
-  { const m = new THREE.Matrix4(), col = new THREE.Color(); trees.forEach(([x, z], i) => { const s = r.uniform(0.85, 1.25), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.u() * 6.28); m.compose(new THREE.Vector3(x, CURB * 0.5, z), q, new THREE.Vector3(s, s, s)); cr.setMatrixAt(i, m); tr.setMatrixAt(i, m); cr.setColorAt(i, col.setHSL(0.25 + r.uniform(-0.04, 0.06), 0.45, 0.22 + r.uniform(-0.04, 0.05))); }); cr.instanceColor!.needsUpdate = true; }
+  { const m = new THREE.Matrix4(), col = new THREE.Color(); trees.forEach(([x, z], i) => { const s = r.uniform(0.85, 1.25), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.u() * 6.28); m.compose(new THREE.Vector3(x, CURB * 0.5, z), q, new THREE.Vector3(s, s, s)); cr.setMatrixAt(i, m); tr.setMatrixAt(i, m); cr.setColorAt(i, col.setHSL(0.25 + r.uniform(-0.04, 0.06), 0.45, 0.22 + r.uniform(-0.04, 0.05))); }); cr.finish(); tr.finish(); }
 
   /* ---------- data cards (collectibles) ---------- */
   const cardTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 160; const g = c.getContext('2d')!; g.fillStyle = '#ffc531'; g.fillRect(0, 0, 128, 160); g.fillStyle = '#1a1300'; g.fillRect(8, 8, 112, 144); g.fillStyle = '#ffc531'; [26, 52, 40, 76, 62].forEach((hh, i) => g.fillRect(20 + i * 18, 128 - hh, 12, hh)); g.font = '700 22px sans-serif'; g.fillText('DATA', 34, 36); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
@@ -488,7 +489,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null):
     wn.offset.set(t * 0.012, t * 0.008);
     dyn.bars.forEach((b: any, i: number) => { b.h += (b.target - b.h) * Math.min(1, dt * 2); dyn.barMesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.6, b.z), new THREE.Quaternion(), new THREE.Vector3(1, b.h, 1))); }); dyn.barMesh.instanceMatrix.needsUpdate = true;
     const lh = dyn.lighthouse; lh.pivot.rotation.y = t * 0.6; (lh.beam.material as THREE.MeshBasicMaterial).opacity = night * 0.18; (lh.room.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 2;
-    const ph = Math.floor(t / 6) % 2; if (ph !== tlPhase) { tlPhase = ph; const col = new THREE.Color(); for (let i = 0; i < tls.length; i++) { const ew = Math.abs(Math.sin(tls[i][2])) > 0.5, go = (ph === 0) === ew; tlBulbs.setColorAt(i * 3, col.set(go ? 0x3a1010 : 0xff3b30)); tlBulbs.setColorAt(i * 3 + 1, col.set(0x3a2a08)); tlBulbs.setColorAt(i * 3 + 2, col.set(go ? 0x30ff7a : 0x0c3a1c)); } tlBulbs.instanceColor!.needsUpdate = true; }
+    const ph = Math.floor(t / 6) % 2; if (ph !== tlPhase) { tlPhase = ph; const col = new THREE.Color(); for (let i = 0; i < tls.length; i++) { const ew = Math.abs(Math.sin(tls[i][2])) > 0.5, go = (ph === 0) === ew; tlBulbs.setColorAt(i * 3, col.set(go ? 0x3a1010 : 0xff3b30)); tlBulbs.setColorAt(i * 3 + 1, col.set(0x3a2a08)); tlBulbs.setColorAt(i * 3 + 2, col.set(go ? 0x30ff7a : 0x0c3a1c)); } tlBulbs.colorsChanged(); }
     for (const d of doors) {
       const near = Math.hypot(player.x - d.x, player.z - d.z) < 4.2; d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 4);
       d.pivots.forEach((p) => { const s = p.userData.s; if (d.kind === 'swing') p.rotation.y = -s * d.open * 1.35; else p.position.x = p.userData.x0 + s * d.open * d.amount * 0.9; });
@@ -500,7 +501,10 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null):
   };
   const lampsNight = (n: number) => { if (kc) kc.windowMat.emissiveIntensity = n * 0.75; bulbMat.emissiveIntensity = 0.1 + n * 3.2; poolMat.opacity = n * 0.55; for (const m of Object.values(dyn.mats) as THREE.MeshStandardMaterial[]) m.emissiveIntensity = n * (m === mats.sign ? 0.8 : m === mats.shop ? 0.9 : 0.5); };
   const citizenSpot = (did: string, spot?: number[]): [number, number] => { const d = DISTRICTS.find((q) => q.id === did)!; return [d.x + (spot ? spot[0] : 4), d.z + (spot ? spot[1] : 3)]; };
-  return { colliders, doors, dyn, lampsNight, update, cards, setHealth, citizenSpot, footprints, benches: benches.map(([x, z, ry]) => [x, z, ry, CURB]) };
+  const far = new DistanceCull(); for (const p of props) for (const im of p.meshes) far.add(im);
+  /** Hide street props and trees beyond the draw distance of the quality preset. */
+  const cullProps = (cam: THREE.Vector3, dist: number) => far.update(cam, dist);
+  return { colliders, doors, dyn, lampsNight, update, cullProps, cards, setHealth, citizenSpot, footprints, benches: benches.map(([x, z, ry]) => [x, z, ry, CURB]) };
 }
 
 function makeDoor(parent: THREE.Object3D, kind: 'swing' | 'slide', x: number, z: number, ry: number, w: number, h: number, color: number, glass: boolean): Door {

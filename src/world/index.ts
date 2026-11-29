@@ -343,12 +343,12 @@ function updateCrowd(dt: number) {
     let dd = yaw - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 6);
     const dist = Math.hypot(x - cam.x, z - cam.z);
     if (c.h) { c.h.root.position.set(x, 0.14, z); c.h.root.rotation.y = c.yaw; c.h.root.visible = dist < 120; c.h.setShadow(Math.hypot(x - p.x, z - p.z) < 26); c.h.setLOD(dist > 28); if (dist < 120) c.h.update(dt, dist > 50 ? 3 : 1); }
-    else crowdVAT!.place(c.i, x, 0.14, z, c.yaw, dist < 130);
+    else crowdVAT!.place(c.i, x, 0.14, z, c.yaw, dist < PRESETS[S.quality].crowdDist);
   }
   crowdVAT?.update(dt);
   for (const h of [...extras, ...queue]) {
     const dist = h.root.position.distanceTo(cam);
-    if (h instanceof CrowdHandle) { const q = h.root.position; crowdVAT!.place(h.i, q.x, q.y, q.z, h.root.rotation.y, h.root.visible && dist < 130); continue; }
+    if (h instanceof CrowdHandle) { const q = h.root.position; crowdVAT!.place(h.i, q.x, q.y, q.z, h.root.rotation.y, h.root.visible && dist < PRESETS[S.quality].crowdDist); continue; }
     if (!h.root.visible) continue; h.setShadow(h.root.position.distanceTo(p) < 26); h.setLOD(dist > 18); if (dist < 110) h.update(dt, dist > 50 ? 3 : 1);
   }
 }
@@ -392,6 +392,17 @@ function updateFx(dt: number, night: number) {
   for (const c of city.cards) if (!c.taken && Math.hypot(c.x - player.root.position.x, c.z - player.root.position.z) < 1.6 && !S.paused) { c.taken = true; c.group.visible = false; audio.collect(); listeners.collect.forEach((f) => f(c.id)); }
 }
 
+/** Per-frame culling against the final camera: crowd, vehicles and street props outside the view or draw distance are not drawn. */
+const viewFrustum = new THREE.Frustum(), viewPM = new THREE.Matrix4(), shadowStep = new THREE.Vector3();
+function cullForView() {
+  const cam = R.camera, P = PRESETS[S.quality]; cam.updateMatrixWorld();
+  viewFrustum.setFromProjectionMatrix(viewPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  // shadows fall away from the light, so a caster just outside the view can still shade visible ground; capped for a very low sun
+  const d = tmpV.subVectors(R.sun.position, R.sun.target.position).normalize();
+  if (P.shadow && d.y > 0.02) shadowStep.set(-d.x / d.y, 0, -d.z / d.y).clampLength(0, 6); else shadowStep.set(0, 0, 0);
+  crowdVAT?.cull(viewFrustum, shadowStep); fleet.cull(viewFrustum, cam.position, P.carDist, shadowStep); city.cullProps(cam.position, P.propDist);
+}
+
 /* ---------------- main loop ---------------- */
 function loop(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; clockT += dt;
@@ -430,6 +441,7 @@ function loop(now: number) {
   const wd = Math.min(Math.abs(RIVER_Z - viewFeet.z), Math.hypot(Math.max(0, BAY.x0 - viewFeet.x), Math.max(0, BAY.z0 - viewFeet.z, viewFeet.z - BAY.z1)));
   audio.update(R.day, wd, S.paused);
   for (const dr of city.doors) { const near = Math.hypot(viewFeet.x - dr.x, viewFeet.z - dr.z) < 4.2; if (near && dr.open < 0.05) audio.door(); }
+  cullForView();
   frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
   R.render();
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
