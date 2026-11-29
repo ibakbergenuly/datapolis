@@ -4,3 +4,4 @@ export * from './evaluate.ts';
 export * from './game.ts';
 export * from './odds.ts';
 export * from './tournament.ts';
+export * from './bots.ts';
