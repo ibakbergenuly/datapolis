@@ -90,5 +90,7 @@ export function initPoker({ World, getSave, persist, toast, $, h }) {
     kids.push(foot); hud.replaceChildren(...kids);
   }
   addEventListener('keydown', (e) => { if (s && e.code === 'Escape') leave(); });
+  // fast travel (or anything else) that gets you out of the seat also closes the table
+  World.onStandUp(() => { if (s) leave(); });
   return { start, leave, active };
 }

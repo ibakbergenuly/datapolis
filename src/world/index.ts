@@ -300,7 +300,8 @@ function sitAtTable(): boolean {
   const from = new THREE.Vector3(x - Math.sin(yaw) * 0.15, 2.35, z - Math.cos(yaw) * 0.15), to = new THREE.Vector3(t.cx - Math.sin(yaw) * 0.45, t.y, t.cz - Math.cos(yaw) * 0.45);
   rig.play(() => from, () => to, S.reduceMotion ? 0.01 : 0.9, true); return true;
 }
-function standUp() { if (S.talking !== 'poker') return; S.talking = null; player.root.visible = true; rig.release(S.reduceMotion ? 0.01 : 0.8); S.yaw = club ? club.seatYaw + Math.PI : S.yaw; }
+const standListeners: (() => void)[] = [];
+function standUp() { player.root.visible = true; if (S.talking !== 'poker') return; S.talking = null; rig.release(S.reduceMotion ? 0.01 : 0.8); S.yaw = club ? club.seatYaw + Math.PI : S.yaw; for (const f of standListeners) f(); }
 function enterCar(): boolean {
   if (garage.driving || S.paused || rig.busy || S.talking) return false;
   const c = garage.near(player.root.position); if (!c) return false;
@@ -552,7 +553,7 @@ function focusTalk(caseId: string): Promise<void> {
   const look = look0.clone().addScaledVector(camRight, innerWidth > 900 ? 1.6 : 0);
   return new Promise((res) => rig.play(() => camPos, () => look, 0.9, true, res));
 }
-function endTalk() { S.talking = null; rig.release(0.9); }
+function endTalk() { if (S.talking === 'poker') return; S.talking = null; rig.release(0.9); }
 function celebrate(caseId: string): Promise<void> {
   const c = citizens[caseId]; if (!c) return Promise.resolve();
   const d = DISTRICTS.find((q) => q.id === c.c.district)!, center = new THREE.Vector3(d.x, 1.5, d.z); const start = clockT;
@@ -601,7 +602,7 @@ export const World = {
   /** Which door is in reach ('office' | 'club'), and the room the player is in. */
   get doorId() { return doorId; }, get room() { return room; },
   /** The Chance Club: is the main table's empty seat in reach, sit and stand, and the table's cards and chips. */
-  get nearTable() { return nearTable; }, sitAtTable, standUp, get pokerTable() { return club?.table ?? null; },
+  get nearTable() { return nearTable; }, sitAtTable, standUp, onStandUp: (f: () => void) => { standListeners.push(f); }, get pokerTable() { return club?.table ?? null; },
   /** Characters the player can choose, the current choice, and the swap. */
   playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, portrait,
   /** Debug: the vehicle meshes. */
