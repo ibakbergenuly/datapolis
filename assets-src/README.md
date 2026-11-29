@@ -7,6 +7,10 @@ The original files the game's web assets are built from, stored as ordinary file
 | `characters/` | Quaternius Universal Base Characters (Standard), the parts the build uses: bodies (glTF for Godot/UE) and textures, and the head-bone-rigged hairstyles. The Unity and "origin at 0" copies are left out to stay under the size limit | CC0 | `public/people.glb`: unzip both into one folder, then `node scripts/build-people.mjs "<folder>/Universal Base Characters[Standard]"` |
 | `animations/` | Quaternius Universal Animation Library (Standard): 43 animations on the same 65-bone rig as the characters | CC0 | `public/people.glb`: pass `UAL1_Standard.glb` as the second argument to `scripts/build-people.mjs` |
 | `city/` | Kenney City Kit (Commercial): 26 buildings as OBJ/MTL | CC0 | `public/citykit.glb` via `node scripts/build-city-kit.mjs <unzipped folder>` |
+| `city/` | Kenney City Kit (Suburban): 40 houses, fences, driveways and trees (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for Westbrook (Phase 1 of the plan) |
+| `city/` | Kenney City Kit (Industrial): 37 factories, warehouses, chimneys and tanks (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for the Industrial district (Phase 3) |
+| `city/` | Kenney City Kit (Roads): 95 road, junction, bridge, light and sign pieces (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for bridges and bus stops (Phases 1 and 3) |
+| `nature/` | Kenney Nature Kit: 329 trees, plants, rocks, flowers, paths and camping props (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for parks and street planting (Phase 1) |
 | `furniture/` | Kenney Furniture Kit: 140 models | CC0 | `public/furniture.glb` via `node scripts/build-furniture.mjs "<unzipped>/Models/GLTF format"` |
 | `vehicles/` | Ten vehicle models | Supplied by the project owner, terms not recorded | `public/vehicles.glb` via `scripts/build-vehicles.mjs assets-src/vehicles` |
 
