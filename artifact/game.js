@@ -29978,7 +29978,7 @@ function zx(e, t) {
 		lx.push(...ix.standing);
 	}
 	Bx(t, n), Vx(n), Hx(n), Ux(), Gx(e), addEventListener("resize", () => Tb.resize()), Tb.resize(), requestAnimationFrame((e) => {
-		Bb = e, mS(e);
+		Bb = e, hS(e);
 	});
 }
 function Bx(e, t) {
@@ -30367,22 +30367,26 @@ function tS() {
 	let i = new N(e - Math.sin(n) * .15, 2.35, t - Math.cos(n) * .15), a = new N(r.cx - Math.sin(n) * .45, r.y, r.cz - Math.cos(n) * .45);
 	return Db.play(() => i, () => a, K.reduceMotion ? .01 : .9, !0), !0;
 }
-function nS() {
-	K.talking === "poker" && (K.talking = null, kb.root.visible = !0, Db.release(K.reduceMotion ? .01 : .8), K.yaw = ix ? ix.seatYaw + Math.PI : K.yaw);
-}
+var nS = [];
 function rS() {
+	if (kb.root.visible = !0, K.talking === "poker") {
+		K.talking = null, Db.release(K.reduceMotion ? .01 : .8), K.yaw = ix ? ix.seatYaw + Math.PI : K.yaw;
+		for (let e of nS) e();
+	}
+}
+function iS() {
 	if (hx.driving || K.paused || Db.busy || K.talking) return !1;
 	let e = hx.near(kb.root.position);
 	return e ? (hx.enter(e), Eb.collider.setEnabled(!1), Eb.camExclude = e.collider, kb.root.visible = !1, Ib.set(0, 0), yx = Db.dist, Db.dist = qe.clamp(e.spec.l + 4, Math.max(Db.dist, 8.5), 16), Pb.copy(e.pos), Nb.copy(e.pos), vx = -9, _x = !1, gx = !1, Mb.carDoor(), xb.car.forEach((e) => e("in")), !0) : !1;
 }
-function iS(e = !1) {
+function aS(e = !1) {
 	let t = hx.driving;
 	if (!t) return !1;
 	if (!e && Math.abs(t.v) > .8) return _x = !0, !0;
 	let n = hx.exitSpot(t);
 	return !n && !e ? (_x = !1, xb.car.forEach((e) => e("blocked")), "blocked") : (_x = !1, hx.leave(), Eb.collider.setEnabled(!0), Eb.camExclude = null, n && (Eb.teleport(n.x, n.z), Eb.feet(Pb), Nb.copy(Pb), Fb.copy(Pb), kb.root.position.copy(Pb)), Lb = t.yaw, kb.root.rotation.y = Lb, kb.root.visible = !0, Db.dist = yx, Ib.set(0, 0), Mb.engine(!1, 0, 0), Mb.siren(!1), Mb.carDoor(), xb.car.forEach((e) => e("out")), !0);
 }
-function aS(e, t) {
+function oS(e, t) {
 	if (hx.driving) {
 		Fb.copy(hx.driving.view), kb.root.position.copy(Fb);
 		return;
@@ -30403,7 +30407,7 @@ function aS(e, t) {
 		Rb -= e * a / t, Rb <= 0 && (Rb += 1, Mb.step(r === "run"));
 	}
 }
-function oS(e) {
+function sS(e) {
 	let t = kb.root.position, n = null, r = 5.6;
 	for (let i of Object.values(Cb)) {
 		let a = Math.hypot(i.pos[0] - t.x, i.pos[1] - t.z), o = K.talking === i.c.id;
@@ -30419,7 +30423,7 @@ function oS(e) {
 	}
 	Dx.instanceMatrix.needsUpdate = Ox.instanceMatrix.needsUpdate = !0, wx && wx.near >= 0 && (n = null), n !== jb && (jb = n, n && Mb.talk(), xb.near.forEach((e) => e(n)));
 }
-function sS(e) {
+function cS(e) {
 	let t = Tb.camera.position, n = kb.root.position;
 	for (let r of qb) {
 		let i = r.rd.h ? [r.rd.r.x0 + r.s + r.dir * 1.5, r.rd.r.z + r.side] : [r.rd.r.x + r.side, r.rd.r.z0 + r.s + r.dir * 1.5], a = hx.driving, o = a ? a.distTo(i[0], i[1]) < 1.4 : Math.hypot(i[0] - n.x, i[1] - n.z) < 1.6;
@@ -30442,7 +30446,7 @@ function sS(e) {
 		r.root.visible && (r.setShadow(r.root.position.distanceTo(n) < 26), r.setLOD(i > 18), i < 110 && r.update(e, i > 50 ? 3 : 1));
 	}
 }
-function cS(e) {
+function lS(e) {
 	let t = kb.root.position;
 	for (let n of Xb) {
 		let r = n.rd.h ? -n.dir * 1.6 : n.dir * 1.6, i = Math.sign(r), a = n.rd.h ? n.dir : 0, o = n.rd.h ? 0 : n.dir, s = n.rd.h ? n.rd.r.x0 + n.s : n.rd.r.x + n.off, c = n.rd.h ? n.rd.r.z + n.off : n.rd.r.z0 + n.s, l = r, u = !1, d = (e, t, d, f, p) => {
@@ -30476,7 +30480,7 @@ function cS(e) {
 		dx.set(n.slot, m, 0, h, g);
 	}
 }
-function lS(e, t) {
+function uS(e, t) {
 	if (Sx.count) {
 		let t = 0;
 		Cx.forEach((n, r) => {
@@ -30491,25 +30495,25 @@ function lS(e, t) {
 	Tx.visible = !!r && !K.talking, r && (Tx.position.set(r.pos[0], 30, r.pos[1]), Tx.material.opacity = .1 + .06 * t + (K.reduceMotion ? 0 : Math.sin(Vb * 2.4) * .03));
 	for (let e of Ob.cards) !e.taken && Math.hypot(e.x - kb.root.position.x, e.z - kb.root.position.z) < 1.6 && !K.paused && (e.taken = !0, e.group.visible = !1, Mb.collect(), xb.collect.forEach((t) => t(e.id)));
 }
-var uS = new yi(), dS = new vt(), fS = new N();
-function pS() {
+var dS = new yi(), fS = new vt(), pS = new N();
+function mS() {
 	let e = Tb.camera, t = uf[K.quality];
-	e.updateMatrixWorld(), uS.setFromProjectionMatrix(dS.multiplyMatrices(e.projectionMatrix, e.matrixWorldInverse));
+	e.updateMatrixWorld(), dS.setFromProjectionMatrix(fS.multiplyMatrices(e.projectionMatrix, e.matrixWorldInverse));
 	let n = Mx.subVectors(Tb.sun.position, Tb.sun.target.position).normalize();
-	t.shadow && n.y > .02 ? fS.set(-n.x / n.y, 0, -n.z / n.y).clampLength(0, 6) : fS.set(0, 0, 0), Kb?.cull(uS, fS), dx.cull(uS, e.position, t.carDist, fS), Ob.cullProps(e.position, t.propDist);
+	t.shadow && n.y > .02 ? pS.set(-n.x / n.y, 0, -n.z / n.y).clampLength(0, 6) : pS.set(0, 0, 0), Kb?.cull(dS, pS), dx.cull(dS, e.position, t.carDist, pS), Ob.cullProps(e.position, t.propDist);
 }
-function mS(e) {
+function hS(e) {
 	let t = Math.min(.1, (e - Bb) / 1e3 || .016);
 	Bb = e, Vb += t;
 	let n = performance.now();
 	if (Sb.forEach((e) => e(t)), K.paused && !Db.busy && !K.talking && Gb++ % 6 != 0) {
-		requestAnimationFrame(mS);
+		requestAnimationFrame(hS);
 		return;
 	}
 	zb += t;
 	let r = 0;
 	for (hx.driving && Xx(); zb >= Kx && r < 5;) Nb.copy(Pb), hx.driving ? (Yx(Kx), Pb.copy(hx.driving.pos)) : (qx(Kx), Eb.feet(Pb)), zb -= Kx, r++;
-	r === 5 && (zb = 0), _x && hx.driving && Math.abs(hx.driving.v) <= .8 && iS(), hx.render(zb / Kx, Tb.night, Vb), aS(t, zb / Kx), gx = !hx.driving && !K.talking && !!hx.near(kb.root.position);
+	r === 5 && (zb = 0), _x && hx.driving && Math.abs(hx.driving.v) <= .8 && aS(), hx.render(zb / Kx, Tb.night, Vb), oS(t, zb / Kx), gx = !hx.driving && !K.talking && !!hx.near(kb.root.position);
 	{
 		let e = kb.root.position, t = ex && !hx.driving && !K.talking, n = ax === "club" && ix ? ix.exitAt : ex?.exitAt;
 		nx = null, t && !tx && Math.hypot(e.x - 13, e.z + 4.9) < 1.9 ? (nx = "enter", ox = "office") : t && !tx && ix && Math.hypot(e.x - rv.x, e.z - (rv.z - 1.06)) < 1.9 ? (nx = "enter", ox = "club") : t && tx && n && Math.hypot(e.x - n[0], e.z - n[1]) < 1.7 && (nx = "exit", ox = ax ?? "office"), sx = !!t && ax === "club" && !!ix && Math.hypot(e.x - ix.seatAt[0], e.z - ix.seatAt[1]) < 1.8;
@@ -30522,7 +30526,7 @@ function mS(e) {
 		}
 	}
 	let i = Tb.updateSky(t, K.reduceMotion);
-	Ob.lampsNight(i), Ob.update(t, Vb, i, kb.root.position, Tb.camera.position), wx?.update(t, kb.root.position, !!hx.driving), oS(t), sS(t), cS(t), lS(t, i), Db.yaw = K.yaw, Db.pitch = K.pitch, Db.update(t, hx.driving ? Mx.copy(Fb).setY(Fb.y + Math.max(0, hx.driving.spec.h - 1.5) * .6) : Fb), Tb.followShadow(Fb);
+	Ob.lampsNight(i), Ob.update(t, Vb, i, kb.root.position, Tb.camera.position), wx?.update(t, kb.root.position, !!hx.driving), sS(t), cS(t), lS(t), uS(t, i), Db.yaw = K.yaw, Db.pitch = K.pitch, Db.update(t, hx.driving ? Mx.copy(Fb).setY(Fb.y + Math.max(0, hx.driving.spec.h - 1.5) * .6) : Fb), Tb.followShadow(Fb);
 	for (let e of Od) !wb.has(e.id) && Math.abs(Fb.x - e.x) < e.rx && Math.abs(Fb.z - e.z) < e.rz && (wb.add(e.id), xb.visit.forEach((t) => t(e)));
 	{
 		let e = tx ? null : zd(Fb.x, Fb.z) ?? null;
@@ -30531,10 +30535,10 @@ function mS(e) {
 	let a = Math.min(Math.abs(74 - Fb.z), Math.hypot(Math.max(0, Pd.x0 - Fb.x), Math.max(0, Pd.z0 - Fb.z, Fb.z - Pd.z1)));
 	Mb.update(Tb.day, a, K.paused);
 	for (let e of Ob.doors) Math.hypot(Fb.x - e.x, Fb.z - e.z) < 4.2 && e.open < .05 && Mb.door();
-	pS(), Hb = Hb * .9 + (performance.now() - n) * .1, Tb.render(), Wb += t, Gb++, Wb > .5 && (Ub = Gb / Wb, Wb = 0, Gb = 0), requestAnimationFrame(mS);
+	mS(), Hb = Hb * .9 + (performance.now() - n) * .1, Tb.render(), Wb += t, Gb++, Wb > .5 && (Ub = Gb / Wb, Wb = 0, Gb = 0), requestAnimationFrame(hS);
 }
-function hS(e, t, n) {
-	return gS(), wx = new yb(e, t, {
+function gS(e, t, n) {
+	return _S(), wx = new yb(e, t, {
 		scene: Tb.scene,
 		clawMachine: Ob.dyn.claw ?? null,
 		reduceMotion: () => K.reduceMotion,
@@ -30549,10 +30553,10 @@ function hS(e, t, n) {
 		}
 	}, n), !0;
 }
-function gS() {
+function _S() {
 	wx?.dispose(), wx = null;
 }
-function _S(e, t) {
+function vS(e, t) {
 	let n = Cb[e];
 	n && (n.solved = !0, Dx.setColorAt(n.idx, new P(16762161)), Ox.setColorAt(n.idx, new P(16762161)), Dx.instanceColor.needsUpdate = Ox.instanceColor.needsUpdate = !0);
 	let r = Ob.dyn;
@@ -30692,7 +30696,7 @@ function _S(e, t) {
 		}
 	}
 }
-function vS(e) {
+function yS(e) {
 	let t = Cb[e];
 	if (!t) return Promise.resolve();
 	K.talking = e, Mb.talk();
@@ -30701,10 +30705,10 @@ function vS(e) {
 	let i = r.clone().sub(n).setY(0).normalize(), a = new N().crossVectors(i, Nx).normalize(), o = n.clone().add(new N(0, 1.7, 0)), s = i.clone().multiplyScalar(-2.9).addScaledVector(a, 1.15).add(new N(0, .35, 0)), c = s.length(), l = Eb.sphereCast(o, s.clone().normalize(), c), u = o.clone().addScaledVector(s.normalize(), Math.max(1.2, Math.min(c, l - .2))), d = r.clone().add(new N(0, 1.45, 0)), f = new N().crossVectors(d.clone().sub(u), Nx).normalize(), p = d.clone().addScaledVector(f, innerWidth > 900 ? 1.6 : 0);
 	return new Promise((e) => Db.play(() => u, () => p, .9, !0, e));
 }
-function yS() {
-	K.talking = null, Db.release(.9);
+function bS() {
+	K.talking !== "poker" && (K.talking = null, Db.release(.9));
 }
-function bS(e) {
+function xS(e) {
 	let t = Cb[e];
 	if (!t) return Promise.resolve();
 	let n = Od.find((e) => e.id === t.c.district), r = new N(n.x, 1.5, n.z), i = Vb;
@@ -30717,15 +30721,15 @@ function bS(e) {
 		}, 3400);
 	});
 }
-function xS(e) {
+function SS(e) {
 	K.quality = e, Tb.setQuality(e);
 }
-function SS(e) {
-	hx.driving && iS(!0), K.talking === "poker" && nS(), tx && (tx = !1, ax = null, Db.dist = rx);
+function CS(e) {
+	hx.driving && aS(!0), K.talking === "poker" && rS(), tx && (tx = !1, ax = null, Db.dist = rx);
 	let [t, n] = Wd[e.caseId] || [e.x, e.z], r = e.x - t, i = e.z - n, a = Math.hypot(r, i) || 1, o = t + r / a * 3.5, s = n + i / a * 3.5;
 	Eb.teleport(o, s), Eb.feet(Pb), Nb.copy(Pb), K.yaw = Math.atan2(o - t, s - n);
 }
-function CS(e, t, n) {
+function wS(e, t, n) {
 	let r = Mx.set(e, t, n).project(Tb.camera);
 	return {
 		x: (r.x * .5 + .5) * innerWidth,
@@ -30734,10 +30738,10 @@ function CS(e, t, n) {
 		behind: r.z > 1
 	};
 }
-function wS(e) {
+function TS(e) {
 	for (let t of Ob.cards) e.includes(t.id) && (t.taken = !0, t.group.visible = !1);
 }
-function TS() {
+function ES() {
 	let e = Tb.renderer.info;
 	return {
 		calls: e.render.calls,
@@ -30755,9 +30759,9 @@ var q = {
 	S: K,
 	prepare: Fx,
 	init: zx,
-	setQuality: xS,
-	applyConsequence: _S,
-	teleport: SS,
+	setQuality: SS,
+	applyConsequence: vS,
+	teleport: CS,
 	citizens: Cb,
 	visited: wb,
 	listeners: xb,
@@ -30772,15 +30776,15 @@ var q = {
 		return Tb;
 	},
 	markVisited: (e) => wb.add(e),
-	info: TS,
-	focusTalk: vS,
-	endTalk: yS,
-	celebrate: bS,
-	worldToScreen: CS,
-	setCollected: wS,
+	info: ES,
+	focusTalk: yS,
+	endTalk: bS,
+	celebrate: xS,
+	worldToScreen: wS,
+	setCollected: TS,
 	setObjective: (e) => Ex = e,
-	startField: hS,
-	stopField: gS,
+	startField: gS,
+	stopField: _S,
 	get field() {
 		return wx;
 	},
@@ -30810,9 +30814,9 @@ var q = {
 	get exiting() {
 		return _x;
 	},
-	enterCar: rS,
-	exitCar: iS,
-	toggleCar: () => hx.driving ? iS() : rS(),
+	enterCar: iS,
+	exitCar: aS,
+	toggleCar: () => hx.driving ? aS() : iS(),
 	get carSpots() {
 		return hx?.spots() ?? [];
 	},
@@ -30833,7 +30837,10 @@ var q = {
 		return sx;
 	},
 	sitAtTable: tS,
-	standUp: nS,
+	standUp: rS,
+	onStandUp: (e) => {
+		nS.push(e);
+	},
 	get pokerTable() {
 		return ix?.table ?? null;
 	},
@@ -30878,7 +30885,7 @@ var q = {
 	},
 	endShot: () => Db.release(.01),
 	warp: (e, t, n = K.yaw) => {
-		hx.driving && iS(!0), Eb.teleport(e, t), Eb.feet(Pb), Nb.copy(Pb), K.yaw = n;
+		hx.driving && aS(!0), Eb.teleport(e, t), Eb.feet(Pb), Nb.copy(Pb), K.yaw = n;
 	},
 	get crowd() {
 		return Kb;
@@ -30928,7 +30935,7 @@ var X = {
 	n: (e, t = 2) => Number(e).toFixed(t),
 	int: (e) => Math.round(e).toLocaleString("en-GB")
 }, Z = {};
-function ES() {
+function DS() {
 	let e = getComputedStyle(document.documentElement);
 	[
 		"paper",
@@ -30949,15 +30956,15 @@ function ES() {
 		"ink-3"
 	].forEach((t) => Z[t] = e.getPropertyValue("--" + t).trim());
 }
-function DS(e, t) {
+function OS(e, t) {
 	let n = parseInt(e.slice(1), 16);
 	return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${t})`;
 }
-function OS(e, t) {
+function kS(e, t) {
 	let n = e / t, r = 10 ** Math.floor(Math.log10(n)), i = n / r;
 	return (i < 1.5 ? 1 : i < 3 ? 2 : i < 7 ? 5 : 10) * r;
 }
-function kS(e, t) {
+function AS(e, t) {
 	let n = Object.assign({
 		height: 240,
 		x: [0, 1],
@@ -31001,14 +31008,14 @@ function kS(e, t) {
 			for (let n = Math.ceil(Math.log10(e[0])); n <= Math.floor(Math.log10(e[1])); n++) t.push(10 ** n);
 			return t;
 		}
-		let r = OS(e[1] - e[0], n), i = [];
+		let r = kS(e[1] - e[0], n), i = [];
 		for (let t = Math.ceil(e[0] / r) * r; t <= e[1] + r * 1e-6; t += r) i.push(+t.toPrecision(10));
 		return i;
 	}
 	function l() {
 		i.clearRect(0, 0, n.w, n.h), i.font = "11px \"JetBrains Mono\", monospace", i.lineWidth = 1;
 		let e = n.m.l, t = n.w - n.m.r, r = n.m.t, a = n.h - n.m.b;
-		i.fillStyle = Z.muted, i.strokeStyle = DS(Z.line.length === 7 ? Z.line : "#2c3f5e", .7), i.textAlign = "center", i.textBaseline = "top", c(n.x, n.xlog, n.w < 420 ? 4 : 6).forEach((o) => {
+		i.fillStyle = Z.muted, i.strokeStyle = OS(Z.line.length === 7 ? Z.line : "#2c3f5e", .7), i.textAlign = "center", i.textBaseline = "top", c(n.x, n.xlog, n.w < 420 ? 4 : 6).forEach((o) => {
 			let s = n.sx(o);
 			s < e - 1 || s > t + 1 || (n.grid && (i.beginPath(), i.moveTo(s, r), i.lineTo(s, a), i.stroke()), i.fillText(n.xfmt(o), s, a + 5));
 		}), i.textAlign = "right", i.textBaseline = "middle", c(n.y, n.ylog, 4).forEach((o) => {
@@ -31027,7 +31034,7 @@ function kS(e, t) {
 		});
 	}, n.area = (e, t, r, a = .3) => {
 		n.clip(() => {
-			i.fillStyle = DS(r, a), i.beginPath(), i.moveTo(n.sx(e[0]), n.sy(n.ylog ? n.y[0] : 0)), e.forEach((e, r) => i.lineTo(n.sx(e), n.sy(t[r]))), i.lineTo(n.sx(e[e.length - 1]), n.sy(n.ylog ? n.y[0] : 0)), i.closePath(), i.fill();
+			i.fillStyle = OS(r, a), i.beginPath(), i.moveTo(n.sx(e[0]), n.sy(n.ylog ? n.y[0] : 0)), e.forEach((e, r) => i.lineTo(n.sx(e), n.sy(t[r]))), i.lineTo(n.sx(e[e.length - 1]), n.sy(n.ylog ? n.y[0] : 0)), i.closePath(), i.fill();
 		});
 	}, n.dots = (e, t, r = 3.2, a = !1) => {
 		n.clip(() => {
@@ -31051,7 +31058,7 @@ function kS(e, t) {
 		}
 	}, n.bars = (e, t, r, a = .8) => {
 		n.clip(() => {
-			i.fillStyle = DS(r, a), t.forEach((t, r) => {
+			i.fillStyle = OS(r, a), t.forEach((t, r) => {
 				if (!t) return;
 				let a = n.sx(e[r]), o = n.sx(e[r + 1]), s = n.sy(t), c = n.sy(n.y[0]);
 				i.fillRect(a + .5, s, Math.max(1, o - a - 1), c - s);
@@ -31059,7 +31066,7 @@ function kS(e, t) {
 		});
 	}, n.band = (e, t, r, a = .16) => {
 		n.clip(() => {
-			i.fillStyle = DS(r, a), i.fillRect(n.sx(e), n.m.t, n.sx(t) - n.sx(e), n.h - n.m.t - n.m.b);
+			i.fillStyle = OS(r, a), i.fillRect(n.sx(e), n.m.t, n.sx(t) - n.sx(e), n.h - n.m.t - n.m.b);
 		});
 	}, n.text = (e, t, n, r, a = "left", o = "600 12px \"Public Sans\", sans-serif") => {
 		i.font = o, i.fillStyle = r, i.textAlign = a, i.textBaseline = "middle", i.fillText(e, t, n);
@@ -31096,7 +31103,7 @@ function kS(e, t) {
 	}
 	return n;
 }
-function AS(e, t, n, r) {
+function jS(e, t, n, r) {
 	let i = [], a = Array(r).fill(0);
 	for (let e = 0; e <= r; e++) i.push(t + (n - t) * e / r);
 	return e.forEach((e) => {
@@ -31107,7 +31114,7 @@ function AS(e, t, n, r) {
 		cnt: a
 	};
 }
-function jS(e, { min: t, max: n, step: r, value: i, fmt: a = (e) => e, id: o, oninput: s }) {
+function MS(e, { min: t, max: n, step: r, value: i, fmt: a = (e) => e, id: o, oninput: s }) {
 	let c = Y("output", {}, a(i)), l = Y("input", {
 		type: "range",
 		min: t,
@@ -31123,19 +31130,19 @@ function jS(e, { min: t, max: n, step: r, value: i, fmt: a = (e) => e, id: o, on
 	let u = Y("label", {}, e, l, c);
 	return u.input = l, u.out = c, u;
 }
-function MS(e, t) {
+function NS(e, t) {
 	return Y("div", {
 		class: "note " + (e || ""),
 		html: t
 	});
 }
-function NS(e, t, n) {
+function PS(e, t, n) {
 	return Y("div", { class: "stat" }, Y("span", { class: "l" }, e), Y("span", {
 		class: "v",
 		id: n
 	}, t));
 }
-function PS(e, { key: t, label: n, prompt: r, options: i, weight: a = 1, onPick: o }) {
+function FS(e, { key: t, label: n, prompt: r, options: i, weight: a = 1, onPick: o }) {
 	let s = Y("div", { class: "card" });
 	r && s.append(Y("div", {
 		class: "lede",
@@ -31165,8 +31172,8 @@ function PS(e, { key: t, label: n, prompt: r, options: i, weight: a = 1, onPick:
 }
 //#endregion
 //#region src/legacy/cases.js
-var FS = [];
-FS.push({
+var IS = [];
+IS.push({
 	id: "bank",
 	district: "chance",
 	no: "DB-0101",
@@ -31317,7 +31324,7 @@ FS.push({
 					Object.entries(r).forEach(([t, n]) => {
 						let r = parseFloat(n.value), a = Math.abs(r - e[t]) <= 1;
 						n.parentElement.classList.toggle("good", a), n.parentElement.classList.toggle("wrong", !a), a && i++;
-					}), o === 0 && t.process("tree", "Frequency tree, first attempt", i / 4, 1), o++, a.replaceChildren(i === 4 ? MS("ok", `Every 10,000 payments produce about <b>${X.int(n.tp + n.fp)}</b> flags, and only <b>${X.int(n.tp)}</b> of them are fraud. Hold that thought.`) : MS("bad", `${i} of 4 boxes are right. Fix the red ones and check again.`)), i === 4 && (Object.values(r).forEach((e) => e.disabled = !0), s.disabled = !0, t.done());
+					}), o === 0 && t.process("tree", "Frequency tree, first attempt", i / 4, 1), o++, a.replaceChildren(i === 4 ? NS("ok", `Every 10,000 payments produce about <b>${X.int(n.tp + n.fp)}</b> flags, and only <b>${X.int(n.tp)}</b> of them are fraud. Hold that thought.`) : NS("bad", `${i} of 4 boxes are right. Fix the red ones and check again.`)), i === 4 && (Object.values(r).forEach((e) => e.disabled = !0), s.disabled = !0, t.done());
 				}, e.append(Y("div", { class: "controls" }, s), a);
 			}
 		},
@@ -31355,11 +31362,11 @@ FS.push({
 					}
 					n.mine.post = e, i.disabled = !0, r.disabled = !0;
 					let o = L.clamp(1 - Math.abs(e - n.post) / Math.max(.6 * n.post, .04), 0, 1);
-					t.outcome("post", "P(fraud | flag)", o, 1), e > .5 && n.post < .3 && t.trap("baserate", "Base-rate neglect: the estimate followed the hit rate and ignored how rare fraud is."), a.hidden = !1, a.append(MS(o > .7 ? "ok" : "warn", `Exact answer: ${X.int(n.tp)} ÷ (${X.int(n.tp)} + ${X.int(n.fp)}) = <b>${X.pct(n.post)}</b>. You said ${X.pct(e)}. ${e > .5 ? "A high hit rate feels convincing, but rare events make most alarms false." : ""}`)), a.append(Y("div", { class: "lede" }, "Now move the base rate and watch the answer change. Hit rate and false-alarm rate stay fixed."));
+					t.outcome("post", "P(fraud | flag)", o, 1), e > .5 && n.post < .3 && t.trap("baserate", "Base-rate neglect: the estimate followed the hit rate and ignored how rare fraud is."), a.hidden = !1, a.append(NS(o > .7 ? "ok" : "warn", `Exact answer: ${X.int(n.tp)} ÷ (${X.int(n.tp)} + ${X.int(n.fp)}) = <b>${X.pct(n.post)}</b>. You said ${X.pct(e)}. ${e > .5 ? "A high hit rate feels convincing, but rare events make most alarms false." : ""}`)), a.append(Y("div", { class: "lede" }, "Now move the base rate and watch the answer change. Hit rate and false-alarm rate stay fixed."));
 					let s = Y("p", {
 						class: "lede",
 						"aria-live": "polite"
-					}), c = kS(a, {
+					}), c = AS(a, {
 						height: 220,
 						x: [5e-4, .5],
 						xlog: !0,
@@ -31372,7 +31379,7 @@ FS.push({
 					for (let e = -3.3; e <= Math.log10(.5); e += .02) l.push(10 ** e);
 					let u = n.base, d = () => c.draw((e) => {
 						e.line(l, l.map((e) => L.posterior(e, n.sens, n.fpr)), Z.c1, 2.5), e.vline(n.base, Z.muted, "this bank"), e.dots([[u, L.posterior(u, n.sens, n.fpr)]], Z.signal, 6);
-					}), f = jS("Base rate", {
+					}), f = MS("Base rate", {
 						min: -3.3,
 						max: Math.log10(.5),
 						step: .01,
@@ -31449,7 +31456,7 @@ FS.push({
 		"Ask whether the base rate differs for this merchant or payment size; a better prior changes the answer.",
 		"Combine independent signals. A failed verification text multiplies the odds of fraud; a confirmed one nearly clears it."
 	]
-}), FS.push({
+}), IS.push({
 	id: "claw",
 	district: "bayes",
 	no: "DB-0102",
@@ -31610,7 +31617,7 @@ FS.push({
 					type: "button",
 					id: "lockCI",
 					disabled: !0
-				}, "Lock 90% interval"), u = Y("span", { class: "val" }), d = kS(e, {
+				}, "Lock 90% interval"), u = Y("span", { class: "val" }), d = AS(e, {
 					height: 250,
 					x: [0, .6],
 					y: [0, 12],
@@ -31633,7 +31640,7 @@ FS.push({
 					let e = p(), t = L.betaGrid(e.a, e.b), a = L.betaGrid(n.prior[0], n.prior[1]);
 					d.y = [0, Math.max(6, Math.max(...t.dens) * 1.1)], d.draw((o) => {
 						o.line(a.xs, a.dens, Z.c5, 1.6, [5, 4]), o.area(t.xs, t.dens, Z.c1, .25), o.line(t.xs, t.dens, Z.c1, 2.4), o.vline(.25, Z.muted, "claim 25%"), e.n && o.vline(e.w / e.n, Z.c2, "MLE " + X.pct(e.w / e.n, 0), [2, 0]), n.seen === 50 && (o.band(r, i, Z.signal, .12), o.handle(r, Z.signal), o.handle(i, Z.signal));
-					}), s.replaceChildren(NS("Plays", e.n), NS("Wins", e.w), NS("Posterior", `Beta(${e.a}, ${e.b})`), NS("Mean", X.pct(e.a / (e.a + e.b)))), n.seen === 50 && (u.textContent = "Inside: " + X.pct(L.gridMass(t, r, i)) + " · width " + X.pct(i - r));
+					}), s.replaceChildren(PS("Plays", e.n), PS("Wins", e.w), PS("Posterior", `Beta(${e.a}, ${e.b})`), PS("Mean", X.pct(e.a / (e.a + e.b)))), n.seen === 50 && (u.textContent = "Inside: " + X.pct(L.gridMass(t, r, i)) + " · width " + X.pct(i - r));
 				};
 				c.onclick = () => {
 					if (n.seen >= 50) return;
@@ -31659,7 +31666,7 @@ FS.push({
 					let e = p(), o = L.betaGrid(e.a, e.b), s = L.gridMass(o, r, i), [c, u] = L.hpd(o, .9), d = L.clamp(1 - Math.abs(s - .9) / .12, 0, 1), m = L.clamp((u - c) / (i - r), 0, 1);
 					t.outcome("ci", "90% credible interval", .6 * d + .4 * m * (s >= .85 ? 1 : .5), 1), n.mine.ci = [r, i], n.post = e, n.pBelow = L.gridMass(o, 0, .25), n.hpd = [c, u];
 					let h = L.betaGrid(1 + e.w, 51 - e.w);
-					n.pBelowRef = L.gridMass(h, 0, .25), f.replaceChildren(MS(d > .6 ? "ok" : "warn", `Your interval ${X.pct(r)}–${X.pct(i)} holds ${X.pct(s)} of the posterior. The tightest 90% interval is ${X.pct(c)}–${X.pct(u)}. Given this prior and data, P(win rate < 25%) = <b>${X.pct(n.pBelow)}</b>.`)), t.done();
+					n.pBelowRef = L.gridMass(h, 0, .25), f.replaceChildren(NS(d > .6 ? "ok" : "warn", `Your interval ${X.pct(r)}–${X.pct(i)} holds ${X.pct(s)} of the posterior. The tightest 90% interval is ${X.pct(c)}–${X.pct(u)}. Given this prior and data, P(win rate < 25%) = <b>${X.pct(n.pBelow)}</b>.`)), t.done();
 				}, m();
 			}
 		},
@@ -31692,9 +31699,9 @@ FS.push({
 				e.append(Y("div", { class: "controls" }, Y("label", {}, "Expected wins in 10 goes:", o), s), c), s.onclick = () => {
 					let e = parseFloat(o.value);
 					if (!isFinite(e)) return;
-					s.disabled = !0, o.disabled = !0, n.mine.pred = e, t.outcome("pred", "Posterior prediction", L.clamp(1 - Math.abs(e - a) / 1.5, 0, 1), .7), c.hidden = !1, c.append(MS("", `Posterior mean ${X.pct(i)} × 10 = <b>${X.n(a, 1)}</b> expected wins. The advertised rate would promise 2.5. Below: the full posterior predictive distribution, which also carries our uncertainty about p.`));
+					s.disabled = !0, o.disabled = !0, n.mine.pred = e, t.outcome("pred", "Posterior prediction", L.clamp(1 - Math.abs(e - a) / 1.5, 0, 1), .7), c.hidden = !1, c.append(NS("", `Posterior mean ${X.pct(i)} × 10 = <b>${X.n(a, 1)}</b> expected wins. The advertised rate would promise 2.5. Below: the full posterior predictive distribution, which also carries our uncertainty about p.`));
 					let l = L.betaBinomPmf(10, r.a, r.b);
-					kS(c, {
+					AS(c, {
 						height: 180,
 						x: [-.5, 10.5],
 						y: [0, Math.max(...l) * 1.15],
@@ -31704,7 +31711,7 @@ FS.push({
 						yfmt: (e) => X.pct(e, 0)
 					}).draw((e) => {
 						e.bars(l.map((e, t) => t - .4).concat([10.4]), l, Z.c1, .85);
-					}), c.append(PS(t, {
+					}), c.append(FS(t, {
 						key: "mle",
 						label: "MLE vs posterior",
 						weight: .5,
@@ -31798,7 +31805,7 @@ FS.push({
 		"Report the probability of the claim being true, not just an interval: it answers the question people asked.",
 		"Plan the number of plays in advance (here 50) so nobody can stop when the result looks convenient."
 	]
-}), FS.push({
+}), IS.push({
 	id: "boot",
 	district: "boot",
 	no: "DB-0103",
@@ -31916,7 +31923,7 @@ FS.push({
 			],
 			render(e, t) {
 				let n = t.st.s10, r = Math.max(...n), i = [...n].sort((e, t) => e - t);
-				kS(e, {
+				AS(e, {
 					height: 150,
 					x: [0, r * 1.1],
 					y: [0, 1],
@@ -31932,7 +31939,7 @@ FS.push({
 					}
 				}).draw((e) => {
 					e.dots(n.map((e, t) => [e, .3 + t % 3 * .18]), Z.c2, 5), e.vline(L.mean(n), Z.c1, "mean " + X.gbp(L.mean(n))), e.vline(L.quantile(i, .5), Z.c3, "median " + X.gbp(L.quantile(i, .5)));
-				}), e.append(Y("div", { class: "chips" }, n.map((e) => Y("span", { class: "chip" }, "£" + e.toFixed(2))))), e.append(PS(t, {
+				}), e.append(Y("div", { class: "chips" }, n.map((e) => Y("span", { class: "chip" }, "£" + e.toFixed(2))))), e.append(FS(t, {
 					key: "shape",
 					label: "Shape of the data",
 					weight: .6,
@@ -32011,7 +32018,7 @@ FS.push({
 					type: "checkbox",
 					checked: !0,
 					id: "withRepl"
-				}), d = kS(e, {
+				}), d = AS(e, {
 					height: 230,
 					x: [0, 1],
 					y: [0, 10],
@@ -32050,7 +32057,7 @@ FS.push({
 				}, y = () => {
 					let [e, t] = v();
 					d.x = [e, t];
-					let r = AS(n.boot, e, t, 44);
+					let r = jS(n.boot, e, t, 44);
 					if (d.y = [0, Math.max(5, Math.max(...r.cnt) * 1.12)], d.draw((e) => {
 						e.bars(r.e, r.cnt, Z.c2, .85), e.vline(L.mean(n.s10), Z.c1, "sample mean"), a != null && (e.band(a, o, Z.signal, .1), e.handle(a, Z.signal), e.handle(o, Z.signal));
 					}), l.textContent = X.int(n.boot.length) + " resamples", a != null) {
@@ -32058,7 +32065,7 @@ FS.push({
 						g.textContent = "Inside: " + X.pct(e / n.boot.length) + ` · ${X.gbp(a)} to ${X.gbp(o)}`;
 					}
 				}, b = (e) => {
-					if (i ? n.boot.push(...L.bootMeans(n.s10, e, r, !0)) : (n.boot.push(...Array(e).fill(L.mean(n.s10))), _.replaceChildren(MS("bad", "Without replacement every resample contains the same ten answers, so every mean is identical. No spread, no interval. Tick “with replacement”."))), n.boot.length >= 1e3 && i && a == null) {
+					if (i ? n.boot.push(...L.bootMeans(n.s10, e, r, !0)) : (n.boot.push(...Array(e).fill(L.mean(n.s10))), _.replaceChildren(NS("bad", "Without replacement every resample contains the same ten answers, so every mean is identical. No spread, no interval. Tick “with replacement”."))), n.boot.length >= 1e3 && i && a == null) {
 						let [e, t] = v();
 						a = e + (t - e) * .3, o = e + (t - e) * .7, h.disabled = !1;
 					}
@@ -32085,7 +32092,7 @@ FS.push({
 						m
 					].forEach((e) => e.disabled = !0), u.disabled = !0;
 					let e = n.boot.filter(() => !0).sort((e, t) => e - t), r = L.quantile(e, .025), i = L.quantile(e, .975);
-					n.q = [r, i], n.mine.ci = [a, o], t.outcome("ci", "Bootstrap 95% interval", L.clamp(1 - (Math.abs(a - r) + Math.abs(o - i)) / (i - r), 0, 1), 1), t.outcome("cover", "Interval covers the true average", +(a <= n.truth && n.truth <= o), .3), _.replaceChildren(MS("ok", `The 2.5th and 97.5th percentiles are ${X.gbp(r)} and ${X.gbp(i)}. You marked ${X.gbp(a)} to ${X.gbp(o)}. Notice the interval is lopsided: it stretches further above the mean than below, which the ± formula cannot do.`)), t.done();
+					n.q = [r, i], n.mine.ci = [a, o], t.outcome("ci", "Bootstrap 95% interval", L.clamp(1 - (Math.abs(a - r) + Math.abs(o - i)) / (i - r), 0, 1), 1), t.outcome("cover", "Interval covers the true average", +(a <= n.truth && n.truth <= o), .3), _.replaceChildren(NS("ok", `The 2.5th and 97.5th percentiles are ${X.gbp(r)} and ${X.gbp(i)}. You marked ${X.gbp(a)} to ${X.gbp(o)}. Notice the interval is lopsided: it stretches further above the mean than below, which the ± formula cannot do.`)), t.done();
 				}, y();
 			}
 		},
@@ -32103,8 +32110,8 @@ FS.push({
 				let n = t.st, r = L.rng(n.seed ^ 2816), i = L.bootMeans(n.s10, 2e3, r), a = L.bootMeans(n.s100, 2e3, r), o = (e) => [...e].sort((e, t) => e - t), s = (e) => {
 					let t = o(e);
 					return L.quantile(t, .975) - L.quantile(t, .025);
-				}, c = o(i.concat(a)), l = L.quantile(c, .001), u = L.quantile(c, .999), d = AS(i, l, u, 50), f = AS(a, l, u, 50);
-				kS(e, {
+				}, c = o(i.concat(a)), l = L.quantile(c, .001), u = L.quantile(c, .999), d = jS(i, l, u, 50), f = jS(a, l, u, 50);
+				AS(e, {
 					height: 210,
 					x: [l, u],
 					y: [0, Math.max(...f.cnt) * 1.1],
@@ -32117,7 +32124,7 @@ FS.push({
 				let p = 0, m = () => {
 					++p === 2 && t.done();
 				};
-				e.append(PS(t, {
+				e.append(FS(t, {
 					key: "width",
 					label: "Effect of sample size",
 					weight: .7,
@@ -32140,7 +32147,7 @@ FS.push({
 						}
 					],
 					onPick: m
-				})), e.append(PS(t, {
+				})), e.append(FS(t, {
 					key: "max",
 					label: "Limits of the bootstrap",
 					weight: .7,
@@ -32222,7 +32229,7 @@ FS.push({
 		"Use at least a few thousand resamples for stable percentile tails.",
 		"Name the bootstrap’s limits in the report: small samples and extremes such as the maximum."
 	]
-}), FS.push({
+}), IS.push({
 	id: "rent",
 	district: "linear",
 	no: "DB-0201",
@@ -32326,7 +32333,7 @@ FS.push({
 				"It is the point sitting far above the cloud."
 			],
 			render(e, t) {
-				let n = t.st, r = 0, i = !1, a = n.train.map((e) => e[1]), o = kS(e, {
+				let n = t.st, r = 0, i = !1, a = n.train.map((e) => e[1]), o = AS(e, {
 					height: 250,
 					x: [0, 3.1],
 					y: [Math.min(...a) - 200, Math.max(...a) + 300],
@@ -32344,7 +32351,7 @@ FS.push({
 					return n.train.forEach((e, t) => {
 						let n = Math.hypot(o.sx(e[0]) - l, o.sy(e[1]) - u);
 						n < f && (f = n, d = t);
-					}), d < 0 || (d === n.oi ? (i = !0, n.clean = n.train.filter((e, t) => t !== n.oi), t.process("typo", "Found the data-entry error", L.clamp(1 - .25 * r, 0, 1), 1), s.replaceChildren(MS("ok", `Removed: ${X.gbp(n.train[d][1])} at ${X.n(n.train[d][0], 1)} km. That listing would have dragged the fitted line upwards.`)), c(), t.done()) : (r++, s.replaceChildren(MS("warn", `${X.gbp(n.train[d][1])} at ${X.n(n.train[d][0], 1)} km looks plausible. Keep looking.`)))), !1;
+					}), d < 0 || (d === n.oi ? (i = !0, n.clean = n.train.filter((e, t) => t !== n.oi), t.process("typo", "Found the data-entry error", L.clamp(1 - .25 * r, 0, 1), 1), s.replaceChildren(NS("ok", `Removed: ${X.gbp(n.train[d][1])} at ${X.n(n.train[d][0], 1)} km. That listing would have dragged the fitted line upwards.`)), c(), t.done()) : (r++, s.replaceChildren(NS("warn", `${X.gbp(n.train[d][1])} at ${X.n(n.train[d][0], 1)} km looks plausible. Keep looking.`)))), !1;
 				} }), c();
 			}
 		},
@@ -32359,7 +32366,7 @@ FS.push({
 				"Rent falls as distance grows, so the line slopes down."
 			],
 			render(e, t) {
-				let n = t.st, r = n.clean, i = r.map((e) => e[0]), a = r.map((e) => e[1]), o = L.ols(i, a), s = Math.sqrt(L.mse(o.a, o.b, i, a)), c = L.mean(a), l = L.mean(a), u = Y("div", { class: "stats" }), d = kS(e, {
+				let n = t.st, r = n.clean, i = r.map((e) => e[0]), a = r.map((e) => e[1]), o = L.ols(i, a), s = Math.sqrt(L.mse(o.a, o.b, i, a)), c = L.mean(a), l = L.mean(a), u = Y("div", { class: "stats" }), d = AS(e, {
 					height: 250,
 					x: [0, 3.1],
 					y: [Math.min(...a) - 200, Math.max(...a) + 200],
@@ -32381,7 +32388,7 @@ FS.push({
 						n.dots(r, Z.c1, 4), n.line([0, 3.1], [e, e + t * 3.1], Z.signal, 2.4), [[0, c], [3, l]].forEach(([e, t]) => {
 							i.fillStyle = Z.signal, i.beginPath(), i.arc(n.sx(e), n.sy(t), 8, 0, 7), i.fill();
 						});
-					}), u.replaceChildren(NS("Your slope", X.gbp(t) + "/km"), NS("Your RMSE", X.gbp(Math.sqrt(L.mse(e, t, i, a)))));
+					}), u.replaceChildren(PS("Your slope", X.gbp(t) + "/km"), PS("Your RMSE", X.gbp(Math.sqrt(L.mse(e, t, i, a)))));
 				};
 				d.drag({
 					down: (e) => {
@@ -32395,7 +32402,7 @@ FS.push({
 					n.mine.eye = {
 						a: r,
 						b: o
-					}, t.outcome("eye", "Line fitted by eye", L.clamp((s / c) ** 2, 0, 1), .5), f.disabled = !0, e.append(MS(c < s * 1.15 ? "ok" : "warn", `Your RMSE is ${X.gbp(c)}. The best possible straight line gets ${X.gbp(s)}. Next, let an algorithm find it.`)), t.done();
+					}, t.outcome("eye", "Line fitted by eye", L.clamp((s / c) ** 2, 0, 1), .5), f.disabled = !0, e.append(NS(c < s * 1.15 ? "ok" : "warn", `Your RMSE is ${X.gbp(c)}. The best possible straight line gets ${X.gbp(s)}. Next, let an algorithm find it.`)), t.done();
 				}, m();
 			}
 		},
@@ -32412,14 +32419,14 @@ FS.push({
 			render(e, t) {
 				let n = t.st, r = n.clean, i = r.map((e) => e[0]), a = r.map((e) => e[1]), o = L.ols(i, a), s = Math.sqrt(L.mse(o.a, o.b, i, a)), c = .3, l = 0, u = 0, d = [], f = null, p = !1, m = !1, h = 0, g = Y("div", { class: "split" }), _ = Y("div", { class: "card" }), v = Y("div", { class: "card" });
 				g.append(_, v), e.append(g);
-				let y = kS(_, {
+				let y = AS(_, {
 					height: 200,
 					x: [0, 3.1],
 					y: [Math.min(...a) - 200, Math.max(...a) + 200],
 					xlabel: "Distance (km)",
 					ylabel: "Rent",
 					yfmt: (e) => "£" + (e / 1e3).toFixed(1) + "k"
-				}), b = kS(v, {
+				}), b = AS(v, {
 					height: 200,
 					x: [0, 200],
 					y: [50, 1e5],
@@ -32427,7 +32434,7 @@ FS.push({
 					xlabel: "Step",
 					ylabel: "RMSE (£, log)",
 					yfmt: (e) => e >= 1e3 ? e / 1e3 + "k" : e
-				}), x = jS("Learning rate", {
+				}), x = MS("Learning rate", {
 					min: -2.5,
 					max: Math.log10(.5),
 					step: .01,
@@ -32467,14 +32474,14 @@ FS.push({
 					let r = () => {
 						let i = E(4);
 						if (e -= 4, T(), !i || e <= 0) {
-							if (f = null, S.disabled = !1, p) m = !0, t.trap("overshoot", "Learning rate too large: gradient descent diverged."), w.replaceChildren(MS("bad", `Overshoot. At learning rate ${c.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`)), l = 0, u = 0, d = [];
+							if (f = null, S.disabled = !1, p) m = !0, t.trap("overshoot", "Learning rate too large: gradient descent diverged."), w.replaceChildren(NS("bad", `Overshoot. At learning rate ${c.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`)), l = 0, u = 0, d = [];
 							else {
 								let e = d[d.length - 1];
 								e < s * 1.005 ? (n.fit = o, n.mine.gd = {
 									a: l,
 									b: u,
 									lr: c
-								}, t.process("lr", "Learning rate", m ? .6 : 1, 1), w.replaceChildren(MS("ok", `Converged. Gradient descent: a = ${X.gbp(l)}, b = ${X.gbp(u)} per km. Exact least squares: a = ${X.gbp(o.a)}, b = ${X.gbp(o.b)} per km. Same answer; the formula exists only because this model is so simple.`)), t.done()) : w.replaceChildren(MS("warn", `Still descending (RMSE ${X.gbp(e)}, best possible ${X.gbp(s)}). Raise the learning rate a little, or press Run again to continue from here.`));
+								}, t.process("lr", "Learning rate", m ? .6 : 1, 1), w.replaceChildren(NS("ok", `Converged. Gradient descent: a = ${X.gbp(l)}, b = ${X.gbp(u)} per km. Exact least squares: a = ${X.gbp(o.a)}, b = ${X.gbp(o.b)} per km. Same answer; the formula exists only because this model is so simple.`)), t.done()) : w.replaceChildren(NS("warn", `Still descending (RMSE ${X.gbp(e)}, best possible ${X.gbp(s)}). Raise the learning rate a little, or press Run again to continue from here.`));
 							}
 							return;
 						}
@@ -32506,21 +32513,21 @@ FS.push({
 					1
 				], l = 6, u = 0, d = Y("div", { class: "split" }), f = Y("div", { class: "card" }), p = Y("div", { class: "card" });
 				d.append(f, p), e.append(d);
-				let m = a.concat(s), h = kS(f, {
+				let m = a.concat(s), h = AS(f, {
 					height: 220,
 					x: [0, 3.1],
 					y: [Math.min(...m) - 250, Math.max(...m) + 250],
 					xlabel: "Distance (km)",
 					ylabel: "Rent",
 					yfmt: (e) => "£" + (e / 1e3).toFixed(1) + "k"
-				}), g = kS(p, {
+				}), g = AS(p, {
 					height: 220,
 					x: [.5, 10.5],
 					y: [0, 400],
 					xlabel: "Polynomial degree",
 					ylabel: "RMSE (£)",
 					xfmt: (e) => Number.isInteger(e) ? e : ""
-				}), _ = Y("div", { class: "stats" }), v = jS("Degree", {
+				}), _ = Y("div", { class: "stats" }), v = MS("Degree", {
 					min: 1,
 					max: 10,
 					step: 1,
@@ -32529,7 +32536,7 @@ FS.push({
 					oninput: (e) => {
 						l = e, S();
 					}
-				}), y = jS("Ridge λ", {
+				}), y = MS("Ridge λ", {
 					min: 0,
 					max: 5,
 					step: 1,
@@ -32559,7 +32566,7 @@ FS.push({
 					g.y = [0, Math.min(800, Math.max(...f) * 1.1)], g.draw((e) => {
 						let t = d.map((e, t) => t + 1);
 						e.line(t, d, Z.c1, 2), e.dots(t.map((e, t) => [e, d[t]]), Z.c1, 3), e.line(t, f.map((e) => Math.min(e, 800)), Z.c2, 2), e.dots(t.map((e, t) => [e, Math.min(f[t], 800)]), Z.c2, 3), e.vline(l, Z.signal, "yours");
-					}), _.replaceChildren(NS("Training RMSE", X.gbp(d[l - 1])), NS("Validation RMSE", X.gbp(f[l - 1])));
+					}), _.replaceChildren(PS("Training RMSE", X.gbp(d[l - 1])), PS("Validation RMSE", X.gbp(f[l - 1])));
 				};
 				b.onclick = () => {
 					b.disabled = !0, v.input.disabled = !0, y.input.disabled = !0;
@@ -32569,7 +32576,7 @@ FS.push({
 						deg: l,
 						lam: c[u],
 						test: o
-					}, n.bestTest = s, t.outcome("poly", "Model complexity (hidden test set)", L.clamp((s / o) ** 2, 0, 1), 1), l >= 7 && c[u] === 0 && t.trap("overfit", "Picked a high-degree polynomial with no regularisation."), x.replaceChildren(MS(o < s * 1.05 ? "ok" : "warn", `On 300 listings the model never saw, your model’s RMSE is ${X.gbp(o)}; the best choice scores ${X.gbp(s)}. The true relationship here is a straight line, so extra wiggles only fit noise.`)), t.done();
+					}, n.bestTest = s, t.outcome("poly", "Model complexity (hidden test set)", L.clamp((s / o) ** 2, 0, 1), 1), l >= 7 && c[u] === 0 && t.trap("overfit", "Picked a high-degree polynomial with no regularisation."), x.replaceChildren(NS(o < s * 1.05 ? "ok" : "warn", `On 300 listings the model never saw, your model’s RMSE is ${X.gbp(o)}; the best choice scores ${X.gbp(s)}. The true relationship here is a straight line, so extra wiggles only fit noise.`)), t.done();
 				}, S();
 			}
 		},
@@ -32643,7 +32650,7 @@ FS.push({
 		"Scale features before gradient descent so one learning rate suits every parameter.",
 		"Choose complexity on validation data, and keep a test set you never touch until the end."
 	]
-}), FS.push({
+}), IS.push({
 	id: "camera",
 	district: "court",
 	no: "DB-0202",
@@ -32726,7 +32733,7 @@ FS.push({
 			],
 			render(e, t) {
 				let n = t.st, r = L.confusion(n.val.sc, n.val.lb, n.vendorT);
-				e.append(Y("div", { class: "stats" }, NS("Events", X.int(n.val.sc.length)), NS("Offences", X.int(r.tp + r.fn)), NS("Accuracy", X.pct(r.acc)), NS("Offences caught", `${r.tp} of ${r.tp + r.fn}`), NS("Vendor threshold", n.vendorT))), e.append(PS(t, {
+				e.append(Y("div", { class: "stats" }, PS("Events", X.int(n.val.sc.length)), PS("Offences", X.int(r.tp + r.fn)), PS("Accuracy", X.pct(r.acc)), PS("Offences caught", `${r.tp} of ${r.tp + r.fn}`), PS("Vendor threshold", n.vendorT))), e.append(FS(t, {
 					key: "why",
 					label: "Why accuracy misleads",
 					prompt: "How can a camera be 99% accurate and catch almost nobody?",
@@ -32794,14 +32801,14 @@ FS.push({
 			render(e, t) {
 				let n = t.st, r = n.val, i = n.vendorT, a = Y("div", { class: "split" }), o = Y("div", { class: "card" }), s = Y("div", { class: "card" });
 				a.append(o, s), e.append(a);
-				let c = r.sc.filter((e, t) => r.lb[t]), l = r.sc.filter((e, t) => !r.lb[t]), u = AS(c, 0, 1, 40), d = AS(l, 0, 1, 40), f = u.cnt.map((e) => e / c.length), p = d.cnt.map((e) => e / l.length), m = kS(o, {
+				let c = r.sc.filter((e, t) => r.lb[t]), l = r.sc.filter((e, t) => !r.lb[t]), u = jS(c, 0, 1, 40), d = jS(l, 0, 1, 40), f = u.cnt.map((e) => e / c.length), p = d.cnt.map((e) => e / l.length), m = AS(o, {
 					height: 200,
 					x: [0, 1],
 					y: [0, Math.max(...f, ...p) * 1.1],
 					xlabel: "Camera score",
 					ylabel: "Share of class",
 					yfmt: (e) => X.pct(e, 0)
-				}), h = L.roc(r.sc, r.lb), g = kS(s, {
+				}), h = L.roc(r.sc, r.lb), g = AS(s, {
 					height: 200,
 					x: [0, 1],
 					y: [0, 1],
@@ -32811,7 +32818,7 @@ FS.push({
 					yfmt: (e) => X.pct(e, 0)
 				});
 				o.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c2}` }), "offences"), Y("span", {}, Y("i", { style: `background:${Z.c1}` }), "innocent events"))), s.append(Y("div", { class: "legend" }, Y("span", {}, `ROC curve · AUC ${X.n(h.auc, 3)}`)));
-				let _ = Y("div", { style: "overflow-x:auto" }), v = Y("div", { class: "stats" }), y = jS("Threshold", {
+				let _ = Y("div", { style: "overflow-x:auto" }), v = Y("div", { class: "stats" }), y = MS("Threshold", {
 					min: .02,
 					max: .98,
 					step: .005,
@@ -32833,7 +32840,7 @@ FS.push({
 						e.bars(d.e, p, Z.c1, .6), e.bars(u.e, f, Z.c2, .7), e.band(i, 1, Z.signal, .08), e.vline(i, Z.signal, "flag above " + i.toFixed(2), [0, 0], 2);
 					}), g.draw((t) => {
 						t.line([0, 1], [0, 1], Z.muted, 1, [4, 4]), t.line(h.pts.map((e) => e[0]), h.pts.map((e) => e[1]), Z.c1, 2.2), t.dots([[e.fpr, e.rec]], Z.signal, 6), t.line([0, 1], [.8, .8], Z.go, 1.2, [3, 3]);
-					}), v.replaceChildren(NS("Recall", X.pct(e.rec)), NS("Precision", X.pct(e.prec)), NS("F1", e.prec + e.rec ? X.n(2 * e.prec * e.rec / (e.prec + e.rec), 2) : "0"), NS("Accuracy", X.pct(e.acc))), _.replaceChildren(Y("table", { class: "cm" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Flagged"), Y("th", {}, "Not flagged")), Y("tr", {}, Y("th", {}, "Offence"), Y("td", {}, e.tp), Y("td", {}, e.fn)), Y("tr", {}, Y("th", {}, "Innocent"), Y("td", {}, e.fp), Y("td", {}, X.int(e.tn)))));
+					}), v.replaceChildren(PS("Recall", X.pct(e.rec)), PS("Precision", X.pct(e.prec)), PS("F1", e.prec + e.rec ? X.n(2 * e.prec * e.rec / (e.prec + e.rec), 2) : "0"), PS("Accuracy", X.pct(e.acc))), _.replaceChildren(Y("table", { class: "cm" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Flagged"), Y("th", {}, "Not flagged")), Y("tr", {}, Y("th", {}, "Offence"), Y("td", {}, e.tp), Y("td", {}, e.fn)), Y("tr", {}, Y("th", {}, "Innocent"), Y("td", {}, e.fp), Y("td", {}, X.int(e.tn)))));
 				};
 				b.onclick = () => {
 					b.disabled = !0, y.input.disabled = !0;
@@ -32842,7 +32849,7 @@ FS.push({
 						let n = L.confusion(e.sc, e.lb, t);
 						n.rec >= .8 && (a = Math.max(a, n.prec));
 					}
-					n.mine.t = i, n.testRes = r, n.bestP = a, t.outcome("thr", "Threshold on the test month", r.rec >= .78 ? L.clamp(r.prec / a, 0, 1) : .5 * r.rec / .8, 1), i >= .9 && t.trap("vendor", "Kept a threshold so high the camera misses most offences."), x.replaceChildren(MS(r.rec >= .78 ? "ok" : "warn", `Test month at threshold ${i.toFixed(3)}: recall <b>${X.pct(r.rec)}</b>, precision <b>${X.pct(r.prec)}</b> (${r.tp} caught, ${r.fn} missed, ${r.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${X.pct(a)}.`)), t.done();
+					n.mine.t = i, n.testRes = r, n.bestP = a, t.outcome("thr", "Threshold on the test month", r.rec >= .78 ? L.clamp(r.prec / a, 0, 1) : .5 * r.rec / .8, 1), i >= .9 && t.trap("vendor", "Kept a threshold so high the camera misses most offences."), x.replaceChildren(NS(r.rec >= .78 ? "ok" : "warn", `Test month at threshold ${i.toFixed(3)}: recall <b>${X.pct(r.rec)}</b>, precision <b>${X.pct(r.prec)}</b> (${r.tp} caught, ${r.fn} missed, ${r.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${X.pct(a)}.`)), t.done();
 				}, S();
 			}
 		},
@@ -32868,7 +32875,7 @@ FS.push({
 					4e3,
 					5e3
 				], r = n.map((e) => .02 + .03 * Math.exp(-e / 900)), i = n.map((e) => .11 + .9 / Math.sqrt(e / 30));
-				kS(e, {
+				AS(e, {
 					height: 200,
 					x: [0, 5200],
 					y: [0, .9],
@@ -32882,7 +32889,7 @@ FS.push({
 				let a = 0, o = () => {
 					++a === 2 && t.done();
 				};
-				e.append(PS(t, {
+				e.append(FS(t, {
 					key: "curves",
 					label: "Learning curves",
 					weight: .8,
@@ -32905,7 +32912,7 @@ FS.push({
 						}
 					],
 					onPick: o
-				})), e.append(PS(t, {
+				})), e.append(FS(t, {
 					key: "leak",
 					label: "Protecting the test set",
 					weight: .8,
@@ -32991,7 +32998,7 @@ FS.push({
 		"Choose the threshold from the costs: a missed offence versus a wrongful fine.",
 		"Keep three sets: train, validation for tuning, and an untouched test set for the final number."
 	]
-}), FS.push({
+}), IS.push({
 	id: "docks",
 	district: "cove",
 	no: "DB-0203",
@@ -33103,7 +33110,7 @@ FS.push({
 				"Look for an ε where only the scattered, isolated points turn grey."
 			],
 			render(e, t) {
-				let n = t.st, r = .03, i = [], a = kS(e, {
+				let n = t.st, r = .03, i = [], a = AS(e, {
 					height: 300,
 					x: [0, 1],
 					y: [0, 1],
@@ -33121,7 +33128,7 @@ FS.push({
 					class: "btn primary",
 					type: "button",
 					id: "dropNoise"
-				}, "Drop noise points"), c = Y("div"), l = jS("ε (neighbourhood radius)", {
+				}, "Drop noise points"), c = Y("div"), l = MS("ε (neighbourhood radius)", {
 					min: .015,
 					max: .2,
 					step: .005,
@@ -33161,7 +33168,7 @@ FS.push({
 						tp: e,
 						fp: r,
 						fn: a
-					}, t.outcome("noise", "GPS glitches removed", o, .8), c.replaceChildren(MS(o > .7 ? "ok" : "warn", `You dropped ${e + r} points: ${e} of the 9 real glitches, plus ${r} genuine trips. ${a ? a + " glitches remain and will pull centres off-target." : "No glitches remain."}`)), t.done();
+					}, t.outcome("noise", "GPS glitches removed", o, .8), c.replaceChildren(NS(o > .7 ? "ok" : "warn", `You dropped ${e + r} points: ${e} of the 9 real glitches, plus ${r} genuine trips. ${a ? a + " glitches remain and will pull centres off-target." : "No glitches remain."}`)), t.done();
 				}, d();
 			}
 		},
@@ -33186,7 +33193,7 @@ FS.push({
 					7,
 					8,
 					9
-				], a = i.map((e) => L.kmeansBest(n.clean, e, r, 6).inertia), o = null, s = kS(e, {
+				], a = i.map((e) => L.kmeansBest(n.clean, e, r, 6).inertia), o = null, s = AS(e, {
 					height: 220,
 					x: [.5, 9.5],
 					y: [0, a[0] * 1.05],
@@ -33203,7 +33210,7 @@ FS.push({
 					let r = L.clamp(Math.round(e), 1, 9);
 					o = r, n.Kp = r, l();
 					let i = Math.abs(r - n.K);
-					return n.mine.K = r, t.outcome("k", "Number of docks (K)", i === 0 ? 1 : i === 1 ? .4 : 0, 1), c.replaceChildren(MS(i === 0 ? "ok" : "warn", i === 0 ? `K = ${r}: the curve flattens right after this point.` : `K = ${r}. Check the bend again: is the drop after ${r} still steep, or did it already flatten before ${r}?`)), t.done(), !1;
+					return n.mine.K = r, t.outcome("k", "Number of docks (K)", i === 0 ? 1 : i === 1 ? .4 : 0, 1), c.replaceChildren(NS(i === 0 ? "ok" : "warn", i === 0 ? `K = ${r}: the curve flattens right after this point.` : `K = ${r}. Check the bend again: is the drop after ${r} still steep, or did it already flatten before ${r}?`)), t.done(), !1;
 				} }), l();
 			}
 		},
@@ -33218,7 +33225,7 @@ FS.push({
 				"If one centre ends up between two groups, restart with k-means++ starts."
 			],
 			render(e, t) {
-				let n = t.st, r = n.Kp, i = L.rng(n.seed ^ 27501), a = [], o = null, s = "place", c = 0, l = !1, u = L.kmeansBest(n.clean, r, i, 12), d = kS(e, {
+				let n = t.st, r = n.Kp, i = L.rng(n.seed ^ 27501), a = [], o = null, s = "place", c = 0, l = !1, u = L.kmeansBest(n.clean, r, i, 12), d = AS(e, {
 					height: 300,
 					x: [0, 1],
 					y: [0, 1],
@@ -33273,7 +33280,7 @@ FS.push({
 							let i = e.sx(n[0]), a = e.sy(n[1]);
 							t.fillStyle = Z.paper, t.strokeStyle = y[r % y.length], t.lineWidth = 3, t.beginPath(), t.moveTo(i, a - 9), t.lineTo(i + 9, a), t.lineTo(i, a + 9), t.lineTo(i - 9, a), t.closePath(), t.fill(), t.stroke();
 						});
-					}), _.replaceChildren(NS("Centres", `${a.length} / ${r}`), NS("Iterations", c), NS("Inertia", o ? X.n(L.inertia(n.clean, o, a), 3) : "–"), NS("Status", s === "place" ? "placing" : l ? "converged" : "running"));
+					}), _.replaceChildren(PS("Centres", `${a.length} / ${r}`), PS("Iterations", c), PS("Inertia", o ? X.n(L.inertia(n.clean, o, a), 3) : "–"), PS("Status", s === "place" ? "placing" : l ? "converged" : "running"));
 				}, x = () => {
 					s = "run", f.disabled = !1, p.disabled = !1, o = L.assign(n.clean, a), c = 0, l = !1, b();
 				}, S = () => {
@@ -33281,7 +33288,7 @@ FS.push({
 					if (a = e, o = L.assign(n.clean, a), c++, !t) {
 						l = !0, f.disabled = !0, p.disabled = !0, g.disabled = !1;
 						let e = L.inertia(n.clean, o, a);
-						v.replaceChildren(MS(e < u.inertia * 1.05 ? "ok" : "warn", e < u.inertia * 1.05 ? `Converged with inertia ${X.n(e, 3)}, as good as the best of 12 random restarts (${X.n(u.inertia, 3)}).` : `Converged, but to a local minimum: inertia ${X.n(e, 3)} versus ${X.n(u.inertia, 3)} from the best restart. Clear and try better-spread starts, or use k-means++.`));
+						v.replaceChildren(NS(e < u.inertia * 1.05 ? "ok" : "warn", e < u.inertia * 1.05 ? `Converged with inertia ${X.n(e, 3)}, as good as the best of 12 random restarts (${X.n(u.inertia, 3)}).` : `Converged, but to a local minimum: inertia ${X.n(e, 3)} versus ${X.n(u.inertia, 3)} from the best restart. Clear and try better-spread starts, or use k-means++.`));
 					}
 				};
 				d.drag({ down: (e, t) => s !== "place" || a.length >= r ? !1 : (a.push([L.clamp(e, 0, 1), L.clamp(t, 0, 1)]), a.length === r ? x() : b(), !1) }), f.onclick = () => {
@@ -33367,9 +33374,9 @@ FS.push({
 		"Run k-means from several starts and keep the lowest inertia."
 	]
 });
-var IS = {
+var LS = {
 	baseRate(e) {
-		let t = Y("div", { class: "stats" }), n = kS(e, {
+		let t = Y("div", { class: "stats" }), n = AS(e, {
 			height: 150,
 			x: [0, 2],
 			y: [0, 600],
@@ -33386,9 +33393,9 @@ var IS = {
 			let e = 1e4 * r * .95, i = 1e4 * (1 - r) * .05;
 			n.y = [0, Math.max(600, e, i) * 1.1], n.draw((t) => {
 				t.bars([.2, .8], [e], Z.c2, .9), t.bars([1.2, 1.8], [i], Z.c1, .9), t.text("true alarms", t.sx(.5), t.sy(e) - 10, Z.c2, "center"), t.text("false alarms", t.sx(1.5), t.sy(i) - 10, Z.c1, "center");
-			}), t.replaceChildren(NS("True alarms", X.int(e)), NS("False alarms", X.int(i)), NS("P(real | alarm)", X.pct(e / (e + i))));
+			}), t.replaceChildren(PS("True alarms", X.int(e)), PS("False alarms", X.int(i)), PS("P(real | alarm)", X.pct(e / (e + i))));
 		};
-		e.append(Y("div", { class: "controls" }, jS("Base rate", {
+		e.append(Y("div", { class: "controls" }, MS("Base rate", {
 			min: .001,
 			max: .3,
 			step: .001,
@@ -33401,7 +33408,7 @@ var IS = {
 		})), t), i();
 	},
 	beta(e) {
-		let t = 3, n = 12, r = kS(e, {
+		let t = 3, n = 12, r = AS(e, {
 			height: 160,
 			x: [0, 1],
 			y: [0, 6],
@@ -33414,7 +33421,7 @@ var IS = {
 				t.area(e.xs, e.dens, Z.c1, .3), t.line(e.xs, e.dens, Z.c1, 2);
 			});
 		};
-		e.append(Y("div", { class: "controls" }, jS("Wins", {
+		e.append(Y("div", { class: "controls" }, MS("Wins", {
 			min: 0,
 			max: 30,
 			step: 1,
@@ -33423,7 +33430,7 @@ var IS = {
 			oninput: (e) => {
 				t = e, i();
 			}
-		}), jS("Losses", {
+		}), MS("Losses", {
 			min: 0,
 			max: 30,
 			step: 1,
@@ -33457,7 +33464,7 @@ var IS = {
 		}, e.append(Y("div", { class: "sub" }, "Original sample, mean £" + L.mean(t).toFixed(1)), r, a, i);
 	},
 	gd(e) {
-		let t = .3, n = -2.6, r = [n], i = (e) => e * e, a = kS(e, {
+		let t = .3, n = -2.6, r = [n], i = (e) => e * e, a = AS(e, {
 			height: 170,
 			x: [-3, 3],
 			y: [0, 9],
@@ -33479,7 +33486,7 @@ var IS = {
 			n -= t * 2 * n, r.push(n), s();
 		}, l.onclick = () => {
 			n = -2.6, r = [n], s();
-		}, e.append(Y("div", { class: "controls" }, jS("Learning rate", {
+		}, e.append(Y("div", { class: "controls" }, MS("Learning rate", {
 			min: .05,
 			max: 1.1,
 			step: .05,
@@ -33492,20 +33499,20 @@ var IS = {
 		}), c, l), Y("p", { class: "sub" }, "Try 0.3, then 0.95, then 1.05.")), s();
 	},
 	threshold(e) {
-		let t = .5, n = L.rng(3), r = Array.from({ length: 900 }, () => n.beta(2, 6)), i = Array.from({ length: 100 }, () => n.beta(6, 2.5)), a = Y("div", { class: "stats" }), o = kS(e, {
+		let t = .5, n = L.rng(3), r = Array.from({ length: 900 }, () => n.beta(2, 6)), i = Array.from({ length: 100 }, () => n.beta(6, 2.5)), a = Y("div", { class: "stats" }), o = AS(e, {
 			height: 150,
 			x: [0, 1],
 			y: [0, .2],
 			xlabel: "Score",
 			ylabel: "Share",
 			yfmt: (e) => X.pct(e, 0)
-		}), s = AS(r, 0, 1, 30), c = AS(i, 0, 1, 30), l = () => {
+		}), s = jS(r, 0, 1, 30), c = jS(i, 0, 1, 30), l = () => {
 			let e = r.concat(i), n = r.map(() => 0).concat(i.map(() => 1)), l = L.confusion(e, n, t);
 			o.draw((e) => {
 				e.bars(s.e, s.cnt.map((e) => e / 900), Z.c1, .6), e.bars(c.e, c.cnt.map((e) => e / 100), Z.c2, .7), e.vline(t, Z.signal, "", [0, 0], 2);
-			}), a.replaceChildren(NS("Recall", X.pct(l.rec)), NS("Precision", X.pct(l.prec)));
+			}), a.replaceChildren(PS("Recall", X.pct(l.rec)), PS("Precision", X.pct(l.prec)));
 		};
-		e.append(Y("div", { class: "controls" }, jS("Threshold", {
+		e.append(Y("div", { class: "controls" }, MS("Threshold", {
 			min: .05,
 			max: .95,
 			step: .01,
@@ -33534,7 +33541,7 @@ var IS = {
 			Z.c1,
 			Z.c2,
 			Z.c3
-		], o = -1, s = kS(e, {
+		], o = -1, s = AS(e, {
 			height: 200,
 			x: [0, 1],
 			y: [0, 1],
@@ -33576,7 +33583,7 @@ var IS = {
 			L.update(r, e, i).forEach((e, t) => i[t] = e), c();
 		}, e.append(Y("p", { class: "sub" }, "Drag a centre. Points recolour to their nearest centre."), l), c();
 	}
-}, LS = [
+}, RS = [
 	{
 		year: 1662,
 		title: "Bills of Mortality",
@@ -33637,7 +33644,7 @@ var IS = {
 		title: "Q-learning",
 		text: "Chris Watkins introduces Q-learning in his PhD thesis, learning values of actions from experience alone."
 	}
-], RS = [
+], zS = [
 	"High card",
 	"One pair",
 	"Two pair",
@@ -33647,24 +33654,24 @@ var IS = {
 	"Full house",
 	"Four of a kind",
 	"Straight flush"
-], zS = 16 ** 5;
-function BS(e) {
+], BS = 16 ** 5;
+function VS(e) {
 	for (let t = 12; t >= 4; t--) {
 		let n = 31 << t - 4;
 		if ((e & n) === n) return t;
 	}
 	return (e & 4111) == 4111 ? 3 : -1;
 }
-var VS = (e, t) => {
+var HS = (e, t) => {
 	let n = 0;
 	for (let e = 0; e < 5; e++) n = n * 16 + (t[e] ?? 0);
-	return e * zS + n;
+	return e * BS + n;
 };
-function HS(e, t, n = []) {
+function US(e, t, n = []) {
 	for (let r = 12; r >= 0 && n.length < t; r--) e & 1 << r && n.push(r);
 	return n;
 }
-function US(e) {
+function WS(e) {
 	let t = Array(13).fill(0), n = [
 		0,
 		0,
@@ -33682,26 +33689,26 @@ function US(e) {
 	}
 	let a = r.findIndex((e) => e >= 5);
 	if (a >= 0) {
-		let e = BS(n[a]);
-		if (e >= 0) return VS(8, [e]);
+		let e = VS(n[a]);
+		if (e >= 0) return HS(8, [e]);
 	}
 	let o = -1, s = [], c = [];
 	for (let e = 12; e >= 0; e--) t[e] === 4 ? o = e : t[e] === 3 ? s.push(e) : t[e] === 2 && c.push(e);
-	if (o >= 0) return VS(7, [o, ...HS(i & ~(1 << o), 1)]);
+	if (o >= 0) return HS(7, [o, ...US(i & ~(1 << o), 1)]);
 	if (s.length && (s.length > 1 || c.length)) {
 		let e = Math.max(s[1] ?? -1, c[0] ?? -1);
-		return VS(6, [s[0], e]);
+		return HS(6, [s[0], e]);
 	}
-	if (a >= 0) return VS(5, HS(n[a], 5));
-	let l = BS(i);
-	return l >= 0 ? VS(4, [l]) : s.length ? VS(3, [s[0], ...HS(i & ~(1 << s[0]), 2)]) : c.length >= 2 ? VS(2, [
+	if (a >= 0) return HS(5, US(n[a], 5));
+	let l = VS(i);
+	return l >= 0 ? HS(4, [l]) : s.length ? HS(3, [s[0], ...US(i & ~(1 << s[0]), 2)]) : c.length >= 2 ? HS(2, [
 		c[0],
 		c[1],
-		...HS(i & ~(1 << c[0]) & ~(1 << c[1]), 1)
-	]) : c.length ? VS(1, [c[0], ...HS(i & ~(1 << c[0]), 3)]) : VS(0, HS(i, 5));
+		...US(i & ~(1 << c[0]) & ~(1 << c[1]), 1)
+	]) : c.length ? HS(1, [c[0], ...US(i & ~(1 << c[0]), 3)]) : HS(0, US(i, 5));
 }
-var WS = (e) => Math.floor(e / zS);
-function GS(e, t) {
+var GS = (e) => Math.floor(e / BS);
+function KS(e, t) {
 	let n = [], r = [], i = (a) => {
 		if (r.length === t) {
 			n.push(r.slice());
@@ -33711,26 +33718,26 @@ function GS(e, t) {
 	};
 	return i(0), n;
 }
-function KS(e) {
-	let t = WS(e);
-	return t === 8 && Math.floor(e / 16 ** 4) % 16 == 12 ? "Royal flush" : RS[t];
-}
 function qS(e) {
+	let t = GS(e);
+	return t === 8 && Math.floor(e / 16 ** 4) % 16 == 12 ? "Royal flush" : zS[t];
+}
+function JS(e) {
 	let t = -1, n = [];
-	for (let r of GS(e, 5)) {
-		let e = US(r);
+	for (let r of KS(e, 5)) {
+		let e = WS(r);
 		e > t && (t = e, n = r);
 	}
 	return {
 		value: t,
-		category: WS(t),
-		name: KS(t),
+		category: GS(t),
+		name: qS(t),
 		five: n
 	};
 }
 //#endregion
 //#region src/poker/game.ts
-var JS = class {
+var YS = class {
 	players;
 	button;
 	sb;
@@ -33906,16 +33913,16 @@ var JS = class {
 			this.street = "showdown";
 			let t = /* @__PURE__ */ new Map();
 			for (let n of e) {
-				let e = US([...n.hole, ...this.board]);
+				let e = WS([...n.hole, ...this.board]);
 				t.set(n.id, e), this.events.push({
 					type: "show",
 					id: n.id,
 					hole: n.hole.slice(),
 					value: e,
-					name: KS(e)
+					name: qS(e)
 				});
 			}
-			this.pots = YS(this.players);
+			this.pots = XS(this.players);
 			let n = this.players.length, r = (e) => (this.players.find((t) => t.id === e).seat - this.button - 1 + n) % n;
 			for (let e of this.pots) {
 				let n = Math.max(...e.eligible.map((e) => t.get(e)));
@@ -33923,7 +33930,7 @@ var JS = class {
 				let i = Math.floor(e.amount / e.winners.length), a = e.amount - i * e.winners.length;
 				for (let t of e.winners) {
 					let r = this.players.find((e) => e.id === t);
-					this.pay(r, i + +(a-- > 0), e.amount, KS(n));
+					this.pay(r, i + +(a-- > 0), e.amount, qS(n));
 				}
 			}
 		}
@@ -33961,7 +33968,7 @@ var JS = class {
 		};
 	}
 };
-function YS(e) {
+function XS(e) {
 	let t = [...new Set(e.map((e) => e.committed).filter((e) => e > 0))].sort((e, t) => e - t), n = [], r = 0;
 	for (let i of t) {
 		let t = e.reduce((e, t) => e + Math.min(t.committed, i) - Math.min(t.committed, r), 0), a = e.filter((e) => !e.folded && e.committed >= i).map((e) => e.id), o = n[n.length - 1];
@@ -33975,12 +33982,12 @@ function YS(e) {
 }
 //#endregion
 //#region src/poker/odds.ts
-var XS = (e) => {
+var ZS = (e) => {
 	let t = new Set(e);
 	return $_().filter((e) => !t.has(e));
-}, ZS = (e, t) => e / (t + e);
-function QS(e, t, n, r, i, a = 0) {
-	let o = XS([...e, ...t]), s = 5 - t.length, c = 0, l = [], u = [
+}, QS = (e, t) => e / (t + e);
+function $S(e, t, n, r, i, a = 0) {
+	let o = ZS([...e, ...t]), s = 5 - t.length, c = 0, l = [], u = [
 		...e,
 		...t,
 		...Array(s).fill(0)
@@ -33992,9 +33999,9 @@ function QS(e, t, n, r, i, a = 0) {
 			[o[e], o[t]] = [o[t], o[e]];
 		}
 		for (let e = 0; e < s; e++) u[u.length - s + e] = o[2 * n + e];
-		let d = o.slice(2 * n, r), f = US(u), p = 1, m = !1;
+		let d = o.slice(2 * n, r), f = WS(u), p = 1, m = !1;
 		for (let e = 0; e < n && !m; e++) {
-			let n = US([
+			let n = WS([
 				o[2 * e],
 				o[2 * e + 1],
 				...t,
@@ -34014,7 +34021,7 @@ function QS(e, t, n, r, i, a = 0) {
 }
 //#endregion
 //#region src/poker/bots.ts
-var $S = {
+var eC = {
 	mathematician: {
 		entry: 1,
 		margin: .02,
@@ -34056,7 +34063,7 @@ var $S = {
 		noise: .15
 	}
 };
-function eC(e, t = {}) {
+function tC(e, t = {}) {
 	for (let n of e) {
 		if (n.type !== "action") continue;
 		let e = t[n.id] ??= {
@@ -34069,7 +34076,7 @@ function eC(e, t = {}) {
 	}
 	return t;
 }
-var tC = class {
+var nC = class {
 	id;
 	personality;
 	style;
@@ -34077,21 +34084,21 @@ var tC = class {
 	seen = {};
 	trials;
 	constructor(e, t, n, r = 300) {
-		this.id = e, this.personality = t, this.style = { ...$S[t] }, this.rng = n, this.trials = r;
+		this.id = e, this.personality = t, this.style = { ...eC[t] }, this.rng = n, this.trials = r;
 	}
 	observe(e) {
-		eC(e.filter((e) => e.type !== "action" || e.id !== this.id), this.seen);
+		tC(e.filter((e) => e.type !== "action" || e.id !== this.id), this.seen);
 	}
 	decide(e) {
 		let t = e.view(this.id), n = t.legal;
 		if (!n || t.toAct !== this.id) throw Error(`${this.id} is not to act`);
-		let r = t.players.find((e) => e.id === this.id), i = r.hole, a = t.players.filter((e) => e.id !== this.id && !e.folded), o = this.adjusted(a.map((e) => e.id)), s = QS(i, t.board, a.length, this.trials, this.rng).equity, c = Math.min(1, Math.max(0, s + o.noise * aC(this.rng))), l = c / (1 / (a.length + 1)), u = r.committed + n.call, d = t.players.reduce((e, t) => e + (t.id === this.id ? t.committed : Math.min(t.committed, u)), 0), f = ZS(n.call, d), p = (e) => rC(n, t.betLevel + Math.round(e * (d + n.call))), m = (e, t) => ({
+		let r = t.players.find((e) => e.id === this.id), i = r.hole, a = t.players.filter((e) => e.id !== this.id && !e.folded), o = this.adjusted(a.map((e) => e.id)), s = $S(i, t.board, a.length, this.trials, this.rng).equity, c = Math.min(1, Math.max(0, s + o.noise * oC(this.rng))), l = c / (1 / (a.length + 1)), u = r.committed + n.call, d = t.players.reduce((e, t) => e + (t.id === this.id ? t.committed : Math.min(t.committed, u)), 0), f = QS(n.call, d), p = (e) => iC(n, t.betLevel + Math.round(e * (d + n.call))), m = (e, t) => ({
 			action: e,
 			equity: c,
 			potOdds: n.check ? 0 : f,
 			reason: t
 		});
-		return n.raise && l >= o.value ? m(iC(t.betLevel, p(o.size)), "strong hand: bet for value") : n.raise && this.rng() < o.bluff && (t.street !== "preflop" || l > .5) ? m(iC(t.betLevel, p(o.size * 1.2)), "bluff") : n.check ? m({ type: "check" }, "free card") : t.street === "preflop" && l < o.entry && n.call > e.bb / 2 ? m({ type: "fold" }, "hand below entry standard") : c >= f + o.margin ? m({ type: "call" }, `equity ${nC(c)} beats pot odds ${nC(f)}`) : m({ type: "fold" }, `equity ${nC(c)} below pot odds ${nC(f)}`);
+		return n.raise && l >= o.value ? m(aC(t.betLevel, p(o.size)), "strong hand: bet for value") : n.raise && this.rng() < o.bluff && (t.street !== "preflop" || l > .5) ? m(aC(t.betLevel, p(o.size * 1.2)), "bluff") : n.check ? m({ type: "check" }, "free card") : t.street === "preflop" && l < o.entry && n.call > e.bb / 2 ? m({ type: "fold" }, "hand below entry standard") : c >= f + o.margin ? m({ type: "call" }, `equity ${rC(c)} beats pot odds ${rC(f)}`) : m({ type: "fold" }, `equity ${rC(c)} below pot odds ${rC(f)}`);
 	}
 	adjusted(e) {
 		if (this.personality !== "adaptive") return this.style;
@@ -34108,20 +34115,20 @@ var tC = class {
 			bluff: Math.min(.4, this.style.bluff + .5 * Math.max(0, a - .35))
 		};
 	}
-}, nC = (e) => (e * 100).toFixed(0) + "%";
-function rC(e, t) {
+}, rC = (e) => (e * 100).toFixed(0) + "%";
+function iC(e, t) {
 	return Math.max(e.minTo, Math.min(e.maxTo, t));
 }
-var iC = (e, t) => ({
+var aC = (e, t) => ({
 	type: e ? "raise" : "bet",
 	to: t
 });
-function aC(e) {
+function oC(e) {
 	return Math.sqrt(-2 * Math.log(1 - e())) * Math.cos(2 * Math.PI * e());
 }
 //#endregion
 //#region src/poker/session.ts
-var oC = [
+var sC = [
 	{
 		id: "ada",
 		name: "Ada",
@@ -34153,11 +34160,11 @@ var oC = [
 		personality: "beginner"
 	}
 ];
-function sC(e, t) {
+function cC(e, t) {
 	let n = e.legal(), r = e.players.find((e) => e.id === t).committed + n.call, i = e.players.reduce((e, n) => e + (n.id === t ? n.committed : Math.min(n.committed, r)), 0);
-	return ZS(n.call, i);
+	return QS(n.call, i);
 }
-var cC = class {
+var lC = class {
 	stacks = {};
 	bots = {};
 	order;
@@ -34178,13 +34185,13 @@ var cC = class {
 	coachRng;
 	advised = null;
 	constructor(e) {
-		this.sb = e.sb ?? 5, this.bb = e.bb ?? 10, this.buyIn = e.buyIn ?? 1e3, this.rng = Z_(e.seed), this.coachRng = Z_(e.seed ^ 2654435769), this.order = ["you", ...oC.map((e) => e.id)], this.stacks.you = e.you > 0 ? e.you : this.buyIn;
-		for (let t of oC) this.stacks[t.id] = this.buyIn, this.bots[t.id] = new tC(t.id, t.personality, Z_(e.seed + t.id.length * 7919 + t.id.charCodeAt(0)), e.trials ?? 300);
+		this.sb = e.sb ?? 5, this.bb = e.bb ?? 10, this.buyIn = e.buyIn ?? 1e3, this.rng = Z_(e.seed), this.coachRng = Z_(e.seed ^ 2654435769), this.order = ["you", ...sC.map((e) => e.id)], this.stacks.you = e.you > 0 ? e.you : this.buyIn;
+		for (let t of sC) this.stacks[t.id] = this.buyIn, this.bots[t.id] = new nC(t.id, t.personality, Z_(e.seed + t.id.length * 7919 + t.id.charCodeAt(0)), e.trials ?? 300);
 	}
 	deal() {
 		if (this.hand && !this.hand.over) throw Error("the hand is still running");
 		for (let e of this.order) this.stacks[e] <= 0 && (this.stacks[e] = this.buyIn, e === "you" && this.rebuys++);
-		return this.before = { ...this.stacks }, this.hand = new JS({
+		return this.before = { ...this.stacks }, this.hand = new YS({
 			players: this.order.map((e) => ({
 				id: e,
 				stack: this.stacks[e]
@@ -34202,7 +34209,7 @@ var cC = class {
 		let t = this.hand;
 		if (!t || !this.yourTurn) return null;
 		if (this.advised) return this.advised;
-		let n = t.players.find((e) => e.id === "you"), r = t.legal(), i = t.inHand.length - 1, a = QS(n.hole, t.board, i, e, this.coachRng).equity, o = r.call > 0 ? sC(t, "you") : 0;
+		let n = t.players.find((e) => e.id === "you"), r = t.legal(), i = t.inHand.length - 1, a = $S(n.hole, t.board, i, e, this.coachRng).equity, o = r.call > 0 ? cC(t, "you") : 0;
 		return this.advised = {
 			equity: a,
 			potOdds: o,
@@ -34232,16 +34239,16 @@ var cC = class {
 		for (let t of Object.values(this.bots)) t.observe(e.events);
 		this.button = (this.button + 1) % this.order.length, this.handNo++;
 	}
-}, lC = {
+}, uC = {
 	you: "You",
-	...Object.fromEntries(oC.map((e) => [e.id, e.name]))
-}, uC = Object.fromEntries(oC.map((e) => [e.id, e.title])), dC = (e) => (e * 100).toFixed(0) + "%", fC = {
+	...Object.fromEntries(sC.map((e) => [e.id, e.name]))
+}, dC = Object.fromEntries(sC.map((e) => [e.id, e.title])), fC = (e) => (e * 100).toFixed(0) + "%", pC = {
 	c: "♣",
 	d: "♦",
 	h: "♥",
 	s: "♠"
-}, pC = (e) => e.map((e) => X_(e).replace("T", "10").replace(/[cdhs]$/, (e) => fC[e])).join(" ");
-function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
+}, mC = (e) => e.map((e) => X_(e).replace("T", "10").replace(/[cdhs]$/, (e) => pC[e])).join(" ");
+function hC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 	let o = i("#pokerHud"), s = null, c = null, l = [], u = 0, d = {
 		good: 0,
 		total: 0,
@@ -34257,7 +34264,7 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 	function m() {
 		if (s || !e.sitAtTable()) return !1;
 		let n = p();
-		return s = new cC({
+		return s = new lC({
 			seed: (Date.now() ^ t().seed) >>> 0,
 			you: n.chips
 		}), l = [], d = {
@@ -34297,14 +34304,14 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 	}
 	function v(e, t) {
 		let n = t.type === "bet" || t.type === "raise" ? `${t.type}s to ${t.to}` : t.type === "call" ? "calls" : t.type === "check" ? "checks" : "folds";
-		l.unshift(`${lC[e]} ${n}`), l.length = Math.min(l.length, 5);
+		l.unshift(`${uC[e]} ${n}`), l.length = Math.min(l.length, 5);
 	}
 	function y(e) {
 		!s || !s.yourTurn || (s.act(e), v("you", e), S(), _());
 	}
 	function b() {
 		let e = s.hand, t = p(), r = s.lastNet.you || 0;
-		for (let t of e.events) t.type === "win" && l.unshift(`${lC[t.id]} wins ${t.amount}${t.name ? " with " + t.name.toLowerCase() : ""}`);
+		for (let t of e.events) t.type === "win" && l.unshift(`${uC[t.id]} wins ${t.amount}${t.name ? " with " + t.name.toLowerCase() : ""}`);
 		l.length = Math.min(l.length, 6), t.chips = s.stacks.you, t.hands++, r > 0 && t.won++, t.good += s.quality.good - d.good, t.total += s.quality.total - d.total, t.rebuys += s.rebuys - d.rebuys, d = {
 			good: s.quality.good,
 			total: s.quality.total,
@@ -34334,8 +34341,8 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 		e.pokerTable?.render(x());
 		let c = s.order.map((e) => {
 			let t = r.players.find((t) => t.id === e);
-			return a("div", { class: "ps" + (t.folded ? " out" : "") + (r.toAct === e ? " turn" : "") }, a("span", { class: "pn" }, lC[e], e === "you" ? "" : a("small", {}, uC[e])), a("span", { class: "pc" }, t.hole && e !== "you" ? pC(t.hole) : ""), a("span", { class: "pst" }, String(t.stack)), a("span", { class: "pb" }, t.bet ? String(t.bet) : t.folded ? "fold" : t.allIn ? "all-in" : ""));
-		}), d = i.hole && r.board.length >= 3 ? qS([...i.hole, ...r.board]).name : "", f = a("div", { class: "pk" }, `Chance Club · hand ${s.handNo + +!n.over} · blinds ${s.sb}/${s.bb} · virtual chips`), m = a("div", { class: "pboard" }, a("span", {}, "Board ", a("b", {}, r.board.length ? pC(r.board) : "—")), a("span", {}, "Pot ", a("b", {}, String(r.pot)))), _ = a("div", { class: "pmine" }, "Your cards ", a("b", {}, pC(i.hole)), d ? a("span", { class: "d" }, " · " + d) : ""), v = [
+			return a("div", { class: "ps" + (t.folded ? " out" : "") + (r.toAct === e ? " turn" : "") }, a("span", { class: "pn" }, uC[e], e === "you" ? "" : a("small", {}, dC[e])), a("span", { class: "pc" }, t.hole && e !== "you" ? mC(t.hole) : ""), a("span", { class: "pst" }, String(t.stack)), a("span", { class: "pb" }, t.bet ? String(t.bet) : t.folded ? "fold" : t.allIn ? "all-in" : ""));
+		}), d = i.hole && r.board.length >= 3 ? JS([...i.hole, ...r.board]).name : "", f = a("div", { class: "pk" }, `Chance Club · hand ${s.handNo + +!n.over} · blinds ${s.sb}/${s.bb} · virtual chips`), m = a("div", { class: "pboard" }, a("span", {}, "Board ", a("b", {}, r.board.length ? mC(r.board) : "—")), a("span", {}, "Pot ", a("b", {}, String(r.pot)))), _ = a("div", { class: "pmine" }, "Your cards ", a("b", {}, mC(i.hole)), d ? a("span", { class: "d" }, " · " + d) : ""), v = [
 			f,
 			a("div", { class: "pseats" }, ...c),
 			m,
@@ -34348,7 +34355,7 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 		}, "Next hand"));
 		else if (s.yourTurn) {
 			let e = n.legal(), t = s.advice();
-			if (v.push(a("div", { class: "pcoach" }, t.verdict === "free" ? `Checking is free. Your equity against ${n.inHand.length - 1} random hands: ${dC(t.equity)}.` : `To call ${t.call}: you need ${dC(t.potOdds)} equity (pot odds). Your equity against ${n.inHand.length - 1} random hands: ${dC(t.equity)}. ${t.verdict === "call" ? "Calling pays in the long run." : "Folding is the sound play."}`)), b.append(a("button", {
+			if (v.push(a("div", { class: "pcoach" }, t.verdict === "free" ? `Checking is free. Your equity against ${n.inHand.length - 1} random hands: ${fC(t.equity)}.` : `To call ${t.call}: you need ${fC(t.potOdds)} equity (pot odds). Your equity against ${n.inHand.length - 1} random hands: ${fC(t.equity)}. ${t.verdict === "call" ? "Calling pays in the long run." : "Folding is the sound play."}`)), b.append(a("button", {
 				class: "btn ghost",
 				type: "button",
 				onclick: () => y({ type: "fold" })
@@ -34379,9 +34386,16 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 						type: t,
 						to: u >= e.maxTo || u < e.minTo ? e.maxTo : u
 					})
-				}, t === "bet" ? "Bet" : "Raise to"));
+				}, t === "bet" ? "Bet" : "Raise to")), b.append(a("button", {
+					class: "btn",
+					type: "button",
+					onclick: () => y({
+						type: t,
+						to: e.maxTo
+					})
+				}, `All-in ${e.maxTo}`));
 			}
-		} else v.push(a("div", { class: "pcoach" }, `${lC[r.toAct] ?? ""} is thinking…`));
+		} else v.push(a("div", { class: "pcoach" }, `${uC[r.toAct] ?? ""} is thinking…`));
 		l.length && v.push(a("div", { class: "plog" }, ...l.map((e) => a("div", {}, e))));
 		let S = p();
 		v.push(a("div", { class: "pq" }, `Decision quality ${S.total ? Math.round(100 * S.good / S.total) + "%" : "—"} (${S.good}/${S.total}) · hands ${S.hands}`)), b.append(a("button", {
@@ -34392,6 +34406,8 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 	}
 	return addEventListener("keydown", (e) => {
 		s && e.code === "Escape" && h();
+	}), e.onStandUp(() => {
+		s && h();
 	}), {
 		start: m,
 		leave: h,
@@ -34400,20 +34416,20 @@ function mC({ World: e, getSave: t, persist: n, toast: r, $: i, h: a }) {
 }
 //#endregion
 //#region src/legacy/app.js
-var hC = [
+var gC = [
 	"bank",
 	"claw",
 	"boot",
 	"rent",
 	"camera",
 	"docks"
-], gC = [
+], _C = [
 	[0, "Intern"],
 	[3, "Junior Analyst"],
 	[7, "Analyst"],
 	[11, "Senior Analyst"],
 	[15, "Chief Data Officer"]
-], _C = [
+], vC = [
 	[
 		"Foundations",
 		"Workshop Alley",
@@ -34474,7 +34490,7 @@ var hC = [
 		"Full pipeline",
 		"The Great Gridlock"
 	]
-], vC = {
+], yC = {
 	key: "datapolis.save.v1",
 	blank() {
 		let e = () => Math.random().toString(36).slice(2, 10);
@@ -34511,7 +34527,7 @@ var hC = [
 			localStorage.setItem(this.key, JSON.stringify(e));
 		} catch {}
 	}
-}, yC = {
+}, bC = {
 	events: [],
 	track(e, t = {}) {
 		Q.settings.analytics && this.events.push({
@@ -34520,50 +34536,50 @@ var hC = [
 			t: Date.now()
 		});
 	}
-}, Q = vC.load(), bC = () => vC.save(Q), xC = (e) => FS.find((t) => t.id === e), SC = (e) => Od.find((t) => t.id === e), CC = () => Object.values(Q.cases).reduce((e, t) => e + (t.stars || 0), 0), wC = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), TC = () => {
-	let e = wC(), t = 0;
+}, Q = yC.load(), xC = () => yC.save(Q), SC = (e) => IS.find((t) => t.id === e), CC = (e) => Od.find((t) => t.id === e), wC = () => Object.values(Q.cases).reduce((e, t) => e + (t.stars || 0), 0), TC = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), EC = () => {
+	let e = TC(), t = 0;
 	for (let n of e) t = t * 31 + n.charCodeAt(0) >>> 0;
 	return {
-		id: hC[t % hC.length],
+		id: gC[t % gC.length],
 		seed: t
 	};
-}, EC = (e) => {
+}, DC = (e) => {
 	let t = 2166136261;
 	for (let n of e) t ^= n.charCodeAt(0), t = Math.imul(t, 16777619) >>> 0;
 	return t;
-}, DC = null;
-function OC(e) {
+}, OC = null;
+function kC(e) {
 	let t = J("#toast");
-	t.textContent = e, t.classList.add("on"), clearTimeout(DC), DC = setTimeout(() => t.classList.remove("on"), 2800);
-}
-function kC() {
-	let e = CC(), t = gC[0][1];
-	gC.forEach(([n, r]) => {
-		e >= n && (t = r);
-	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = FS.length * 3, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
-	let n = gC.find(([t]) => t > e), r = [...gC].reverse().find(([t]) => t <= e);
-	J("#rankFill").style.width = (n ? (e - r[0]) / (n[0] - r[0]) * 100 : 100) + "%", J("#findCount").textContent = (Q.finds || []).length, q.setHealth?.(Object.fromEntries(Od.map((e) => [e.id, nw(e.id)])));
+	t.textContent = e, t.classList.add("on"), clearTimeout(OC), OC = setTimeout(() => t.classList.remove("on"), 2800);
 }
 function AC() {
-	return hC.map(xC).find((e) => !Q.cases[e.id]);
+	let e = wC(), t = _C[0][1];
+	_C.forEach(([n, r]) => {
+		e >= n && (t = r);
+	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = IS.length * 3, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
+	let n = _C.find(([t]) => t > e), r = [..._C].reverse().find(([t]) => t <= e);
+	J("#rankFill").style.width = (n ? (e - r[0]) / (n[0] - r[0]) * 100 : 100) + "%", J("#findCount").textContent = (Q.finds || []).length, q.setHealth?.(Object.fromEntries(Od.map((e) => [e.id, rw(e.id)])));
 }
 function jC() {
+	return gC.map(SC).find((e) => !Q.cases[e.id]);
+}
+function MC() {
 	let e = J("#objText");
 	if ($ && $.field && $.field.started && !$.field.done && $.fieldStep) {
 		let t = q.fieldTarget?.(), n = q.player, r = t && n ? Math.round(Math.hypot(n.position.x - t[0], n.position.z - t[1])) : 0;
 		q.setObjective?.(null), J("#objTag").textContent = `Field work · Case ${$.c.no}`, e.replaceChildren(Y("b", {}, $.fieldStep.title), Y("br"), $.fieldStep.objective + " ", t ? Y("span", { class: "d" }, `${r} m`) : "");
 		return;
 	}
-	let t = AC();
+	let t = jC();
 	if (!t) {
 		q.setObjective?.(null), J("#objTag").textContent = "All cases closed", e.textContent = "Replay for three stars, hunt Data Cards, or try the Daily Case in your journal.";
 		return;
 	}
 	q.setObjective?.(t.id);
-	let n = SC(t.district), r = q.player, i = q.citizens[t.id], a = r && i ? Math.round(Math.hypot(r.position.x - i.pos[0], r.position.z - i.pos[1])) : 0;
+	let n = CC(t.district), r = q.player, i = q.citizens[t.id], a = r && i ? Math.round(Math.hypot(r.position.x - i.pos[0], r.position.z - i.pos[1])) : 0;
 	J("#objTag").textContent = `Case ${t.no} · ${t.topic}`, e.replaceChildren(Y("b", {}, t.title), Y("br"), `Find ${t.citizen} at ${n.name} `, Y("span", { class: "d" }, `${a} m`));
 }
-function MC(e, t = {}) {
+function NC(e, t = {}) {
 	let n = e.getContext("2d"), r = e.width, i = e.height, a = Nd.x0 - 8, o = Nd.z0 - 8, s = Math.min(r / (112 - a), i / (96 - o)), c = (r - (112 - a) * s) / 2, l = (i - (96 - o) * s) / 2, u = (e) => c + (e - a) * s, d = (e) => l + (e - o) * s;
 	n.fillStyle = "#16233a", n.fillRect(0, 0, r, i), n.fillStyle = "#9aa58f", n.globalAlpha = .25, n.fillRect(u(Nd.x0), d(Nd.z0), (Nd.x1 - Nd.x0) * s, (Nd.z1 - Nd.z0) * s), n.globalAlpha = 1, n.fillStyle = "#2f6d96", n.fillRect(u(a), d(74), (112 - a) * s, 22 * s), n.fillRect(u(Pd.x0), d(Pd.z0), (112 - Pd.x0) * s, (Pd.z1 - Pd.z0) * s), Rd.forEach((e) => {
 		if (!(e.kind !== "park" && e.kind !== "hospital") && (n.fillStyle = e.color, n.globalAlpha = .8, n.fillRect(u(e.x0), d(e.z0), (e.x1 - e.x0) * s, (e.z1 - e.z0) * s), n.globalAlpha = 1, e.kind === "hospital")) {
@@ -34572,7 +34588,7 @@ function MC(e, t = {}) {
 			n.fillRect(t - 3 * i, r - i, 6 * i, 2 * i), n.fillRect(t - i, r - 3 * i, 2 * i, 6 * i);
 		}
 	}), n.fillStyle = "#56627a", kd.forEach((e) => n.fillRect(u(e.x0), d(e.z - 9 / 2), (e.x1 - e.x0) * s, 9 * s)), Ad.forEach((e) => n.fillRect(u(e.x - 9 / 2), d(e.z0), 9 * s, (e.z1 - e.z0) * s)), n.fillStyle = "#d9d2c2", n.beginPath(), n.arc(u(0), d(0), 21 * s, 0, 7), n.fill(), n.fillStyle = "#ff8a3d", [101].forEach((e) => n.fillRect(u(e) - 2, d(-6), 4, 12 * s)), Od.forEach((e) => {
-		let i = xC(e.caseId), a = Q.cases[e.caseId];
+		let i = SC(e.caseId), a = Q.cases[e.caseId];
 		n.fillStyle = "#" + new P(e.pal[0]).getHexString(), n.globalAlpha = .9, n.fillRect(u(e.x - e.rx), d(e.z - e.rz), e.rx * 2 * s, e.rz * 2 * s), n.globalAlpha = 1;
 		let o = q.citizens[i.id];
 		o && (n.fillStyle = a ? "#ffc531" : {
@@ -34606,15 +34622,15 @@ function MC(e, t = {}) {
 		iz: (e) => o + (e - l) / s
 	};
 }
-var NC = J("#overlay");
-function PC(e, t = !1) {
-	NC.replaceChildren(e), NC.className = t ? "center" : "", NC.hidden = !1, q.S.paused = !0, q.S.keys = {};
-}
-function FC() {
-	NC.hidden = !0, NC.replaceChildren(), q.S.paused = !1, q.S.talking && q.endTalk?.(), J("#scene").focus();
+var PC = J("#overlay");
+function FC(e, t = !1) {
+	PC.replaceChildren(e), PC.className = t ? "center" : "", PC.hidden = !1, q.S.paused = !0, q.S.keys = {};
 }
 function IC() {
-	PC(Y("div", {
+	PC.hidden = !0, PC.replaceChildren(), q.S.paused = !1, q.S.talking && q.endTalk?.(), J("#scene").focus();
+}
+function LC() {
+	FC(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true",
@@ -34625,14 +34641,14 @@ function IC() {
 		id: "startShift",
 		onclick: () => {
 			if (q.audio?.unlock(), Q.intro) {
-				FC();
+				IC();
 				return;
 			}
-			LC(!0);
+			RC(!0);
 		}
 	}, Q.intro ? "Back to the city" : "Choose your character"))), !0);
 }
-function LC(e = !1) {
+function RC(e = !1) {
 	let t = q.playerChoices || [], n = Q.character || q.playerCharacter || "analyst", r = Y("button", {
 		class: "btn primary",
 		type: "button",
@@ -34667,12 +34683,12 @@ function LC(e = !1) {
 			r.disabled = !1, i(), o.textContent = "That character could not be loaded. Try another, or try again.";
 			return;
 		}
-		Q.character = n, e && (Q.intro = !0), bC(), FC(), e && sw({
+		Q.character = n, e && (Q.intro = !0), xC(), IC(), e && cw({
 			kicker: "First shift",
 			title: "Follow the yellow beam to your first citizen",
 			icon: "!"
 		});
-	}, PC(Y("div", {
+	}, FC(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true",
@@ -34684,10 +34700,10 @@ function LC(e = !1) {
 	}, ...a), o, Y("div", { class: "controls" }, r, e ? null : Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: FC
+		onclick: IC
 	}, "Cancel"))), !0);
 }
-function RC(e, { required: t, onDone: n } = {}) {
+function zC(e, { required: t, onDone: n } = {}) {
 	let r = e.concept, i = !t, a = Y("button", {
 		class: "btn primary",
 		type: "button",
@@ -34700,7 +34716,7 @@ function RC(e, { required: t, onDone: n } = {}) {
 			id: "chk-" + n
 		}, Y("span", {}, e.t));
 		return c.onclick = () => {
-			s.forEach((e) => e.disabled = !0), c.classList.add(e.ok ? "ok" : "bad"), e.ok || s[r.check.options.findIndex((e) => e.ok)].classList.add("ok"), o.replaceChildren(MS(e.ok ? "ok" : "warn", e.fb)), i = !0, a.disabled = !1, a.textContent = t ? "Start the case" : "Close";
+			s.forEach((e) => e.disabled = !0), c.classList.add(e.ok ? "ok" : "bad"), e.ok || s[r.check.options.findIndex((e) => e.ok)].classList.add("ok"), o.replaceChildren(NS(e.ok ? "ok" : "warn", e.fb)), i = !0, a.disabled = !1, a.textContent = t ? "Start the case" : "Close";
 		}, c;
 	}), c = Y("div", { class: "card" }), l = Y("div", {
 		class: "modal wide",
@@ -34708,15 +34724,15 @@ function RC(e, { required: t, onDone: n } = {}) {
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "CONCEPT CARD · " + e.topic.toUpperCase()), Y("h1", {}, r.title), Y("p", { class: "lede" }, r.text), c, Y("div", { class: "eyebrow" }, "Quick check"), Y("p", { class: "lede" }, r.check.q), Y("div", { class: "opts" }, s), o, Y("div", { class: "controls" }, a));
 	a.onclick = () => {
-		i && (Q.codex.includes(r.id) || (Q.codex.push(r.id), bC()), n ? n() : FC());
-	}, PC(l, !0), IS[r.demo](c);
+		i && (Q.codex.includes(r.id) || (Q.codex.push(r.id), xC()), n ? n() : IC());
+	}, FC(l, !0), LS[r.demo](c);
 }
-function zC(e, t) {
+function BC(e, t) {
 	let n = Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
-	}, Y("div", {}, Y("span", { class: "pill pass" }, "Analyst Pass")), Y("h1", {}, `${SC(e.district).name} is Analyst Pass content`), Y("p", { class: "lede" }, "Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass."), Y("p", { class: "sub" }, "This prototype opens Pass districts as a free preview. Purchases are not switched on yet."), Y("div", { class: "controls" }, Y("button", {
+	}, Y("div", {}, Y("span", { class: "pill pass" }, "Analyst Pass")), Y("h1", {}, `${CC(e.district).name} is Analyst Pass content`), Y("p", { class: "lede" }, "Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass."), Y("p", { class: "sub" }, "This prototype opens Pass districts as a free preview. Purchases are not switched on yet."), Y("div", { class: "controls" }, Y("button", {
 		class: "btn",
 		type: "button",
 		disabled: !0
@@ -34725,18 +34741,18 @@ function zC(e, t) {
 		type: "button",
 		id: "passContinue",
 		onclick: () => {
-			Q.passAck = !0, bC(), yC.track("pack_previewed", { district: e.district }), t();
+			Q.passAck = !0, xC(), bC.track("pack_previewed", { district: e.district }), t();
 		}
 	}, "Continue the preview")));
-	yC.track("paywall_viewed", { district: e.district }), PC(n, !0);
+	bC.track("paywall_viewed", { district: e.district }), FC(n, !0);
 }
 var $ = null;
-function BC(e, { daily: t } = {}) {
-	let n = xC(e);
+function VC(e, { daily: t } = {}) {
+	let n = SC(e);
 	if (!n) return;
-	if (n.tier === "pass" && !Q.passAck) return zC(n, () => BC(e, { daily: t }));
-	let r = Q.cases[e] && Q.cases[e].plays || 0, i = t ? TC().seed : Q.seed + EC(e) + r * 7919 >>> 0, a = n.gen(L.rng(i));
-	a.seed = i, ZC(), $ = {
+	if (n.tier === "pass" && !Q.passAck) return BC(n, () => VC(e, { daily: t }));
+	let r = Q.cases[e] && Q.cases[e].plays || 0, i = t ? EC().seed : Q.seed + DC(e) + r * 7919 >>> 0, a = n.gen(L.rng(i));
+	a.seed = i, QC(), $ = {
 		c: n,
 		st: a,
 		daily: !!t,
@@ -34748,13 +34764,13 @@ function BC(e, { daily: t } = {}) {
 		hints: 0,
 		hintsByStep: {},
 		ready: !1
-	}, yC.track("case_started", {
+	}, bC.track("case_started", {
 		case: e,
 		daily: !!t
-	}), VC();
+	}), HC();
 }
-function VC() {
-	let { c: e } = $, t = SC(e.district), n = Y("button", {
+function HC() {
+	let { c: e } = $, t = CC(e.district), n = Y("button", {
 		class: "btn ghost close",
 		type: "button",
 		"aria-label": "Leave case",
@@ -34772,29 +34788,29 @@ function VC() {
 		"aria-modal": "true",
 		"aria-label": e.title
 	}, r, i, a, o);
-	n.onclick = () => HC(o), $.idx === -1 ? UC(a, o) : $.idx < e.steps.length ? GC(a, o) : ew(a, o), PC(s), a.scrollTop = 0;
+	n.onclick = () => UC(o), $.idx === -1 ? WC(a, o) : $.idx < e.steps.length ? KC(a, o) : tw(a, o), FC(s), a.scrollTop = 0;
 }
-function HC(e) {
+function UC(e) {
 	if ($.idx >= $.c.steps.length) {
-		tw();
+		nw();
 		return;
 	}
 	e.replaceChildren(Y("span", { class: "grow" }, "Leave this case? Progress inside it will be lost."), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: () => VC()
+		onclick: () => HC()
 	}, "Stay"), Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "confirmLeave",
 		onclick: () => {
-			$ = null, ZC(), FC();
+			$ = null, QC(), IC();
 		}
 	}, "Leave case"));
 }
-function UC(e, t) {
+function WC(e, t) {
 	let { c: n, st: r } = $, i = Q.codex.includes(n.concept.id);
-	e.append(Y("div", { class: "story" }, Y("div", { class: "who" }, n.citizen, " ", Y("span", {}, n.role)), Y("p", {}, "“" + n.story(r) + "”")), Y("div", { class: "stakes" }, n.stakes), Y("div", { class: "eyebrow" }, "You will"), Y("ul", { class: "obj" }, n.objectives.map((e) => Y("li", {}, e))), MS("", `Concept card: <b>${n.concept.title}</b>. ${i ? "You have this in your codex; review it any time." : "You will see it before the first step; it takes about a minute."}`));
+	e.append(Y("div", { class: "story" }, Y("div", { class: "who" }, n.citizen, " ", Y("span", {}, n.role)), Y("p", {}, "“" + n.story(r) + "”")), Y("div", { class: "stakes" }, n.stakes), Y("div", { class: "eyebrow" }, "You will"), Y("ul", { class: "obj" }, n.objectives.map((e) => Y("li", {}, e))), NS("", `Concept card: <b>${n.concept.title}</b>. ${i ? "You have this in your codex; review it any time." : "You will see it before the first step; it takes about a minute."}`));
 	let a = Y("button", {
 		class: "btn primary",
 		type: "button",
@@ -34802,19 +34818,19 @@ function UC(e, t) {
 	}, "Open the case");
 	a.onclick = () => {
 		let e = () => {
-			$.idx = 0, VC();
+			$.idx = 0, HC();
 		};
-		i ? e() : RC(n, {
+		i ? e() : zC(n, {
 			required: !0,
 			onDone: e
 		});
 	}, t.append(i ? Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: () => RC(n, { onDone: () => VC() })
+		onclick: () => zC(n, { onDone: () => HC() })
 	}, "Review concept card") : "", Y("span", { class: "grow" }), a);
 }
-function WC(e, t) {
+function GC(e, t) {
 	return {
 		st: $.st,
 		rng: (e) => L.rng($.st.seed ^ e),
@@ -34840,7 +34856,7 @@ function WC(e, t) {
 		}
 	};
 }
-function GC(e, t) {
+function KC(e, t) {
 	let { c: n } = $, r = n.steps[$.idx];
 	$.ready = !1;
 	let i = Y("div", { style: "display:grid;gap:14px;min-width:0" });
@@ -34867,30 +34883,30 @@ function GC(e, t) {
 	};
 	c.onclick = () => {
 		let e = ($.hintsByStep[$.idx] || 0) + 1;
-		$.hintsByStep[$.idx] = e, $.hints++, yC.track("hint_used", {
+		$.hintsByStep[$.idx] = e, $.hints++, bC.track("hint_used", {
 			case: n.id,
 			step: $.idx,
 			tier: e
 		}), u(), c.textContent = e >= 3 ? "No more hints" : `Hint ${e + 1}/3 (−5 pts)`, c.disabled = e >= 3;
 	}, u();
-	let d = WC(i, () => {
+	let d = GC(i, () => {
 		o.disabled = !1;
 	});
 	o.onclick = () => {
-		yC.track("step_completed", {
+		bC.track("step_completed", {
 			case: n.id,
 			step: $.idx
-		}), $.idx++, VC();
-	}, t.append(c, Y("span", { class: "grow" }), o), r.type === "choice" ? i.append(PS(d, {
+		}), $.idx++, HC();
+	}, t.append(c, Y("span", { class: "grow" }), o), r.type === "choice" ? i.append(FS(d, {
 		key: r.key,
 		label: r.title,
 		prompt: r.prompt,
 		options: r.options,
 		weight: r.weight || 1,
 		onPick: () => d.done()
-	})) : r.type === "widget" ? r.render(i, d) : r.type === "decide" ? QC(i, r, d) : r.type === "field" && (c.hidden = !0, qC(i, r, d));
+	})) : r.type === "widget" ? r.render(i, d) : r.type === "decide" ? $C(i, r, d) : r.type === "field" && (c.hidden = !0, JC(i, r, d));
 }
-function KC() {
+function qC() {
 	return $.field ||= {
 		started: !1,
 		done: !1,
@@ -34898,51 +34914,51 @@ function KC() {
 		quote: ""
 	};
 }
-function qC(e, t, n) {
-	let r = KC();
+function JC(e, t, n) {
+	let r = qC();
 	if (e.append(Y("div", { class: "card" }, Y("div", { class: "eyebrow" }, "Where"), Y("p", { class: "lede" }, t.where))), r.done) {
-		e.append(JC(t), MS("ok", t.doneText || "Field work complete. The data you gathered is in the case file.")), n.done();
+		e.append(YC(t), NS("ok", t.doneText || "Field work complete. The data you gathered is in the case file.")), n.done();
 		return;
 	}
-	r.started && e.append(JC(t));
+	r.started && e.append(YC(t));
 	let i = Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "fieldGo"
 	}, r.started ? "Back to the field" : t.go);
-	i.onclick = () => YC(t), e.append(Y("div", { class: "controls" }, i), Y("p", { class: "sub" }, "The case file stays open in your pocket: walk back to " + $.c.citizen + " or press “Case file” to return to it."));
+	i.onclick = () => XC(t), e.append(Y("div", { class: "controls" }, i), Y("p", { class: "sub" }, "The case file stays open in your pocket: walk back to " + $.c.citizen + " or press “Case file” to return to it."));
 }
-function JC(e) {
-	let t = KC();
+function YC(e) {
+	let t = qC();
 	if (e.task === "claw") {
 		let e = t.log.filter((e) => e.win).length;
 		return Y("div", {}, Y("p", { class: "sub" }, `Recorded ${t.log.length} of ${$.st.plays.length} plays · ${e} wins`), Y("div", { class: "chips" }, t.log.map((e) => Y("span", { class: "chip " + (e.win ? "w" : "l") }, e.win ? "WIN" : "lose"))));
 	}
 	return Y("div", {}, Y("p", { class: "sub" }, `Asked ${t.log.length} of ${$.st.s10.length} shoppers`), Y("div", { class: "chips" }, t.log.map((e) => Y("span", { class: "chip" }, "£" + e.value.toFixed(2)))));
 }
-function YC(e) {
-	let t = KC(), n = $;
+function XC(e) {
+	let t = qC(), n = $;
 	(!q.field || q.field.kind !== e.task) && q.startField(e.task, $.st, {
 		progress: (r) => {
 			$ === n && (t.log.push({
 				win: r.win,
 				value: r.value
-			}), r.text && (t.quote = r.text), XC(e));
+			}), r.text && (t.quote = r.text), ZC(e));
 		},
 		done: () => {
-			$ === n && (t.done = !0, XC(e), q.audio?.ping(), sw({
+			$ === n && (t.done = !0, ZC(e), q.audio?.ping(), cw({
 				kicker: "Field work complete",
 				title: e.doneTitle || "Back to the case file",
 				icon: "✓"
 			}), setTimeout(() => {
-				$ === n && NC.hidden && (J("#fieldHud").hidden = !0, VC());
+				$ === n && PC.hidden && (J("#fieldHud").hidden = !0, HC());
 			}, 1600));
 		}
-	}), t.started = !0, $.fieldStep = e, FC(), XC(e), J("#fieldHud").hidden = !1;
+	}), t.started = !0, $.fieldStep = e, IC(), ZC(e), J("#fieldHud").hidden = !1;
 }
-function XC(e) {
+function ZC(e) {
 	if (!$) return;
-	let t = KC(), n = e.task === "claw", r = n ? $.st.plays.length : $.st.s10.length;
+	let t = qC(), n = e.task === "claw", r = n ? $.st.plays.length : $.st.s10.length;
 	J("#fieldK").textContent = `Field work · Case ${$.c.no}`, J("#fieldT").textContent = e.title;
 	let i = t.log.filter((e) => e.win).length;
 	J("#fieldS").textContent = t.done ? "All recorded. Opening the case file…" : n ? `Plays ${t.log.length} / ${r} · wins ${i}` : `Asked ${t.log.length} / ${r} shoppers`;
@@ -34954,12 +34970,12 @@ function XC(e) {
 	let o = J("#fieldQ");
 	o.hidden = n || !t.quote, o.textContent = t.quote, J("#fieldBatch").hidden = !n || t.done;
 }
-function ZC() {
+function QC() {
 	q.stopField?.();
 	let e = J("#fieldHud");
 	e && (e.hidden = !0);
 }
-function QC(e, t, n) {
+function $C(e, t, n) {
 	let r = n.st, i = (e) => typeof e == "function" ? e(r) : e, a = -1;
 	e.append(Y("p", { class: "lede" }, t.prompt));
 	let o = null;
@@ -34983,7 +34999,7 @@ function QC(e, t, n) {
 		}, r;
 	});
 	e.append(Y("div", { class: "opts" }, s));
-	let c = jS("Confidence", {
+	let c = MS("Confidence", {
 		min: 50,
 		max: 100,
 		step: 5,
@@ -35021,10 +35037,10 @@ function QC(e, t, n) {
 			let e = parseFloat(o.value), i = t.numeric.truth(r);
 			r.mine.numeric = e, n.outcome("numeric", t.numeric.label, 1 - Math.abs(e - i) / t.numeric.tol, 1);
 		}
-		d.replaceChildren(MS(f >= 1 ? "ok" : "warn", `Action ${X.n(f * 12, 0)}/12 · confidence calibration ${h}/4 · reasoning ${v}/4${v < 4 ? " (name the key idea in at least six words)" : ""}.`)), n.done();
+		d.replaceChildren(NS(f >= 1 ? "ok" : "warn", `Action ${X.n(f * 12, 0)}/12 · confidence calibration ${h}/4 · reasoning ${v}/4${v < 4 ? " (name the key idea in at least six words)" : ""}.`)), n.done();
 	};
 }
-function $C() {
+function ew() {
 	let e = (e) => {
 		let t = Object.values(e);
 		if (!t.length) return 1;
@@ -35040,8 +35056,8 @@ function $C() {
 		stars: o >= 85 ? 3 : o >= 65 ? 2 : 1
 	};
 }
-function ew(e, t) {
-	let { c: n, st: r } = $, i = $C(), a = Q.cases[n.id];
+function tw(e, t) {
+	let { c: n, st: r } = $, i = ew(), a = Q.cases[n.id];
 	if (!$.saved) {
 		$.saved = !0;
 		let e = a || {
@@ -35053,13 +35069,13 @@ function ew(e, t) {
 			centres: r.centres,
 			points: r.points.map((e) => [+e[0].toFixed(3), +e[1].toFixed(3)])
 		}), Q.cases[n.id] = e, $.daily) {
-			let e = wC();
+			let e = TC();
 			if (Q.streak.last !== e) {
 				let t = (/* @__PURE__ */ new Date(Date.now() - 864e5)).toISOString().slice(0, 10);
 				Q.streak.count = Q.streak.last === t ? Q.streak.count + 1 : 1, Q.streak.last = e;
 			}
 		}
-		bC(), kC(), yC.track("case_completed", {
+		xC(), AC(), bC.track("case_completed", {
 			case: n.id,
 			score: i.total,
 			stars: i.stars
@@ -35073,7 +35089,7 @@ function ew(e, t) {
 		1,
 		2
 	].map((e) => Y("span", { class: e < i.stars ? "star" : "off" }, "★")));
-	e.append(Y("div", { class: "eyebrow" }, "Case closed"), Y("h2", { class: "step" }, `${i.total} / 100`), o, Y("div", { class: "scoreline" }, NS("Process", `${Math.round(50 * i.P)}/50`), NS("Outcome", `${Math.round(30 * i.O)}/30`), NS("Recommendation", `${Math.round(20 * i.R)}/20`), NS("Hints", i.pen ? "−" + i.pen : "0")));
+	e.append(Y("div", { class: "eyebrow" }, "Case closed"), Y("h2", { class: "step" }, `${i.total} / 100`), o, Y("div", { class: "scoreline" }, PS("Process", `${Math.round(50 * i.P)}/50`), PS("Outcome", `${Math.round(30 * i.O)}/30`), PS("Recommendation", `${Math.round(20 * i.R)}/20`), PS("Hints", i.pen ? "−" + i.pen : "0")));
 	let s = n.rows(r);
 	e.append(Y("div", { class: "card" }, Y("div", { class: "eyebrow" }, "Your analysis against the hidden ground truth"), Y("div", { style: "overflow-x:auto" }, Y("table", { class: "cmp" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Yours"), Y("th", {}, "Reference")), s.map((e) => Y("tr", {}, Y("td", {}, e[0]), Y("td", { class: "n" }, e[1]), Y("td", { class: "n" }, e[2])))))));
 	let c = [...Object.values($.process).map((e) => ["Process", e]), ...Object.values($.outcome).map((e) => ["Outcome", e])];
@@ -35083,17 +35099,17 @@ function ew(e, t) {
 		class: "btn",
 		type: "button",
 		id: "replay",
-		onclick: () => BC(n.id)
+		onclick: () => VC(n.id)
 	}, "Replay with new data"), Y("span", { class: "grow" }), Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "toCity",
-		onclick: tw
+		onclick: nw
 	}, "Return to the city"));
 }
-function tw() {
-	let { c: e, st: t } = $, n = SC(e.district), r = (Q.cases[e.id] || {}).lastStars || (Q.cases[e.id] || {}).stars || 1;
-	$ = null, ZC(), FC(), jC();
+function nw() {
+	let { c: e, st: t } = $, n = CC(e.district), r = (Q.cases[e.id] || {}).lastStars || (Q.cases[e.id] || {}).stars || 1;
+	$ = null, QC(), IC(), MC();
 	let i = {
 		bank: "The bank queue clears and the alert board turns green",
 		claw: [
@@ -35106,53 +35122,53 @@ function tw() {
 		camera: "The junction camera turns green: retuned and reviewed",
 		docks: "New bike docks appear in Cluster Cove where trips begin"
 	};
-	q.applyConsequence(e.id, t), q.S.paused = !0, cw(e, r), (q.celebrate ? q.celebrate(e.id) : Promise.resolve()).then(() => {
-		NC.hidden && (q.S.paused = !1), J("#banner").hidden = !0, sw({
-			kicker: `${n.name} · health ${nw(n.id)}%`,
+	q.applyConsequence(e.id, t), q.S.paused = !0, lw(e, r), (q.celebrate ? q.celebrate(e.id) : Promise.resolve()).then(() => {
+		PC.hidden && (q.S.paused = !1), J("#banner").hidden = !0, cw({
+			kicker: `${n.name} · health ${rw(n.id)}%`,
 			title: i[e.id],
 			icon: "✓"
 		});
-		let t = AC();
-		t && setTimeout(() => sw({
+		let t = jC();
+		t && setTimeout(() => cw({
 			kicker: "New case",
-			title: `${t.citizen} needs you at ${SC(t.district).name}`,
+			title: `${t.citizen} needs you at ${CC(t.district).name}`,
 			icon: "!"
 		}), 1600);
 	});
 }
-var nw = (e) => {
-	let t = Q.cases[SC(e).caseId];
+var rw = (e) => {
+	let t = Q.cases[CC(e).caseId];
 	return 30 + (t ? t.stars : 0) * 23;
 };
-function rw() {
+function iw() {
 	let e = Y("canvas", {
 		id: "bigmap",
 		width: 1100,
 		height: 1e3,
 		"aria-label": "City map. Click a visited district to fast-travel."
 	});
-	PC(Y("div", {
+	FC(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "CITY MAP"), Y("h1", {}, "Datapolis"), e, Y("div", { class: "controls" }, Y("span", { class: "sub" }, "Districts you have walked into become fast-travel stations."), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: FC
+		onclick: IC
 	}, "Close"))), !0);
-	let t = MC(e, { big: !0 });
+	let t = NC(e, { big: !0 });
 	e.onclick = (n) => {
 		let r = e.getBoundingClientRect(), i = t.ix((n.clientX - r.left) * e.width / r.width), a = t.iz((n.clientY - r.top) * e.height / r.height), o = Od.find((e) => Math.abs(e.x - i) < e.rx + 4 && Math.abs(e.z - a) < e.rz + 4);
 		if (o) {
 			if (!q.visited.has(o.id)) {
-				OC(`Walk to ${o.name} once to unlock fast travel`);
+				kC(`Walk to ${o.name} once to unlock fast travel`);
 				return;
 			}
-			q.teleport(o), FC(), OC("Fast travel: " + o.name);
+			q.teleport(o), IC(), kC("Fast travel: " + o.name);
 		}
 	};
 }
-function iw(e = "skills") {
+function aw(e = "skills") {
 	let t = [
 		["skills", "Skill tree"],
 		["codex", "Codex"],
@@ -35168,7 +35184,7 @@ function iw(e = "skills") {
 		role: "tab",
 		"aria-selected": String(t === e),
 		id: "tab-" + t,
-		onclick: () => iw(t)
+		onclick: () => aw(t)
 	}, n))), i = Y("div", {
 		class: "modal wide",
 		role: "dialog",
@@ -35177,44 +35193,44 @@ function iw(e = "skills") {
 		class: "btn",
 		type: "button",
 		id: "closeJournal",
-		onclick: FC
+		onclick: IC
 	}, "Close")));
 	if (e === "skills") n.append(Y("div", { class: "eyebrow" }, "District health"), Y("div", { class: "health" }, Od.map((e) => {
-		let t = nw(e.id);
+		let t = rw(e.id);
 		return Y("div", { class: "hb" }, Y("span", {}, e.name), Y("span", { class: "track" }, Y("span", {
 			class: "fill",
 			style: `width:${t}%;display:block`
 		})), Y("span", { class: "mono" }, t + "%"));
-	}))), n.append(Y("div", { class: "eyebrow" }, "Open now"), Y("div", { class: "grid2" }, hC.map((e) => {
-		let t = xC(e), n = Q.cases[e];
-		return Y("div", { class: "node-card" }, Y("div", {}, Y("span", { class: "pill " + (t.tier === "pass" ? "pass" : "free") }, t.tier === "pass" ? "Pass" : "Free")), Y("span", { class: "t" }, t.topic), Y("span", { class: "d" }, `${SC(t.district).name} · ${t.title}`), Y("span", {
+	}))), n.append(Y("div", { class: "eyebrow" }, "Open now"), Y("div", { class: "grid2" }, gC.map((e) => {
+		let t = SC(e), n = Q.cases[e];
+		return Y("div", { class: "node-card" }, Y("div", {}, Y("span", { class: "pill " + (t.tier === "pass" ? "pass" : "free") }, t.tier === "pass" ? "Pass" : "Free")), Y("span", { class: "t" }, t.topic), Y("span", { class: "d" }, `${CC(t.district).name} · ${t.title}`), Y("span", {
 			class: "star",
 			"aria-label": `${n ? n.stars : 0} stars`
 		}, "★".repeat(n ? n.stars : 0) + "☆".repeat(3 - (n ? n.stars : 0))), n ? Y("span", { class: "d" }, `Best ${n.best}/100 · played ${n.plays}×`) : "");
-	}))), n.append(Y("div", { class: "eyebrow" }, "Coming in later builds"), Y("div", { class: "grid2" }, _C.map(([e, t, n, r]) => Y("div", {
+	}))), n.append(Y("div", { class: "eyebrow" }, "Coming in later builds"), Y("div", { class: "grid2" }, vC.map(([e, t, n, r]) => Y("div", {
 		class: "node-card",
 		style: "opacity:.7"
 	}, Y("div", {}, Y("span", { class: "pill soon" }, e)), Y("span", { class: "t" }, n), Y("span", { class: "d" }, `${t} · ${r}`)))));
 	else if (e === "codex") {
-		let e = FS.filter((e) => Q.codex.includes(e.concept.id));
+		let e = IS.filter((e) => Q.codex.includes(e.concept.id));
 		n.append(e.length ? Y("div", { class: "grid2" }, e.map((e) => Y("button", {
 			class: "node-card opt",
 			type: "button",
-			onclick: () => RC(e, { onDone: () => iw("codex") })
-		}, Y("span", { class: "t" }, e.concept.title), Y("span", { class: "d" }, e.topic + " · open card")))) : Y("p", { class: "sub" }, "Concept cards you meet in cases are kept here."), Y("p", { class: "sub" }, `${e.length} of ${FS.length} cards collected.`));
+			onclick: () => zC(e, { onDone: () => aw("codex") })
+		}, Y("span", { class: "t" }, e.concept.title), Y("span", { class: "d" }, e.topic + " · open card")))) : Y("p", { class: "sub" }, "Concept cards you meet in cases are kept here."), Y("p", { class: "sub" }, `${e.length} of ${IS.length} cards collected.`));
 	} else if (e === "finds") {
 		let e = Q.finds || [];
-		n.append(Y("p", { class: "lede" }, `${e.length} of ${LS.length} Data Cards found. Each one marks a moment in the history of data. They glow yellow around the city; walk into one to collect it.`), Y("div", { class: "grid2" }, LS.map((t, n) => e.includes(n) ? Y("div", { class: "node-card" }, Y("span", { class: "case-no" }, String(t.year)), Y("span", { class: "t" }, t.title), Y("span", { class: "d" }, t.text)) : Y("div", {
+		n.append(Y("p", { class: "lede" }, `${e.length} of ${RS.length} Data Cards found. Each one marks a moment in the history of data. They glow yellow around the city; walk into one to collect it.`), Y("div", { class: "grid2" }, RS.map((t, n) => e.includes(n) ? Y("div", { class: "node-card" }, Y("span", { class: "case-no" }, String(t.year)), Y("span", { class: "t" }, t.title), Y("span", { class: "d" }, t.text)) : Y("div", {
 			class: "node-card",
 			style: "opacity:.55"
 		}, Y("span", { class: "case-no" }, "????"), Y("span", { class: "t" }, "Not found yet"), Y("span", { class: "d" }, "Somewhere in the city.")))));
 	} else if (e === "daily") {
-		let e = TC(), t = xC(e.id), r = Q.streak.last === wC();
-		n.append(Y("p", { class: "lede" }, `Today’s case is “${t.title}” with a dataset seeded for ${wC()}. Everyone who plays today gets the same data.`), Y("div", { class: "stats" }, NS("Streak", Q.streak.count + (Q.streak.count === 1 ? " day" : " days")), NS("Today", r ? "Done" : "Not yet")), Y("div", { class: "controls" }, Y("button", {
+		let e = EC(), t = SC(e.id), r = Q.streak.last === TC();
+		n.append(Y("p", { class: "lede" }, `Today’s case is “${t.title}” with a dataset seeded for ${TC()}. Everyone who plays today gets the same data.`), Y("div", { class: "stats" }, PS("Streak", Q.streak.count + (Q.streak.count === 1 ? " day" : " days")), PS("Today", r ? "Done" : "Not yet")), Y("div", { class: "controls" }, Y("button", {
 			class: "btn primary",
 			type: "button",
 			id: "playDaily",
-			onclick: () => BC(e.id, { daily: !0 })
+			onclick: () => VC(e.id, { daily: !0 })
 		}, "Play today’s case")));
 	} else if (e === "pass") n.append(Y("p", { class: "lede" }, "Free forever: Foundations, the Uncertainty borough, Linear Lane and the Daily Case. The Analyst Pass will add the rest of the Learning borough, Scale & Ship and the capstone, plus career packs such as Quant Finance."), Y("p", { class: "sub" }, "No pay-to-win: the Pass never sells stars, answers or hints, and nothing is ever locked in the middle of a case. In this prototype Pass districts are open as a preview."), Y("div", { class: "controls" }, Y("button", {
 		class: "btn",
@@ -35228,11 +35244,11 @@ function iw(e = "skills") {
 			checked: Q.settings.reduceMotion
 		});
 		e.onchange = () => {
-			Q.settings.reduceMotion = e.checked, q.S.reduceMotion = e.checked, bC();
+			Q.settings.reduceMotion = e.checked, q.S.reduceMotion = e.checked, xC();
 		};
 		let t = Y("select", { id: "setQ" }, Y("option", { value: "high" }, "High: 2K shadows, full crowd"), Y("option", { value: "medium" }, "Medium: 1K shadows"), Y("option", { value: "low" }, "Low: no shadows, for older laptops"));
 		t.value = Q.settings.quality, t.style.cssText = "background:var(--ink-3);color:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px", t.onchange = () => {
-			Q.settings.quality = t.value, q.setQuality(t.value), bC();
+			Q.settings.quality = t.value, q.setQuality(t.value), xC();
 		};
 		let r = Y("input", {
 			type: "checkbox",
@@ -35240,13 +35256,13 @@ function iw(e = "skills") {
 			checked: Q.settings.analytics
 		});
 		r.onchange = () => {
-			Q.settings.analytics = r.checked, bC();
+			Q.settings.analytics = r.checked, xC();
 		};
 		let i = Y("input", {
 			type: "checkbox",
 			id: "setSound",
 			checked: Q.settings.sound !== !1
-		}), a = jS("Volume", {
+		}), a = MS("Volume", {
 			min: 0,
 			max: 1,
 			step: .05,
@@ -35254,11 +35270,11 @@ function iw(e = "skills") {
 			id: "setVol",
 			fmt: (e) => Math.round(e * 100) + "%",
 			oninput: (e) => {
-				Q.settings.volume = e, q.audio?.setEnabled(Q.settings.sound !== !1, e), bC();
+				Q.settings.volume = e, q.audio?.setEnabled(Q.settings.sound !== !1, e), xC();
 			}
 		});
 		i.onchange = () => {
-			Q.settings.sound = i.checked, q.audio?.unlock(), q.audio?.setEnabled(i.checked, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(i.checked)), bC();
+			Q.settings.sound = i.checked, q.audio?.unlock(), q.audio?.setEnabled(i.checked, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(i.checked)), xC();
 		};
 		let o = Y("input", {
 			type: "checkbox",
@@ -35278,47 +35294,47 @@ function iw(e = "skills") {
 				class: "btn primary",
 				type: "button",
 				onclick: () => {
-					Q = vC.blank(), bC(), location.reload();
+					Q = yC.blank(), xC(), location.reload();
 				}
 			}, "Yes, reset")));
 		}, n.append(Y("div", { class: "controls" }, Y("label", {}, e, "Reduce motion (stops the day cycle and bobbing)")), Y("div", { class: "controls" }, Y("label", {}, "Graphics", t)), Y("div", { class: "controls" }, Y("label", {}, i, "Sound"), a), Y("div", { class: "controls" }, Y("label", {}, o, "Performance overlay (F3)")), Y("div", { class: "controls" }, Y("label", {}, r, "Allow anonymous usage events (kept on this device only in this build)")), Y("div", { class: "controls" }, Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: () => LC(!1)
+			onclick: () => RC(!1)
 		}, "Change character"), Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: IC
+			onclick: LC
 		}, "How to play"), s), Y("p", { class: "sub" }, `Guest profile ${Q.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
 	}
-	PC(i, !0);
+	FC(i, !0);
 }
-function aw(e) {
-	if (NC.hidden !== !1) {
+function ow(e) {
+	if (PC.hidden !== !1) {
 		if ($ && $.c.id === e) {
-			J("#prompt").hidden = !0, J("#fieldHud").hidden = !0, VC();
+			J("#prompt").hidden = !0, J("#fieldHud").hidden = !0, HC();
 			return;
 		}
 		if ($ && $.field && $.field.started && !$.field.done) {
-			OC(`Finish the field work for “${$.c.title}” first, or leave that case from its case file.`);
+			kC(`Finish the field work for “${$.c.title}” first, or leave that case from its case file.`);
 			return;
 		}
-		J("#prompt").hidden = !0, (q.focusTalk ? q.focusTalk(e) : Promise.resolve()).then(() => BC(e));
+		J("#prompt").hidden = !0, (q.focusTalk ? q.focusTalk(e) : Promise.resolve()).then(() => VC(e));
 	}
 }
-var ow = [];
-function sw({ kicker: e, title: t, icon: n = "!", kind: r = "" }) {
+var sw = [];
+function cw({ kicker: e, title: t, icon: n = "!", kind: r = "" }) {
 	let i = Y("div", { class: "note-card " + r }, Y("span", { class: "ic" }, n), Y("span", { class: "k" }, e), Y("span", { class: "t" }, t));
-	for (J("#notify").append(i), ow.push(i), q.audio?.ping(); ow.length > 3;) ow.shift().remove();
+	for (J("#notify").append(i), sw.push(i), q.audio?.ping(); sw.length > 3;) sw.shift().remove();
 	setTimeout(() => {
 		i.classList.add("out"), setTimeout(() => {
 			i.remove();
-			let e = ow.indexOf(i);
-			e >= 0 && ow.splice(e, 1);
+			let e = sw.indexOf(i);
+			e >= 0 && sw.splice(e, 1);
 		}, 420);
 	}, 4200);
 }
-function cw(e, t) {
+function lw(e, t) {
 	let n = J("#banner");
 	n.replaceChildren(Y("div", { class: "stamp" }, Y("div", { class: "eyebrow" }, `Case ${e.no}`), Y("div", { class: "big" }, "CASE CLOSED"), Y("div", { class: "sub" }, e.title), Y("div", { class: "stars" }, [
 		0,
@@ -35329,14 +35345,14 @@ function cw(e, t) {
 		style: `animation-delay:${.45 + e * .18}s`
 	}, "★"))))), n.hidden = !1;
 }
-var lw = {};
-function uw() {
-	let e = J("#plates"), t = q.player, n = !NC.hidden || q.S.talking;
+var uw = {};
+function dw() {
+	let e = J("#plates"), t = q.player, n = !PC.hidden || q.S.talking;
 	for (let [r, i] of Object.entries(q.citizens)) {
-		let a = lw[r];
+		let a = uw[r];
 		if (!a) {
 			let t = i.c;
-			a = lw[r] = Y("div", { class: "plate" }, Y("span", { class: "n" }, t.citizen), Y("span", { class: "c" }, t.title, Y("span", { class: "st" }))), e.append(a);
+			a = uw[r] = Y("div", { class: "plate" }, Y("span", { class: "n" }, t.citizen), Y("span", { class: "c" }, t.title, Y("span", { class: "st" }))), e.append(a);
 		}
 		let o = Math.hypot(t.position.x - i.pos[0], t.position.z - i.pos[1]), s = q.worldToScreen(i.pos[0], 3.45, i.pos[1]), c = !n && o < 26 && s.on;
 		if (a.style.opacity = c ? String(Math.min(1, (26 - o) / 6)) : "0", c) {
@@ -35345,7 +35361,7 @@ function uw() {
 			a.querySelector(".st").textContent = e ? "★".repeat(e.stars) + "☆".repeat(3 - e.stars) : "";
 		}
 	}
-	let r = AC(), i = J("#objMarker"), a = q.fieldTarget?.();
+	let r = jC(), i = J("#objMarker"), a = q.fieldTarget?.();
 	if (!r && !a || n) {
 		i.hidden = !0;
 		return;
@@ -35367,7 +35383,7 @@ function uw() {
 	}
 	i.style.left = l + "px", i.style.top = u + "px";
 }
-function dw(e) {
+function fw(e) {
 	let t = e.getContext("2d"), n = e.width, r = n / 2, i = q.player;
 	if (!i) return;
 	let a = r / 75, o = q.S.yaw, s = performance.now() / 1e3;
@@ -35378,7 +35394,7 @@ function dw(e) {
 	}), t.fillStyle = "#0f1828", (q.footprints || []).forEach(([e, n, r, i]) => t.fillRect(e, n, r - e, i - n)), (q.cards || []).forEach((e) => {
 		e.taken || Math.hypot(e.x - i.position.x, e.z - i.position.z) > 30 || (t.fillStyle = "#56b4e9", t.save(), t.translate(e.x, e.z), t.rotate(Math.PI / 4 - o), t.fillRect(-1.6, -1.6, 3.2, 3.2), t.restore());
 	});
-	let c = AC();
+	let c = jC();
 	if (Object.values(q.citizens).forEach((e) => {
 		let n = Q.cases[e.c.id];
 		c && c.id === e.c.id && (t.strokeStyle = "#ffc531", t.lineWidth = 1.5 / a * 1.5, t.beginPath(), t.arc(e.pos[0], e.pos[1], 5 + Math.sin(s * 4) * 1.5, 0, 7), t.stroke()), t.fillStyle = n ? "#ffc531" : {
@@ -35398,22 +35414,22 @@ function dw(e) {
 	let l = -Math.PI / 2 + o;
 	t.fillStyle = "#e8edf4", t.font = "700 22px \"Barlow Condensed\", sans-serif", t.textAlign = "center", t.textBaseline = "middle", t.fillText("N", r + Math.cos(l) * (r - 16), r + Math.sin(l) * (r - 16)), t.fillStyle = "#ffffff", t.beginPath(), t.moveTo(r, r - 11), t.lineTo(r + 8, r + 9), t.lineTo(r, r + 4), t.lineTo(r - 8, r + 9), t.closePath(), t.fill(), t.strokeStyle = "rgba(255,255,255,.25)", t.lineWidth = 3, t.beginPath(), t.arc(r, r, r - 1.5, 0, 7), t.stroke();
 }
-var fw = !1;
-async function pw() {
-	if (fw || !q.nearDoor) return;
-	fw = !0;
+var pw = !1;
+async function mw() {
+	if (pw || !q.nearDoor) return;
+	pw = !0;
 	let e = J("#fade"), t = !q.S.reduceMotion;
 	e.classList.add("on"), t && await new Promise((e) => setTimeout(e, 300));
 	let n = q.nearDoor === "enter";
-	q.useDoor(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), fw = !1, n && q.room === "club" && !Q.club && (Q.club = !0, bC(), OC("The Chance Club: walk up to the empty seat at the big table and press E to play. Virtual chips only.")), n && q.room === "office" && !Q.office && (Q.office = !0, bC(), OC("The analysts’ floor: desks, coffee and colleagues. More to do here soon."));
+	q.useDoor(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), pw = !1, n && q.room === "club" && !Q.club && (Q.club = !0, xC(), kC("The Chance Club: walk up to the empty seat at the big table and press E to play. Virtual chips only.")), n && q.room === "office" && !Q.office && (Q.office = !0, xC(), kC("The analysts’ floor: desks, coffee and colleagues. More to do here soon."));
 }
-async function mw() {
-	ES();
+async function hw() {
+	DS();
 	try {
 		await Promise.race([document.fonts.ready, new Promise((e) => setTimeout(e, 1500))]);
 	} catch {}
-	q.S.reduceMotion = Q.settings.reduceMotion, q.S.quality = Q.settings.quality, q.init(J("#scene"), FS), Q.visited.forEach((e) => q.markVisited(e)), Object.entries(Q.cases).forEach(([e, t]) => q.applyConsequence(e, t.cons || {})), q.listeners.visit.push((e) => {
-		Q.visited.includes(e.id) || (Q.visited.push(e.id), bC(), sw({
+	q.S.reduceMotion = Q.settings.reduceMotion, q.S.quality = Q.settings.quality, q.init(J("#scene"), IS), Q.visited.forEach((e) => q.markVisited(e)), Object.entries(Q.cases).forEach(([e, t]) => q.applyConsequence(e, t.cons || {})), q.listeners.visit.push((e) => {
+		Q.visited.includes(e.id) || (Q.visited.push(e.id), xC(), cw({
 			kicker: "Fast travel unlocked",
 			title: e.name,
 			icon: "⇄",
@@ -35428,29 +35444,29 @@ async function mw() {
 		let r = Q.cases[t.id];
 		J("#promptWho").textContent = `Talk to ${t.citizen}`, J("#promptWhat").textContent = `${t.title}${r ? " · " + "★".repeat(r.stars) + "☆".repeat(3 - r.stars) + " · replay" : ""}`, n.hidden = !1, e && (J("#talk").hidden = !1, J("#talk").textContent = "Talk");
 	});
-	let e = matchMedia("(pointer: coarse)").matches, t = mC({
+	let e = matchMedia("(pointer: coarse)").matches, t = hC({
 		World: q,
 		getSave: () => Q,
-		persist: bC,
-		toast: OC,
+		persist: xC,
+		toast: kC,
 		$: J,
 		h: Y
 	});
 	e && (J("#joy").hidden = !1, J("#keys").textContent = "Joystick to walk · drag to look"), J("#talk").onclick = () => {
-		q.field && q.field.near >= 0 ? q.fieldInteract() : q.nearCase ? aw(q.nearCase.id) : q.nearDoor ? pw() : q.nearTable && t.start();
+		q.field && q.field.near >= 0 ? q.fieldInteract() : q.nearCase ? ow(q.nearCase.id) : q.nearDoor ? mw() : q.nearTable && t.start();
 	}, J("#fieldBatch").onclick = () => {
-		q.fieldPlayBatch() || OC("Stand in front of the claw machine to play");
+		q.fieldPlayBatch() || kC("Stand in front of the claw machine to play");
 	}, J("#fieldCase").onclick = () => {
-		$ && (J("#fieldHud").hidden = !0, VC());
+		$ && (J("#fieldHud").hidden = !0, HC());
 	};
 	let n = !1;
 	q.frameHooks.push(() => {
-		let t = NC.hidden && q.field ? q.field.prompt() : null, r = J("#prompt");
-		t ? (J("#promptWho").textContent = t.who, J("#promptWhat").textContent = t.what, r.hidden = !1, n = !0, e && (J("#talk").hidden = !1, J("#talk").textContent = q.field.kind === "claw" ? "Play" : "Ask")) : n && (n = !1, q.nearCase || (r.hidden = !0, J("#talk").hidden = !0)), $ && $.field && $.field.started && NC.hidden && q.field && (J("#fieldBatch").disabled = q.field.near < 0);
+		let t = PC.hidden && q.field ? q.field.prompt() : null, r = J("#prompt");
+		t ? (J("#promptWho").textContent = t.who, J("#promptWhat").textContent = t.what, r.hidden = !1, n = !0, e && (J("#talk").hidden = !1, J("#talk").textContent = q.field.kind === "claw" ? "Play" : "Ask")) : n && (n = !1, q.nearCase || (r.hidden = !0, J("#talk").hidden = !0)), $ && $.field && $.field.started && PC.hidden && q.field && (J("#fieldBatch").disabled = q.field.near < 0);
 	});
 	let r = J("#doorPrompt"), i = r.querySelector(".who"), a = r.querySelector(".what"), o = null;
 	q.frameHooks.push(() => {
-		let n = NC.hidden && !q.nearCase ? q.nearDoor ? q.nearDoor + ":" + q.doorId : q.nearTable && !t.active() ? "table" : null : null;
+		let n = PC.hidden && !q.nearCase ? q.nearDoor ? q.nearDoor + ":" + q.doorId : q.nearTable && !t.active() ? "table" : null : null;
 		if (r.hidden = !n, n !== o) {
 			o = n;
 			let [t, r] = {
@@ -35463,36 +35479,36 @@ async function mw() {
 			n && (i.textContent = t, a.textContent = r), e && !q.nearCase && (J("#talk").hidden = !n, J("#talk").textContent = n === "table" ? "Sit" : n?.startsWith("enter") ? "Enter" : n ? "Go out" : "Talk");
 		}
 	}), J("#drive").onclick = () => q.toggleCar?.(), q.listeners.car?.push((t) => {
-		t === "blocked" && OC("No room to get out here. Move the car a little."), t === "in" && !Q.drove && (Q.drove = !0, bC(), OC(e ? "Joystick to drive · Get out button to stop" : "W accelerate · S brake and reverse · A D steer · Space handbrake · F get out"));
+		t === "blocked" && kC("No room to get out here. Move the car a little."), t === "in" && !Q.drove && (Q.drove = !0, xC(), kC(e ? "Joystick to drive · Get out button to stop" : "W accelerate · S brake and reverse · A D steer · Space handbrake · F get out"));
 	});
 	let s = J("#carPrompt"), c = s.querySelector(".who"), l = J("#speedo"), u = J("#speedNum"), d = J("#speedHint"), f = J("#drive"), p = "";
 	q.frameHooks.push(() => {
-		let t = !!q.driving, n = !t && q.nearCar && !q.nearCase && NC.hidden;
+		let t = !!q.driving, n = !t && q.nearCar && !q.nearCase && PC.hidden;
 		s.hidden = !n, l.hidden = !t;
 		let r = q.carName || "";
-		n && r !== p && (p = r, c.textContent = `Drive the ${r}`), t && (u.textContent = String(Math.round(Math.abs(q.speed) * 3.6)), d.textContent = q.exiting ? "Stopping to get out…" : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(q.carName) ? "siren" : "horn"}`), e && (f.hidden = !(t || n) || !NC.hidden, f.textContent = t ? "Get out" : "Drive");
-	}), J("#btnMap").onclick = rw, J("#btnJournal").onclick = () => iw(), J("#minimap").onclick = rw, addEventListener("keydown", (e) => {
+		n && r !== p && (p = r, c.textContent = `Drive the ${r}`), t && (u.textContent = String(Math.round(Math.abs(q.speed) * 3.6)), d.textContent = q.exiting ? "Stopping to get out…" : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(q.carName) ? "siren" : "horn"}`), e && (f.hidden = !(t || n) || !PC.hidden, f.textContent = t ? "Get out" : "Drive");
+	}), J("#btnMap").onclick = iw, J("#btnJournal").onclick = () => aw(), J("#minimap").onclick = iw, addEventListener("keydown", (e) => {
 		if (!(e.target.matches && e.target.matches("input, textarea, select"))) {
-			if (!NC.hidden) {
+			if (!PC.hidden) {
 				if (e.code === "Escape") if ($) {
-					let e = NC.querySelector("footer");
-					e ? HC(e) : FC();
-				} else FC();
+					let e = PC.querySelector("footer");
+					e ? UC(e) : IC();
+				} else IC();
 				return;
 			}
-			e.code === "KeyE" && q.field && q.field.near >= 0 ? q.fieldInteract() : e.code === "KeyE" && q.nearCase && !q.S.talking ? aw(q.nearCase.id) : e.code === "KeyE" && !e.repeat && q.nearDoor && !q.S.talking && NC.hidden ? pw() : e.code === "KeyE" && !e.repeat && q.nearTable && !q.S.talking && NC.hidden && t.start(), e.code === "KeyF" && !e.repeat && !q.S.talking && q.toggleCar?.(), e.code === "KeyM" && rw(), e.code === "KeyJ" && iw();
+			e.code === "KeyE" && q.field && q.field.near >= 0 ? q.fieldInteract() : e.code === "KeyE" && q.nearCase && !q.S.talking ? ow(q.nearCase.id) : e.code === "KeyE" && !e.repeat && q.nearDoor && !q.S.talking && PC.hidden ? mw() : e.code === "KeyE" && !e.repeat && q.nearTable && !q.S.talking && PC.hidden && t.start(), e.code === "KeyF" && !e.repeat && !q.S.talking && q.toggleCar?.(), e.code === "KeyM" && iw(), e.code === "KeyJ" && aw();
 		}
 	});
 	let m = J("#minimap"), h = 0, g = 0;
 	q.frameHooks.push((e) => {
-		if (h += e, g += e, g > 40 && J("#keys").classList.add("fade"), uw(), h > .1) if (h = 0, dw(m), jC(), q.S.perf) {
+		if (h += e, g += e, g > 40 && J("#keys").classList.add("fade"), dw(), h > .1) if (h = 0, fw(m), MC(), q.S.perf) {
 			let e = q.info();
 			J("#perf").hidden = !1, J("#perf").textContent = `${e.fps} fps · cpu ${e.cpuMs} ms\n${e.calls} draw calls · ${(e.tris / 1e3).toFixed(0)}k tris\n${e.geometries} geos · ${e.textures} tex · ${e.programs} shaders\nquality ${e.quality} · crowd ${e.crowd}`;
 		} else J("#perf").hidden = !0;
 	}), Q.finds = Q.finds || [], q.setCollected?.(Q.finds);
 	let _ = {};
 	q.listeners.area?.push((e) => {
-		e && Date.now() - (_[e.id] || 0) > 9e4 && (_[e.id] = Date.now(), sw({
+		e && Date.now() - (_[e.id] || 0) > 9e4 && (_[e.id] = Date.now(), cw({
 			kicker: "Now entering",
 			title: e.name,
 			icon: "⌂",
@@ -35500,9 +35516,9 @@ async function mw() {
 		}));
 	}), q.listeners.collect?.push((e) => {
 		if (!Q.finds.includes(e)) {
-			Q.finds.push(e), bC(), kC();
-			let t = LS[e];
-			sw({
+			Q.finds.push(e), xC(), AC();
+			let t = RS[e];
+			cw({
 				kicker: `Data Card ${Q.finds.length}/12 · ${t.year}`,
 				title: t.title,
 				icon: "◆",
@@ -35513,20 +35529,20 @@ async function mw() {
 	let v = Q.settings.sound !== !1;
 	q.audio?.setEnabled(v, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(v)), J("#btnSound").onclick = () => {
 		let e = J("#btnSound").getAttribute("aria-pressed") !== "true";
-		Q.settings.sound = e, bC(), q.audio?.unlock(), q.audio?.setEnabled(e, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(e));
-	}, kC(), jC(), Q.intro ? Q.character && Q.character !== "analyst" && q.setPlayerCharacter?.(Q.character) : IC(), window.__dp = {
+		Q.settings.sound = e, xC(), q.audio?.unlock(), q.audio?.setEnabled(e, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(e));
+	}, AC(), MC(), Q.intro ? Q.character && Q.character !== "analyst" && q.setPlayerCharacter?.(Q.character) : LC(), window.__dp = {
 		poker: t,
-		openCase: BC,
-		talkTo: aw,
+		openCase: VC,
+		talkTo: ow,
 		World: q,
 		SAVE: () => Q,
 		RUN: () => $,
-		CASES: FS,
-		Analytics: yC,
+		CASES: IS,
+		Analytics: bC,
 		DISTRICTS: Od
 	};
 }
 //#endregion
 //#region src/main.ts
-q.prepare().then(mw);
+q.prepare().then(hw);
 //#endregion
