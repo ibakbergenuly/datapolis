@@ -7,7 +7,7 @@ import * as TX from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from './physics';
 import { KitCity, type CityKit } from './citykit';
-import { natureGeometry, type NatureKit } from './nature';
+import { natureGeometry, natureFootprint, type NatureKit } from './nature';
 
 type R = { u: () => number; uniform: (a: number, b: number) => number; int: (a: number, b: number) => number; pick: <T>(a: T[]) => T };
 const HALF = ROAD_W / 2, SW_OUT = HALF + SIDEWALK, CURB = 0.14;
@@ -470,7 +470,10 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     SPECIES.forEach((sp, k) => {
       const ids = bySp[k]; if (!ids.length) return;
-      const t = inst(natureGeometry(nature, sp, 6.5, { leaf: 0x4f8a3c, bark: 0x6b4f37 }), treeMat, ids.map((i) => trees[i]), CURB * 0.5, 0.3);
+      const t = inst(natureGeometry(nature, sp, 6.5, { leaf: 0x4f8a3c, bark: 0x6b4f37 }), treeMat, ids.map((i) => trees[i]), CURB * 0.5);
+      // the collider covers the trunk and any exposed roots (the oak's reach about 1.1 m)
+      const foot = natureFootprint(nature, sp, 6.5);
+      ids.forEach((i) => { const [x, z] = trees[i], c = Math.max(0.3, foot * look[i].s * 0.85); colliders.push({ x0: x - c, x1: x + c, z0: z - c, z1: z + c, h: 2 }); });
       ids.forEach((i, j) => {
         const L = look[i], v = 0.86 + (L.l + 0.04) * 1.5; m.compose(new THREE.Vector3(trees[i][0], CURB * 0.5, trees[i][1]), q.setFromAxisAngle(up, L.yaw), new THREE.Vector3(L.s, L.s, L.s));
         t.setMatrixAt(j, m); t.setColorAt(j, col.setRGB(v * (1 + L.h * 1.5), v, v * (1 - L.h)));

@@ -23,6 +23,16 @@ export async function loadNature(base: string): Promise<NatureKit> {
   return kit;
 }
 
+/** Ground footprint radius (m) of a model scaled to `height`: the widest trunk or root within 0.6 m of the ground. */
+export function natureFootprint(kit: NatureKit, name: string, height: number) {
+  const k = kit[name], s = height / k.height; let r = 0;
+  for (const p of k.parts) {
+    if (p.slot !== 'bark') continue; const a = p.geo.attributes.position;
+    for (let i = 0; i < a.count; i++) if (a.getY(i) * s < 0.6) r = Math.max(r, Math.hypot(a.getX(i), a.getZ(i)) * s);
+  }
+  return r;
+}
+
 /** One vertex-coloured geometry, scaled to `height` metres. Leaf and bark take the given colours; accents keep the kit's. */
 export function natureGeometry(kit: NatureKit, name: string, height: number, paint: { leaf?: number; bark?: number } = {}) {
   const k = kit[name], s = height / k.height;
