@@ -19,6 +19,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
+import { FieldWork, type FieldKind, type FieldEvent } from './field';
 
 export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS };
 let curHood: Hood | null = null;
@@ -51,6 +52,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
+let field: FieldWork | null = null;
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
@@ -329,6 +331,7 @@ function updateCitizens(dt: number) {
     if (d < nd && !garage.driving) { nd = d; near = c.c; }
   }
   beacons.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
+  if (field && field.near >= 0) near = null; // field work in reach takes the E key
   if (near !== nearCase) { nearCase = near; if (near) audio.talk(); listeners.near.forEach((f) => f(near)); }
 }
 function updateCrowd(dt: number) {
@@ -389,7 +392,8 @@ function updateFx(dt: number, night: number) {
     confettiP.forEach((c, i) => { if (c.life <= 0) { tmpM.makeScale(0, 0, 0); confetti.setMatrixAt(i, tmpM); return; } alive++; c.life -= dt; c.v.y -= 9 * dt; c.v.multiplyScalar(1 - dt * 0.9); c.p.addScaledVector(c.v, dt); if (c.p.y < 0.1) { c.p.y = 0.1; c.v.set(0, 0, 0); } c.r.x += dt * 5; c.r.y += dt * 3; tmpM.compose(c.p, tmpQ.setFromEuler(c.r), ONE); confetti.setMatrixAt(i, tmpM); });
     confetti.instanceMatrix.needsUpdate = true; if (!alive) confetti.count = 0;
   }
-  const t = objectiveId ? citizens[objectiveId] : null;
+  const ft = field && !field.finished ? field.target(player.root.position.x, player.root.position.z) : null;
+  const t = ft ? { pos: ft } : objectiveId ? citizens[objectiveId] : null;
   beam.visible = !!t && !S.talking; if (t) { beam.position.set(t.pos[0], 30, t.pos[1]); (beam.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.06 * night + (S.reduceMotion ? 0 : Math.sin(clockT * 2.4) * 0.03); }
   for (const c of city.cards) if (!c.taken && Math.hypot(c.x - player.root.position.x, c.z - player.root.position.z) < 1.6 && !S.paused) { c.taken = true; c.group.visible = false; audio.collect(); listeners.collect.forEach((f) => f(c.id)); }
 }
@@ -435,6 +439,7 @@ function loop(now: number) {
   }
   const night = R.updateSky(dt, S.reduceMotion);
   city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position);
+  field?.update(dt, player.root.position, !!garage.driving);
   updateCitizens(dt); updateCrowd(dt); updateCars(dt); updateFx(dt, night);
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
   R.followShadow(viewFeet);
@@ -451,12 +456,33 @@ function loop(now: number) {
 }
 
 /* ---------------- consequences ---------------- */
+/** Start field work for the open case (see field.ts). `on.progress` fires per recorded value, `on.done` when all are in. */
+function startField(kind: FieldKind, st: any, on: { progress(e: FieldEvent): void; done(): void }) {
+  stopField();
+  field = new FieldWork(kind, st, {
+    scene: R.scene, clawMachine: city.dyn.claw ?? null, reduceMotion: () => S.reduceMotion,
+    makeShopper: (i) => { const c = passerBy(DS.rng(91000 + i * 7)); if (c instanceof Person) c.setLOD(false); return c as any; },
+    sfx: { click: () => audio.click(), collect: () => audio.collect(), talk: () => audio.talk() },
+  }, on);
+  return true;
+}
+function stopField() { field?.dispose(); field = null; }
 function applyConsequence(caseId: string, st: any) {
   const c = citizens[caseId];
   if (c) { c.solved = true; beacons.setColorAt(c.idx, new THREE.Color(0xffc531)); rings.setColorAt(c.idx, new THREE.Color(0xffc531)); beacons.instanceColor!.needsUpdate = rings.instanceColor!.needsUpdate = true; }
   const D = city.dyn;
   if (caseId === 'bank') { D.bankAlertMat.color.set(0x3fd69a); queue.forEach((h, i) => (h.root.visible = i < 2)); }
-  if (caseId === 'claw') { const m = D.arcadeSign.material as THREE.MeshStandardMaterial; m.map = TX.panel(['Quay arcade', 'Fair Play Certified'], { w: 512, h: 112, small: true, bg: '#0f2a1c', accent: '#3fd69a' }); m.emissiveMap = m.map; m.emissiveIntensity = 0.6; m.needsUpdate = true; D.balloons.forEach((b: THREE.Mesh) => { b.userData.wantVisible = true; b.visible = !b.userData.lodHidden; }); }
+  if (caseId === 'claw') {
+    // the arcade follows the Bureau's verdict: 0 = the 25% claim stands, 1 = referred to Trading Standards, 2 = more test plays
+    const v = st?.mine?.decision ?? st?.decision ?? 0, m = D.arcadeSign.material as THREE.MeshStandardMaterial;
+    const look = v === 1 ? { t: ['Quay arcade', 'Trading Standards review'], bg: '#2a1410', accent: '#ff9f43' } : v === 2 ? { t: ['Quay arcade', 'Testing continues'], bg: '#0f1d2e', accent: '#56b4e9' } : { t: ['Quay arcade', 'Fair Play Certified'], bg: '#0f2a1c', accent: '#3fd69a' };
+    m.map?.dispose(); m.map = TX.panel(look.t, { w: 512, h: 112, small: true, bg: look.bg, accent: look.accent }); m.emissiveMap = m.map; m.emissiveIntensity = 0.6; m.needsUpdate = true;
+    D.balloons.forEach((b: THREE.Mesh) => { b.userData.wantVisible = v === 0; b.visible = v === 0 && !b.userData.lodHidden; });
+    if (D.claw) {
+      D.clawNotice?.removeFromParent(); D.clawNotice = null;
+      if (v === 1) { const n = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.55), new THREE.MeshStandardMaterial({ map: TX.panel(['OUT OF ORDER', 'Pending a Trading Standards review'], { w: 512, h: 216, small: true, bg: '#f4f1ea', fg: '#1a1a1a', accent: '#c9302c' }), roughness: 0.8 })); n.position.set(0, 0.85, 0.71); D.claw.add(n); D.clawNotice = n; }
+    }
+  }
   if (caseId === 'boot') { D.stalls.forEach((s: THREE.Group) => { s.userData.wantVisible = true; s.visible = !s.userData.lodHidden; }); D.lanterns.visible = true; }
   if (caseId === 'camera') (D.camLight.material as THREE.MeshBasicMaterial).color.set(0x3fd69a);
   if (caseId === 'rent' && !D.rentTags.length) {
@@ -527,7 +553,10 @@ export const World = {
   get R() { return R; },
   markVisited: (id: string) => visited.add(id), info,
   focusTalk, endTalk, celebrate, worldToScreen, setCollected,
-  setObjective: (id: string | null) => (objectiveId = id), setHealth: (h: Record<string, number>) => city.setHealth(h),
+  setObjective: (id: string | null) => (objectiveId = id),
+  startField, stopField, get field() { return field; },
+  fieldInteract: () => field?.interact() ?? false, fieldPlayBatch: () => field?.playBatch() ?? false,
+  fieldTarget: () => (field && !field.finished ? field.target(player.root.position.x, player.root.position.z) : null), setHealth: (h: Record<string, number>) => city.setHealth(h),
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
   get dayFactor() { return R.day; },
   /** Driving: is the player at the wheel, is a car close enough to get into, speed in m/s. */

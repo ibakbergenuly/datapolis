@@ -115,12 +115,14 @@ CASES.push({
         { t: 'Weakly informative: claw machines usually pay 5–30%, Beta(2, 8)', s: 1, fb: 'Reasonable background knowledge, worth only 10 imaginary plays.', apply: (s) => (s.prior = [2, 8]) },
         { t: 'The owner’s claim, held firmly: Beta(50, 150), centred on 25%', s: 0, fb: 'That is 200 imaginary plays supplied by the person under investigation. It will drown the 50 real plays.', trap: ['prior', 'Used a strong prior from an interested party.'], apply: (s) => (s.prior = [50, 150]) }],
       hints: ['Whose beliefs should the prior represent in an investigation?', 'A Beta(a, b) prior counts as a + b imaginary plays. Compare that with 50 real ones.', 'Pick a prior that does not come from the owner and is weak relative to the data.'] },
-    { label: 'Update', type: 'widget', title: 'Play, update, repeat', intro: 'Run the test plays ten at a time and watch the posterior sharpen. When all 50 are in, drag the two markers to cover 90% of the posterior as tightly as you can.',
-      hints: ['After each batch, a + wins and b + losses.', 'A 90% interval leaves 5% in each tail, or (tighter) cuts where the curve is lowest.', 'Drag the markers until the counter reads 90% and the gap is as narrow as possible; the peak should sit inside.'],
+    { label: 'Record', type: 'field', task: 'claw', title: 'Record 50 test plays', intro: 'Your prior is written down before you see a single play, so the data cannot sway it. Now go to the quay arcade and play the machine yourself: 50 goes, ten at a time, every result recorded.',
+      where: 'The claw machine at the quay arcade, Bayes Bay. Joss is waiting beside it.', go: 'Go to the arcade', objective: 'Play the claw machine at the quay arcade.', doneTitle: '50 plays recorded. Back to the case file', doneText: 'All 50 plays are recorded. Next, feed them into your prior ten at a time.' },
+    { label: 'Update', type: 'widget', title: 'Update, ten plays at a time', intro: 'Feed in the plays you recorded, ten at a time, and watch the posterior sharpen. When all 50 are in, drag the two markers to cover 90% of the posterior as tightly as you can.',
+      hints: ['After each batch of ten, a + wins and b + losses.', 'A 90% interval leaves 5% in each tail, or (tighter) cuts where the curve is lowest.', 'Drag the markers until the counter reads 90% and the gap is as narrow as possible; the peak should sit inside.'],
       render(el, ctx) {
         const s = ctx.st; let lo = 0.02, hi = 0.45, locked = false;
         const chips = h('div', { class: 'chips', 'aria-live': 'polite' }), info = h('div', { class: 'stats' });
-        const btn = h('button', { class: 'btn primary', type: 'button', id: 'playBatch' }, 'Play next 10');
+        const btn = h('button', { class: 'btn primary', type: 'button', id: 'playBatch' }, 'Add the next 10 recorded plays');
         const lock = h('button', { class: 'btn', type: 'button', id: 'lockCI', disabled: true }, 'Lock 90% interval');
         const mass = h('span', { class: 'val' });
         const plot = Plot(el, { height: 250, x: [0, 0.6], y: [0, 12], xlabel: 'Win rate p', ylabel: 'Density', xfmt: (v) => F.pct(v, 0) });
@@ -193,7 +195,7 @@ CASES.push({
     const mu = Math.log(r.uniform(16, 26)), sg = r.uniform(0.6, 0.8), draw = () => Math.round(Math.exp(r.normal(mu, sg)) * 100) / 100;
     return { mu, sg, truth: Math.exp(mu + sg * sg / 2), s10: Array.from({ length: 10 }, draw), s100: Array.from({ length: 100 }, draw), boot: [], mine: {} };
   },
-  story: (s) => `We asked ten shoppers how much they spent today. The average is ${F.gbp(DS.mean(s.s10))}. The council wants to put “shoppers spend ${F.gbp(DS.mean(s.s10))} on average” on the bid for six new stalls. Can ten answers really carry that?`,
+  story: () => 'The council is bidding for six new stalls, and the bid needs a figure for what shoppers spend here. We only have time to ask ten people today. The council wants to print “shoppers spend £X on average” from those ten answers. Can ten answers really carry that?',
   stakes: 'Overstate demand and new traders go bust. Understate it and the Bazaar loses its bid.',
   concept: {
     id: 'bootstrap', title: 'The bootstrap',
@@ -209,7 +211,9 @@ CASES.push({
         { t: 'A model predicting spend from age', s: 0, fb: 'We have no age data, and that is not the question.' },
         { t: 'The single biggest spender', s: 0, fb: 'One shopper does not tell you about the crowd.' }],
       hints: ['Ten people stand in for thousands.', 'Any estimate from a sample comes with uncertainty.', 'We need the average and a range around it.'] },
-    { label: 'Explore', type: 'widget', title: 'Look at the ten answers', intro: 'Each dot is one shopper’s spend. The lines mark the mean and the median.',
+    { label: 'Survey', type: 'field', task: 'survey', title: 'Ask ten shoppers', intro: 'Walk the Bazaar and ask ten shoppers how much they spent today. Write down each answer exactly as given; you will analyse only what you collect.',
+      where: 'Bootstrap Bazaar, between the market stalls. Shoppers who have not been asked yet wear a yellow “?”.', go: 'Go to the Bazaar', objective: 'Ask the shoppers marked “?” at Bootstrap Bazaar.', doneTitle: 'Ten answers in your notebook. Back to the case file', doneText: 'Ten answers collected. Next, look at what they show.' },
+    { label: 'Explore', type: 'widget', title: 'Look at your ten answers', intro: 'Each dot is one shopper’s spend, as they told you. The lines mark the mean and the median.',
       hints: ['Compare the mean with the median.', 'When the mean sits well above the median, a few large values are pulling it up.', 'Right-skewed: a long tail of big spenders.'],
       render(el, ctx) {
         const d = ctx.st.s10, mx = Math.max(...d); const srt = [...d].sort((a, b) => a - b);

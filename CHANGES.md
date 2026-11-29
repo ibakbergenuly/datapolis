@@ -1,3 +1,52 @@
+# Datapolis v0.9: field work, new lighting and faster rendering
+
+29 Nov 2026. Two cases now have you gather their data yourself in the city, before the analysis. This release also merges Devin's first three pull requests and the lighting prototype.
+
+## Field work (missions upgrade, step 1)
+
+- **New `field` step type** (`src/world/field.ts`, `renderField` in `app.js`):
+  - The case file closes and a yellow beam marks where to go.
+  - A field-work panel tracks progress.
+  - E (or a Play/Ask button on a phone) does the work.
+  - When everything is gathered, the case file reopens on its own.
+
+  The values still come from the case's seeded generator, so the analysis and scoring are unchanged. The player is the one who reveals them.
+- **The Claw Machine:** after choosing a prior, you play the machine at the quay arcade yourself, 50 goes, ten at a time.
+  - A gold claw dips into a pile of prizes, and each win lifts one out.
+  - The Update step then feeds in the plays you recorded, ten at a time.
+- **The Ten-Shopper Survey:** before any analysis, you walk the Bazaar and ask ten shoppers, marked with a "?", what they spent.
+  - Each answers in their own words.
+  - The amounts go into your notebook.
+  - The analysis uses exactly those answers.
+- **Consequences follow your verdict.** The arcade now reflects your recommendation:
+  - "Fair Play Certified" with balloons if the claim stands
+  - "Trading Standards review" and an out-of-order notice on the machine if you refer it
+  - "Testing continues" if you ask for more plays
+
+  The verdict is saved and restored on reload.
+- **Talking during field work:** talking to the case's own citizen reopens the case file, and other citizens wait until the field work is done. At a field-work spot, E does the field work instead of talking.
+- **The regression test plays both field steps in the city.** It walks up and presses E, then checks that every recorded value matches the case data.
+
+## Lighting (PR #4)
+
+- **Post-processing, using three's own passes:**
+  - High: ambient occlusion at half resolution, rebuilt from scene depth, so the scene still renders once
+  - High and Medium: bloom and a time-of-day colour grade
+  - Low: unchanged
+
+## Rendering and assets (Devin, PRs #1–#3)
+
+- **Public-clone fixes:** the game and tests run without the Mixamo files.
+- **New tools and docs:** a performance script (`test/perf.py`) and an audit (`docs/AUDIT.md`).
+- **Culling:** off-screen crowd, vehicles, props and trees are no longer drawn, and quality presets set draw distances. Triangles drawn fell by 50–81% depending on the view.
+- **Trees:** street and park trees come from the Kenney Nature Kit.
+- **Daylight:** a warmer key light and golden-hour warmth.
+
+## Not yet
+
+- Field work for the other four cases.
+- A story arc across the cases.
+
 # Datapolis v0.8: a bigger city
 
 29 Nov 2026. The city is about twice the size: new streets continue the grid west and north, and the original city is unchanged.

@@ -41,6 +41,27 @@ async def main():
       if num is not None: await pg.fill('#decNum', str(num))
       await pg.click(f'#dec-{i}'); await pg.fill('#decWhy','Because the base rate is rare and the posterior interval and validation show it clearly'); await pg.click('#decSubmit'); await pg.wait_for_timeout(100); await nxt()
     async def setrange(sel, v): await ev(f"(()=>{{const e=document.querySelector('{sel}'); e.value={v}; e.dispatchEvent(new Event('input'));}})()")
+    # field work: play the case step in the city, as a player would (walk up, press E), with quick animations
+    async def field_claw():
+      await pg.click('#fieldGo'); await pg.wait_for_timeout(300); await ev('__dp.World.S.reduceMotion = true')
+      await ev('__dp.World.warp(72.8, -33.3, 0)'); await pg.wait_for_timeout(600)
+      assert await ev('__dp.World.field.near') == 0, 'not in reach of the claw machine'
+      await pg.keyboard.press('KeyE')
+      for k in range(5):
+        await pg.click('#fieldBatch'); await pg.wait_for_function(f'!__dp.World.field || __dp.World.field.count >= {(k+1)*10}', timeout=240000)
+        if k == 2: await pg.screenshot(path=OUT+'/06a-claw-field.png')
+      await pg.wait_for_function("!document.querySelector('#overlay').hidden", timeout=60000); await pg.wait_for_timeout(300)
+      ok = await ev('(()=>{const r=__dp.RUN(); return r.field.log.length === 50 && r.field.log.every((x,i)=>!!x.win === !!r.st.plays[i])})()')
+      print('claw field: 50 plays recorded, matching the case data:', ok); assert ok
+      await ev('__dp.World.S.reduceMotion = false')
+    async def field_survey():
+      await pg.click('#fieldGo'); await pg.wait_for_timeout(300)
+      for x, z in [[-6.6,-71.5],[-6.6,-64.6],[-6.4,-59],[6.6,-70.8],[2.6,-67.2],[-2.3,-61.8],[1.9,-57.4],[-3.6,-74.6],[4.9,-62.4],[-0.4,-77.6]]:
+        await ev(f'__dp.World.warp({x+0.9}, {z+0.9}, 0)'); await pg.wait_for_timeout(450); await pg.keyboard.press('KeyE'); await pg.wait_for_timeout(250)
+      await pg.screenshot(path=OUT+'/08a-boot-field.png')
+      await pg.wait_for_function("!document.querySelector('#overlay').hidden", timeout=60000); await pg.wait_for_timeout(300)
+      ok = await ev('(()=>{const r=__dp.RUN(); return r.field.log.length === 10 && r.field.log.map(x=>x.value).sort().join() === [...r.st.s10].sort().join()})()')
+      print('survey field: 10 shoppers asked, answers match the case data:', ok); assert ok
     async def finish(name):
       await pg.screenshot(path=OUT+f'/{name}-debrief.png'); sc=await ev("document.querySelector('h2.step').textContent"); print(name,'score',sc); await pg.click('#toCity'); await pg.wait_for_timeout(300)
     # BANK
@@ -52,13 +73,14 @@ async def main():
     await pg.fill('#postEst', str(round(st['post']*100,1))); await pg.click('#postSubmit'); await setrange('#baseSlider', -1.5); await pg.screenshot(path=OUT+'/05-bank-post.png'); await nxt()
     await decide(1); await finish('bank')
     # CLAW
-    await ev("__dp.openCase('claw')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await pg.click('#opt-prior-0'); await nxt()
+    await ev("__dp.openCase('claw')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await pg.click('#opt-prior-0'); await nxt(); await field_claw(); await nxt()
     for i in range(5): await pg.click('#playBatch')
     await pg.screenshot(path=OUT+'/06-claw.png'); await pg.click('#lockCI'); await nxt()
     pm=await ev("(()=>{const P=__dp.RUN().st.post; return 10*P.a/(P.a+P.b)})()"); await pg.fill('#predWins', str(round(pm,1))); await pg.click('#predSubmit'); await pg.click('#opt-mle-0'); await pg.screenshot(path=OUT+'/07-claw-pred.png'); await nxt()
     await decide(1); await finish('claw')
+    await ev('__dp.World.shot([79, 5, -27], [73, 3, -37])'); await pg.wait_for_timeout(1500); await pg.screenshot(path=OUT+'/07b-claw-consequence.png'); await ev('__dp.World.endShot()')
     # BOOT
-    await ev("__dp.openCase('boot')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await pg.click('#opt-shape-0'); await nxt(); await pg.click('#opt-method-0'); await nxt()
+    await ev("__dp.openCase('boot')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await field_survey(); await nxt(); await pg.click('#opt-shape-0'); await nxt(); await pg.click('#opt-method-0'); await nxt()
     await pg.click('#rs1'); await pg.click('#rs1000'); await pg.screenshot(path=OUT+'/08-boot.png'); await pg.click('#lockBoot'); await nxt()
     await pg.click('#opt-width-0'); await pg.click('#opt-max-0'); await pg.screenshot(path=OUT+'/09-boot-val.png'); await nxt(); await decide(0); await finish('boot')
     # RENT
