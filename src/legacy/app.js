@@ -448,10 +448,10 @@ const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '
 function setupRace(coarse) {
   const rc = World.race; if (!rc) return;
   SAVE.race = SAVE.race || { best: null, runs: [] }; if (SAVE.race.best) rc.best = SAVE.race.best;
-  rc.onFinish = (r, isBest) => {
+  rc.onFinish = (r, isBest, prev) => {
     SAVE.race.runs = [...(SAVE.race.runs || []), { t: r.time, kind: r.kind, d: todayKey() }].slice(-40);
     if (isBest) SAVE.race.best = r; persist();
-    setTimeout(() => showRaceResult(r, isBest), 900);
+    setTimeout(() => showRaceResult(r, isBest, prev), 900);
   };
   const hud = $('#raceHud'), cnt = $('#raceCount'), pr = $('#racePrompt'), btn = $('#raceBtn'); let lastMsg = '';
   World.frameHooks.push(() => {
@@ -470,14 +470,14 @@ function setupRace(coarse) {
   });
   btn.onclick = () => World.raceStart();
 }
-function showRaceResult(r, isBest) {
+function showRaceResult(r, isBest, prev) {
   const rc = World.race, runs = (SAVE.race.runs || []).map((x) => x.t), n = runs.length, mean = DS.mean(runs), sd = n > 1 ? Math.sqrt(runs.reduce((a, t) => a + (t - mean) ** 2, 0) / (n - 1)) : 0;
-  const best = SAVE.race.best, top = Math.max(...r.samples.map((s) => s[4])) * 3.6, avg = (r.dist / r.time) * 3.6;
+  const best = SAVE.race.best, ref = isBest ? prev : best, top = Math.max(...r.samples.map((s) => s[4])) * 3.6, avg = (r.dist / r.time) * 3.6;
   // distance along the lap for each telemetry sample
   const trace = (lap) => { let d = 0; return lap.samples.map((s, i) => { if (i) d += Math.hypot(s[1] - lap.samples[i - 1][1], s[2] - lap.samples[i - 1][2]); return [d, s[4] * 3.6]; }); };
-  const T = trace(r), B = best && best !== r ? trace(best) : null, maxD = Math.max(T[T.length - 1][0], B ? B[B.length - 1][0] : 0), maxV = Math.max(...T.map((p) => p[1]), ...(B ? B.map((p) => p[1]) : [0]));
+  const T = trace(r), B = ref ? trace(ref) : null, maxD = Math.max(T[T.length - 1][0], B ? B[B.length - 1][0] : 0), maxV = Math.max(...T.map((p) => p[1]), ...(B ? B.map((p) => p[1]) : [0]));
   const plotBox = h('div', { class: 'card' });
-  const gates = World.raceGates.length, rows = r.splits.map((t, i) => { const b = best && best !== r ? best.splits[i] : null, d = b != null ? t - b : null; return h('tr', {}, h('td', {}, i === gates - 1 ? 'Finish' : `Checkpoint ${i + 1}`), h('td', {}, fmtLap(t)), h('td', {}, b != null ? fmtLap(b) : '–'), h('td', { class: d == null ? '' : d > 0 ? 'up' : 'down' }, d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2))); });
+  const gates = World.raceGates.length, rows = r.splits.map((t, i) => { const b = ref ? ref.splits[i] : null, d = b != null ? t - b : null; return h('tr', {}, h('td', {}, i === gates - 1 ? 'Finish' : `Checkpoint ${i + 1}`), h('td', {}, fmtLap(t)), h('td', {}, b != null ? fmtLap(b) : '–'), h('td', { class: d == null ? '' : d > 0 ? 'up' : 'down' }, d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2))); });
   const spread = n >= 3
     ? `Across your ${n} laps the average is <b>${mean.toFixed(2)} s</b> and the standard deviation is <b>${sd.toFixed(2)} s</b>. If your lap times are roughly bell-shaped, about two in three laps land between ${(mean - sd).toFixed(1)} and ${(mean + sd).toFixed(1)} s. Your best is ${sd > 0 ? ((mean - best.time) / sd).toFixed(1) + ' standard deviations' : 'just'} below your average.`
     : `Drive ${3 - n} more lap${3 - n === 1 ? '' : 's'} to see your average and how much your times spread.`;
@@ -486,13 +486,13 @@ function showRaceResult(r, isBest) {
     h('h1', { id: 'raceT' }, fmtLap(r.time), ' ', isBest ? h('span', { class: 'pill free' }, n > 1 ? 'New personal best' : 'First lap') : h('span', { class: 'pill soon' }, `+${(r.time - best.time).toFixed(2)} s on your best`)),
     h('div', { class: 'race-grid' }, stat('Vehicle', World.carName || r.kind), stat('Distance', r.dist + ' m'), stat('Average speed', Math.round(avg) + ' km/h'), stat('Top speed', Math.round(top) + ' km/h')),
     h('div', { class: 'eyebrow' }, 'Speed through the lap'), plotBox,
-    h('div', { class: 'eyebrow' }, 'Split times'), h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This lap'), h('th', {}, 'Best'), h('th', {}, 'Δ'))), h('tbody', {}, rows)),
+    h('div', { class: 'eyebrow' }, 'Split times'), h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This lap'), h('th', {}, isBest ? 'Previous best' : 'Best'), h('th', {}, 'Δ'))), h('tbody', {}, rows)),
     h('div', { class: 'eyebrow' }, 'Your laps as data'), note('', spread),
     h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'raceAgain', onclick: () => { closeOverlay(); World.raceStart(); } }, 'Race again'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', id: 'raceClose', onclick: closeOverlay }, 'Drive on')));
   openOverlay(m, true);
   const plot = Plot(plotBox, { height: 190, x: [0, maxD], y: [0, Math.ceil(maxV / 20) * 20 + 10], xlabel: 'Distance into the lap (m)', ylabel: 'Speed (km/h)', xfmt: (v) => Math.round(v), yfmt: (v) => Math.round(v) });
   plot.draw((p) => { if (B) p.line(B.map((q) => q[0]), B.map((q) => q[1]), COL.muted, 1.6, [5, 4]); p.line(T.map((q) => q[0]), T.map((q) => q[1]), COL.signal, 2.4); });
-  plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.signal}` }), 'this lap'), B ? h('span', {}, h('i', { style: `background:${COL.muted}` }), 'your best lap') : ''));
+  plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.signal}` }), 'this lap'), B ? h('span', {}, h('i', { style: `background:${COL.muted}` }), isBest ? 'your previous best' : 'your best lap') : ''));
 }
 
 /* ---- Doors ---- */

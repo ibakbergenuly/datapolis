@@ -1,3 +1,26 @@
+# Datapolis v0.10: the Datapolis Grand Prix
+
+29 Nov 2026. A street-racing time trial on a lap of the city, in any vehicle you can drive.
+
+- **How to race:**
+  1. Get into any car. The red sports car on the street east of Bureau Plaza is the fastest.
+  2. Drive onto the chequered grid beside the "Datapolis Grand Prix" arch, by Bayes Bay.
+  3. Press **R** (or the Race button on a phone).
+- **The run:**
+  - After a 3-2-1 countdown, you drive one lap of four streets: past Bayes Bay, Bootstrap Bazaar, Chance Market and Linear Lane, then back to the finish. It is about 440 m, with left turns only.
+  - Ten glowing checkpoint gates mark the way: the next is bright and the one after faint. The minimap shows the route and the next checkpoint.
+  - Traffic stays on, so this is a street race.
+  - At each checkpoint the timer shows your gap to your best lap, green when ahead and red when behind.
+  - **R** restarts, and getting out of the car cancels the run.
+- **Ghost:** a translucent copy of the car from your best lap replays that lap beside you.
+- **Results card:**
+  - lap time, vehicle, distance, average and top speed
+  - a speed trace through the lap against your best, or against your previous best when you set a new one
+  - split times at every checkpoint, with the gain or loss
+- **Your laps as data:** after three laps, the card gives your average lap time and its standard deviation, and how far your best lies below your average, in standard deviations. This is a gentle introduction to spread and variation, using your own driving.
+- **Saved:** your best lap (with its ghost) and your last 40 lap times are saved and restored on reload.
+- **New files:** `src/world/race.ts`; `Garage.teleport` in `vehicle.ts`; the race interface in `app.js`. Debug hooks: `World.raceRouteCheck()` checks every leg is clear of buildings, and `World.raceAutoLap(speed)` drives a scripted lap.
+
 # Datapolis v0.9: field work, new lighting and faster rendering
 
 29 Nov 2026. Two cases now have you gather their data yourself in the city, before the analysis. This release also merges Devin's first three pull requests and the lighting prototype.

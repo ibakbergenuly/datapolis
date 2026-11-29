@@ -567,6 +567,20 @@ export const World = {
   get race() { return race; }, get raceCanStart() { return !!race && race.canStart(garage?.driving ?? null); },
   raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; race.start(c.kind); return true; },
   raceAbort: (msg?: string) => race?.abort(msg), raceGrid: GRID, raceGates: GATES,
+  /** Debug: free distance along each leg of the lap at bumper height (static world only), against the leg's length. */
+  raceRouteCheck: () => Race.legs().map(([x0, z0, x1, z1]) => { const len = Math.hypot(x1 - x0, z1 - z0), dir = new THREE.Vector3((x1 - x0) / len, 0, (z1 - z0) / len); return [len, phys.sphereCast(new THREE.Vector3(x0, 0.9, z0), dir, len, garage.driving?.collider)]; }),
+  /** Debug: drive the current run along the lap at a steady speed (moves the car each frame), to test checkpoints and results. */
+  raceAutoLap: (speed = 14) => {
+    const pts = [[GRID.x, GRID.z], ...GATES]; let seg = 0, along = 0;
+    const hook = (dt: number) => {
+      const c = garage.driving; if (!c || !race || race.state === 'done' || race.state === 'idle') { frameHooks.splice(frameHooks.indexOf(hook), 1); return; }
+      if (race.state !== 'running') return;
+      along += speed * dt; let [ax, az] = pts[seg], [bx, bz] = pts[seg + 1], L = Math.hypot(bx - ax, bz - az);
+      while (along > L && seg < pts.length - 2) { along -= L; seg++; [ax, az] = pts[seg]; [bx, bz] = pts[seg + 1]; L = Math.hypot(bx - ax, bz - az); }
+      const k = Math.min(1, along / L), yaw = Math.atan2(bx - ax, bz - az); garage.teleport(ax + (bx - ax) * k, az + (bz - az) * k, yaw); c.v = speed * (0.8 + 0.2 * Math.sin(seg + k * 3));
+    };
+    frameHooks.push(hook);
+  },
   fieldInteract: () => field?.interact() ?? false, fieldPlayBatch: () => field?.playBatch() ?? false,
   fieldTarget: () => (field && !field.finished ? field.target(player.root.position.x, player.root.position.z) : null), setHealth: (h: Record<string, number>) => city.setHealth(h),
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
