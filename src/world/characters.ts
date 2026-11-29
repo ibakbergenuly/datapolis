@@ -116,9 +116,9 @@ export function clips() {
 }
 
 const BODY_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
-export type State = 'idle' | 'walk' | 'run' | 'talk' | 'wave' | 'jog' | 'sit' | 'sitTalk' | 'drive';
+export type State = 'idle' | 'walk' | 'run' | 'talk' | 'wave' | 'jog' | 'sit' | 'sitTalk' | 'drive' | 'type' | 'phone' | 'chat' | 'argue' | 'clap' | 'point' | 'cooler' | 'handshake';
 /** States the code-built skeleton has no clip for play the nearest one it has. */
-const NEAREST: Partial<Record<State, State>> = { jog: 'run', sit: 'idle', sitTalk: 'talk', drive: 'idle' };
+const NEAREST: Partial<Record<State, State>> = { jog: 'run', sit: 'idle', sitTalk: 'talk', drive: 'idle', type: 'idle', phone: 'talk', chat: 'talk', argue: 'talk', clap: 'wave', point: 'talk', cooler: 'talk', handshake: 'wave' };
 
 export class Humanoid {
   setShadow(on: boolean) { this.mesh.castShadow = on; }

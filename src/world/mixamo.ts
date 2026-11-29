@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { retargetUAL, type PeopleLib } from './people';
+import { retargetUAL, WORK_FOR, type PeopleLib } from './people';
 import type { State } from './characters';
 
 /** Which case citizen wears which model. */
@@ -74,6 +74,13 @@ async function modelsFrom(buf: ArrayBuffer, people: PeopleLib): Promise<CitizenL
       const clip = (clips[st] = retargetUAL(people.ual.root, root, c, st, ualName, hips));
       // a second copy of the skeleton follows the hips' height too (computed in its own parent's space)
       root.traverse((o) => { if (o.name !== hips && /Hips_\d+$/.test(o.name)) { const t = retargetUAL(people.ual!.root, root, c, st, () => undefined, o.name).tracks.find((k) => k.name === `${o.name}.position`); if (t) clip.tracks.push(t); } });
+    }
+    // the Mixamo work-and-meeting clips: same skeleton family, so bones match by name once the prefixes are dropped
+    if (people.work) for (const [st, nm] of Object.entries(WORK_FOR) as [State, string][]) {
+      const c = people.work.clips.find((a) => a.name === nm); if (!c) continue;
+      const bare = (n: string) => n.replace(/^mixamorig\d*:?/, '').replace(/_\d+$/, '');
+      const clip = (clips[st] = retargetUAL(people.work.root, root, c, st, bare, hips, 'Hips'));
+      root.traverse((o) => { if (o.name !== hips && /Hips_\d+$/.test(o.name)) { const t = retargetUAL(people.work!.root, root, c, st, () => undefined, o.name, 'Hips').tracks.find((k) => k.name === `${o.name}.position`); if (t) clip.tracks.push(t); } });
     }
     root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     const hipsY = (root.getObjectByName(hips)?.getWorldPosition(new THREE.Vector3()).y ?? 95) * 0.01;

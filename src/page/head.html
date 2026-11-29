@@ -54,11 +54,11 @@ button { font: inherit; color: inherit; }
 #objText { font-size: 13.5px; line-height: 1.35; }
 #objText b { font-weight: 600; }
 #objText .d { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
-#prompt, #carPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
-#prompt .key, #carPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#prompt .ptext, #carPrompt .ptext { display: grid; line-height: 1.2; }
-#prompt .who, #carPrompt .who { font-weight: 700; }
-#prompt .what, #carPrompt .what { color: var(--muted); font-size: 12.5px; }
+#prompt, #carPrompt, #doorPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
+#prompt .key, #carPrompt .key, #doorPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
+#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext { display: grid; line-height: 1.2; }
+#prompt .who, #carPrompt .who, #doorPrompt .who { font-weight: 700; }
+#prompt .what, #carPrompt .what, #doorPrompt .what { color: var(--muted); font-size: 12.5px; }
 @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 #bar { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; }
 #bar .btns { display: flex; gap: 2px; padding: 4px; }
@@ -77,6 +77,9 @@ button { font: inherit; color: inherit; }
 .btn.primary .k { color: var(--signal-ink); border-color: rgba(0,0,0,.25); }
 #joy { left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 120px; height: 120px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 55%, transparent); touch-action: none; }
 #joy i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--signal); opacity: .85; }
+#fade { position: fixed; inset: 0; background: #05080f; opacity: 0; pointer-events: none; transition: opacity .28s ease; z-index: 30; }
+#fade.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #fade { transition: none; } }
 #speedo { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 16px 8px; display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; justify-items: start; }
 #speedo .num { font-family: var(--f-display); font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; justify-self: end; }
 #speedo .unit { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
@@ -117,7 +120,7 @@ button { font: inherit; color: inherit; }
 @keyframes pop { from { transform: scale(0); } to { transform: none; } }
 #perf { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 8px 10px; font-family: var(--f-mono); font-size: 11.5px; line-height: 1.45; color: var(--paper); }
 @media (max-width: 640px) { #mapStack { width: 150px; } #minimapWrap { width: 120px; height: 120px; } #minimap { width: 108px; height: 108px; } #analyst { min-width: 0; max-width: 170px; padding: 8px 10px; } #analyst .rank { font-size: 18px; } #keys { display: none; } #speedo .sub { display: none; } #objText { font-size: 12px; } }
-@media (prefers-reduced-motion: reduce) { .note-card, #banner .stamp, #banner .stars span, #prompt, #carPrompt { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .note-card, #banner .stamp, #banner .stars span, #prompt, #carPrompt, #doorPrompt { animation: none; } }
 
 /* ---------- Overlays ---------- */
 #overlay { position: absolute; inset: 0; background: rgba(5,10,20,.55); display: flex; justify-content: flex-end; z-index: 5; }

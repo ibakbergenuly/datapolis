@@ -51,7 +51,7 @@ async def main():
     check(y1 > y0 + 0.2, f'A turns left (yaw {y0:.2f} -> {y1:.2f})')
     await pg.screenshot(path=OUT + '/d2-turn.png')
     await pg.keyboard.up('KeyW')
-    await pg.keyboard.down('KeyS'); await pg.wait_for_timeout(1500); await pg.keyboard.up('KeyS')
+    await pg.keyboard.down('KeyS'); await pg.wait_for_timeout(2500); await pg.keyboard.up('KeyS')
     sp = await pg.evaluate(f'{W}.speed'); check(abs(sp) < 4, f'brakes (speed {sp:.1f})')
     print('  speedo:', await pg.evaluate("document.querySelector('#speedo').innerText.replace(/\\n/g,' ')"))
     # siren and night

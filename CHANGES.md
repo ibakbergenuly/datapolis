@@ -1,4 +1,35 @@
-# Datapolis v0.6: choose your character
+# Datapolis v0.7: the Bureau office, café terraces and people at work
+
+29 Nov 2026. This release uses the Kenney Furniture Kit (CC0, 140 models) and a set of Mixamo work and meeting animations.
+
+- **Walk into the Bureau.** At the City Data Bureau's sliding door on the plaza, press **E** (or **Enter** on a phone) to step inside. The screen fades, and you are on the analysts' floor:
+  - six workstations with screens and keyboards, with four colleagues at work
+  - a lounge with a sofa, armchair, rug and lamp
+  - a meeting table with chairs
+  - a kitchen bar with a coffee machine, fridge and stools
+  - shelves, plants and a coat rack
+  - the Bureau's board on the back wall
+
+  The room has no ceiling, so the camera looks down from above, as in The Sims. The office has walls, furniture you bump into, and a door back out to the plaza.
+- **Café terraces:** three terraces on the plaza lawns, each with two tables, chairs and potted plants. Several people sit at the tables, facing each other.
+- **Build:** `scripts/build-furniture.mjs` builds all 140 models into `public/furniture.glb` (0.6 MB), scaled to metres; a wall is 2.8 m and a table 0.7 m. The game re-colours the kit's flat colours to fit the city: navy carpets and skirting, darker oak floors. Every placed piece is merged into one mesh per material, about 15 draw calls for the office and terraces together.
+- **People at work:** ten new animations, retargeted onto every character at load:
+  - analysts type at their desks; colleagues talk across the meeting table
+  - two colleagues chat by the coffee machine
+  - people on the plaza talk on the phone; terrace guests chat at their tables
+  - case citizens wait on the phone, shake your hand when you start talking, and clap when you solve their case
+  - arguing, pointing and the water-cooler idle are loaded too, ready for later scenes
+
+  The crowd shader bakes the new seated and phone clips into its animation textures, now half-float to keep them small.
+- **Animation build:** `scripts/dev/fbxanims2glb.py` gathers the FBX animations into one file. `scripts/build-workanims.mjs` then trims each clip to 8 s, drops finger tracks except for typing and clapping, and compresses the result into `public/workanims.glb` (0.5 MB). This file is Mixamo-derived, so it ships inside the game build only and is not committed (see `assets-src/README.md`).
+- **Reset:** "Reset all progress" now starts again from the welcome screen and the character picker.
+
+## Not yet
+
+- The office has nothing to do yet. It is ready for the Life Paths design: workplaces, a home, the investor boardroom.
+- The office is lit by the sky like the rest of the city, so it is dark at night.
+
+# v0.6: choose your character
 
 29 Nov 2026. A new player now chooses their character before the first shift.
 

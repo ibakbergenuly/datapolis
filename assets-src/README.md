@@ -7,7 +7,12 @@ The original files the game's web assets are built from, stored as ordinary file
 | `characters/` | Quaternius Universal Base Characters (Standard), the parts the build uses: bodies (glTF for Godot/UE) and textures, and the head-bone-rigged hairstyles. The Unity and "origin at 0" copies are left out to stay under the size limit | CC0 | `public/people.glb`: unzip both into one folder, then `node scripts/build-people.mjs "<folder>/Universal Base Characters[Standard]"` |
 | `animations/` | Quaternius Universal Animation Library (Standard): 43 animations on the same 65-bone rig as the characters | CC0 | `public/people.glb`: pass `UAL1_Standard.glb` as the second argument to `scripts/build-people.mjs` |
 | `city/` | Kenney City Kit (Commercial): 26 buildings as OBJ/MTL | CC0 | `public/citykit.glb` via `node scripts/build-city-kit.mjs <unzipped folder>` |
+| `furniture/` | Kenney Furniture Kit: 140 models | CC0 | `public/furniture.glb` via `node scripts/build-furniture.mjs "<unzipped>/Models/GLTF format"` |
 | `vehicles/` | Ten vehicle models | Supplied by the project owner, terms not recorded | `public/vehicles.glb` via `scripts/build-vehicles.mjs assets-src/vehicles` |
+
+## Mixamo work animations (not stored here)
+
+The office and plaza use Mixamo animations: Typing, Sitting Talking, Talking, Arguing, Talking On Phone, Clapping, Pointing, Shaking Hands and a water-cooler idle, downloaded as FBX without skin. Like the citizens, they stay out of the public repository. To rebuild, convert the FBX files to one `.glb` with `scripts/dev/fbxanims2glb.py`, then run `node scripts/build-workanims.mjs <that.glb>`.
 
 ## Mixamo citizens (not stored here)
 

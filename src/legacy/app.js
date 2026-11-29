@@ -389,6 +389,18 @@ function drawMinimap(cv) {
   g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.beginPath(); g.arc(R, R, R - 1.5, 0, 7); g.stroke();
 }
 
+/* ---- Doors ---- */
+let doorBusy = false;
+async function goThroughDoor() {
+  if (doorBusy || !World.nearDoor) return; doorBusy = true;
+  const fade = $('#fade'), slow = !World.S.reduceMotion; fade.classList.add('on');
+  if (slow) await new Promise((r) => setTimeout(r, 300));
+  const into = World.nearDoor === 'enter'; World.useDoor();
+  if (slow) await new Promise((r) => setTimeout(r, 120));
+  fade.classList.remove('on'); doorBusy = false;
+  if (into && !SAVE.office) { SAVE.office = true; persist(); toast('The analysts’ floor: desks, coffee and colleagues. More to do here soon.'); }
+}
+
 /* ---- Boot ---- */
 async function boot() {
   readTokens();
@@ -400,11 +412,17 @@ async function boot() {
   World.listeners.visit.push((d) => { if (!SAVE.visited.includes(d.id)) { SAVE.visited.push(d.id); persist(); notify({ kicker: 'Fast travel unlocked', title: d.name, icon: '⇄', kind: 'travel' }); } });
   World.listeners.near.push((c) => {
     const pr = $('#prompt'); if (!c) { pr.hidden = true; $('#talk').hidden = true; return; }
-    const r = SAVE.cases[c.id]; $('#promptWho').textContent = `Talk to ${c.citizen}`; $('#promptWhat').textContent = `${c.title}${r ? ' · ' + '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + ' · replay' : ''}`; pr.hidden = false; if (coarse) $('#talk').hidden = false;
+    const r = SAVE.cases[c.id]; $('#promptWho').textContent = `Talk to ${c.citizen}`; $('#promptWhat').textContent = `${c.title}${r ? ' · ' + '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + ' · replay' : ''}`; pr.hidden = false; if (coarse) { $('#talk').hidden = false; $('#talk').textContent = 'Talk'; }
   });
   const coarse = matchMedia('(pointer: coarse)').matches;
   if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
-  $('#talk').onclick = () => { if (World.nearCase) talkTo(World.nearCase.id); };
+  $('#talk').onclick = () => { if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); };
+  // the Bureau's door: fade out, step through, fade in
+  const doorP = $('#doorPrompt'), doorWho = doorP.querySelector('.who'), doorWhat = doorP.querySelector('.what'); let lastDoor = null;
+  World.frameHooks.push(() => {
+    const d = OV.hidden && !World.nearCase ? World.nearDoor : null; doorP.hidden = !d;
+    if (d !== lastDoor) { lastDoor = d; if (d) { doorWho.textContent = d === 'enter' ? 'Enter the Bureau' : 'Go outside'; doorWhat.textContent = d === 'enter' ? 'The analysts’ floor' : 'Back to Bureau Plaza'; } if (coarse && !World.nearCase) { $('#talk').hidden = !d; $('#talk').textContent = d === 'enter' ? 'Enter' : d === 'exit' ? 'Go out' : 'Talk'; } }
+  });
   // driving: F (or the Drive button on touch screens) to get in and out
   $('#drive').onclick = () => World.toggleCar?.();
   World.listeners.car?.push((st) => {
@@ -424,6 +442,7 @@ async function boot() {
     if (e.target.matches && e.target.matches('input, textarea, select')) return;
     if (!OV.hidden) { if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
     if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
+    else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });

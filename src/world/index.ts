@@ -8,10 +8,11 @@ import { Renderer, PRESETS, type Quality } from './render';
 import { Physics } from './physics';
 import { CameraRig } from './camera';
 import { buildCity, type City } from './city';
-import { Humanoid, randomLook, type Look } from './characters';
-import { loadPeople, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
+import { Humanoid, randomLook, type Look, type State } from './characters';
+import { loadPeople, loadWorkAnims, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
 import { Audio } from './audio';
 import { loadCityKit, type CityKit } from './citykit';
+import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
 import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
@@ -23,7 +24,7 @@ export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
 type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
 /** A character: Quaternius model when people.glb loaded, otherwise the code-built fallback. */
 type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
-type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char };
+type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char; waiting: State; met: boolean; shakeT: number; clapT: number };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
 const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
@@ -42,6 +43,8 @@ let extras: Char[] = []; let queue: Char[] = [];
 let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
 /** The model the player chose, if a case citizen also wears it (that citizen then uses a standard character). */
 let takenModel = '', playerChoice = 'analyst';
+/** Furniture: the Bureau office (walk-in) and the plaza's café terraces. */
+let furnKit: FurnitureKit | null = null, office: Interior | null = null, indoors = false, nearDoor: 'enter' | 'exit' | null = null, outdoorDist = 10; const extraSeats: any[][] = [], extraStand: [number, number, number, State][] = [];
 let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null, citizenLib: CitizenLib | null = null;
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
@@ -52,10 +55,11 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THRE
 
 /* ---------------- setup ---------------- */
 async function prepare() {
-  const people = loadPeople(document.baseURI).then((l) => { lib = l; return loadCitizens(document.baseURI, l).then((c) => { citizenLib = c; }).catch((e) => console.warn('citizens.glb did not load; case citizens use the standard characters.', e)); }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
+  const people = loadPeople(document.baseURI).then(async (l) => { lib = l; await loadWorkAnims(document.baseURI, l).catch((e) => console.warn('workanims.glb did not load; no work animations.', e)); return loadCitizens(document.baseURI, l).then((c) => { citizenLib = c; }).catch((e) => console.warn('citizens.glb did not load; case citizens use the standard characters.', e)); }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
   const vehicles = loadVehicles(document.baseURI).then((l) => { vlib = l; }).catch((e) => console.warn('vehicles.glb did not load; using code-built cars.', e));
   const kit = loadCityKit(document.baseURI).then((k) => { citykit = k; }).catch((e) => console.warn('citykit.glb did not load; using code-built buildings only.', e));
-  await Promise.all([Physics.load(), people, vehicles, kit]);
+  const furn = loadFurniture(document.baseURI).then((k) => { furnKit = k; }).catch((e) => console.warn('furniture.glb did not load; no office interior or terraces.', e));
+  await Promise.all([Physics.load(), people, vehicles, kit, furn]);
 }
 /** Random passer-by: the real model when available. */
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
@@ -77,6 +81,15 @@ function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
     : new Humanoid({ skin: 0xc99a78, hair: 0x2b2118, top: 0xe8e4da, jacket: 0x24365a, legs: 0x2b3446, shoes: 0x1d1d1d, hairStyle: 'short', build: 'a', badge: true, height: 1.0 }, shadowTex);
   R.scene.add(player.root);
   phys.feet(curFeet); prevFeet.copy(curFeet);
+  if (furnKit) {
+    office = buildOffice(furnKit); R.scene.add(office.group); phys.addBoxes(office.colliders);
+    // three café terraces round the plaza (not on the Bureau tower's side), along the circle
+    const t = buildTerraces(furnKit, [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4].map((a) => [17.5 * Math.cos(a), 17.5 * Math.sin(a), -(a + Math.PI / 2)] as [number, number, number]));
+    R.scene.add(t.group); phys.addBoxes(t.colliders);
+    // seats as [x, z, yaw, y] like the benches
+    for (const [x, z, y, yaw, clip] of [...t.seats, ...office.seats]) extraSeats.push([x, z, yaw, y, clip]);
+    extraStand.push(...office.standing);
+  }
   buildCitizens(cases, r);
   buildCrowd(r);
   buildCars(r);
@@ -103,7 +116,8 @@ function buildCitizens(cases: CaseLike[], r: any) {
     const h: Char = model && CITIZEN_MODELS[c.id] !== takenModel ? new MixamoPerson(model) : standard(); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
     const idx = Object.keys(citizens).length; beacons.setColorAt(idx, new THREE.Color(dc[c.difficulty])); rings.setColorAt(idx, new THREE.Color(dc[c.difficulty]));
     phys.addBoxes([{ x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45, h: 2 }]);
-    citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true, standard };
+    // while nobody is near, some citizens take a phone call, the rest wait
+    citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true, standard, waiting: idx % 2 === 0 ? 'phone' : 'idle', met: false, shakeT: 0, clapT: 0 };
   }
 }
 function buildCrowd(r: any) {
@@ -113,11 +127,14 @@ function buildCrowd(r: any) {
   // with the real models, walkers are drawn by the baked-animation crowd (4 draw calls for everyone)
   // the bank queue (idle) and the chatting pairs (talk) join the same baked crowd
   // people sitting on some of the benches (the baked crowd only: the code-built people have no sitting pose)
-  const sitters = lib ? city.benches.filter((_, k) => k % 3 === 1).slice(0, Math.round(n * 0.6)) : [];
+  const sitters = lib ? [...city.benches.filter((_, k) => k % 3 === 1).slice(0, Math.round(n * 0.6)), ...extraSeats] : [];
+  const seatClip = (s: any[]): State => (s[4] as State) ?? 'sit';
+  // people standing about: on the phone round the plaza, and chatting by the office's coffee machine
+  const standers: [number, number, number, State][] = lib ? [[8.5, 19.5, 2.6, 'phone'], [-19.5, -6, 1.2, 'phone'], [21, -24, -0.7, 'phone'], ...extraStand] : [];
   const QUEUE = 5, SPOTS: [number, number, number][] = [[-7, 16, 0.6], [-5.6, 17.2, -2.4], [16, 8, 2.2], [17.2, 9.4, -0.9], [-52, -38, 0.4], [-51, -36.8, -2.6], [44, 40, 1], [45.2, 41.2, -2.1]];
   if (lib) {
     crowdVAT?.meshes.forEach((m) => m && R.scene.remove(m));
-    crowdVAT = new Crowd(lib, R.scene, [...speeds.map((v) => ({ clip: 'walk' as const, speed: v })), ...Array.from({ length: QUEUE }, () => ({ clip: 'idle' as const })), ...SPOTS.map(() => ({ clip: 'talk' as const })), ...sitters.map(() => ({ clip: 'sit' as const }))], r.u);
+    crowdVAT = new Crowd(lib, R.scene, [...speeds.map((v) => ({ clip: 'walk' as const, speed: v })), ...Array.from({ length: QUEUE }, () => ({ clip: 'idle' as const })), ...SPOTS.map(() => ({ clip: 'talk' as const })), ...sitters.map((s) => ({ clip: seatClip(s) })), ...standers.map((s) => ({ clip: s[3] }))], r.u);
   }
   for (let i = 0; i < n; i++) {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = lib ? null : passerBy(r);
@@ -126,7 +143,8 @@ function buildCrowd(r: any) {
   }
   if (!queue.length) {
     for (let i = 0; i < QUEUE; i++) { const h = lib ? new CrowdHandle(n + i, 'idle') : passerBy(r); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
-    sitters.forEach(([x, z, ry, y], k) => { const h = new CrowdHandle(n + QUEUE + SPOTS.length + k, 'sit'); h.root.position.set(x - Math.sin(ry) * 0.06, y, z - Math.cos(ry) * 0.06); h.root.rotation.y = ry; R.scene.add(h.root); extras.push(h); });
+    standers.forEach(([x, z, ry, clip], k) => { const h = new CrowdHandle(n + QUEUE + SPOTS.length + sitters.length + k, clip); h.root.position.set(x, x > 300 ? 0 : 0.14, z); h.root.rotation.y = ry; R.scene.add(h.root); extras.push(h); });
+    sitters.forEach((s, k) => { const [x, z, ry, y] = s as number[]; const h = new CrowdHandle(n + QUEUE + SPOTS.length + k, seatClip(s)); h.root.position.set(x - Math.sin(ry) * 0.06, y, z - Math.cos(ry) * 0.06); h.root.rotation.y = ry; R.scene.add(h.root); extras.push(h); });
     SPOTS.forEach(([x, z, ry], k) => { const h = lib ? new CrowdHandle(n + QUEUE + k, 'talk') : passerBy(r); h.root.position.set(x, 0, z); h.root.rotation.y = ry; h.set('talk', 0, 0.8 + r.u() * 0.4); h.mixer.update(r.u() * 3); R.scene.add(h.root); extras.push(h); });
   }
 }
@@ -246,6 +264,15 @@ async function setPlayerCharacter(id: string): Promise<boolean> {
   }
   return true;
 }
+/** Through the Bureau's front door into its office, or back out to the plaza. */
+function useDoor(): boolean {
+  if (!office || !nearDoor || garage.driving || S.talking || rig.busy) return false;
+  if (nearDoor === 'enter') {
+    const [x, z] = office.entry; phys.teleport(x, z); outdoorDist = rig.dist; rig.dist = Math.min(rig.dist, 6); S.pitch = Math.max(S.pitch, 0.78); indoors = true;
+  } else { phys.teleport(13, -3.6); rig.dist = outdoorDist; indoors = false; }
+  playerYaw = 0; player.root.rotation.y = 0; S.yaw = Math.PI; vel.set(0, 0);
+  phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); player.root.position.copy(curFeet); audio.door(); nearDoor = null; return true;
+}
 function enterCar(): boolean {
   if (garage.driving || S.paused || rig.busy || S.talking) return false;
   const c = garage.near(player.root.position); if (!c) return false;
@@ -283,9 +310,13 @@ function updateCitizens(dt: number) {
   const p = player.root.position; let near: CaseLike | null = null, nd = 5.6;
   for (const c of Object.values(citizens)) {
     const d = Math.hypot(c.pos[0] - p.x, c.pos[1] - p.z), talking = S.talking === c.c.id;
-    if (talking) c.h.set('talk', 0.3, 1);
+    if (talking) { if (!c.met) { c.met = true; c.shakeT = 2.4; c.h.set('handshake', 0.3, 1); } else if (c.shakeT > 0) { c.shakeT -= dt; if (c.shakeT <= 0) c.h.set('talk', 0.4, 1); } else c.h.set('talk', 0.3, 1); }
+    else if (c.clapT > 0) { c.clapT -= dt; if (c.clapT <= 0) c.h.set('idle', 0.4); }
     else if (!c.waved && d < 9 && !S.paused) { c.waved = true; c.waveT = 2.2; c.h.set('wave', 0.25, 1); }
     else if (c.waveT > 0) { c.waveT -= dt; if (c.waveT <= 0) c.h.set('idle', 0.4); }
+    else if (d > 14) c.h.set(c.waiting, 0.5);
+    else if (c.h.state === c.waiting && c.waiting !== 'idle') c.h.set('idle', 0.4);
+    if (!talking) c.met = false;
     if (d > 26) c.waved = false;
     if (talking || d < 12) { const want = Math.atan2(p.x - c.pos[0], p.z - c.pos[1]); let dd = want - c.group.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (talking || Math.abs(dd) > 1.3) c.group.rotation.y += dd * Math.min(1, dt * 3); }
     c.h.setLOD(d > 22); c.h.update(dt, d > 60 ? 3 : 1); c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : null, dt);
@@ -381,6 +412,7 @@ function loop(now: number) {
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
   carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
+  { const p = player.root.position; nearDoor = !office || garage.driving || S.talking ? null : !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9 ? 'enter' : indoors && Math.hypot(p.x - office.exitAt[0], p.z - office.exitAt[1]) < 1.7 ? 'exit' : null; }
   audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
   if (garage.driving && !rig.busy) {
     // chase camera: swing in behind the car unless the player has looked around recently
@@ -452,7 +484,7 @@ function endTalk() { S.talking = null; rig.release(0.9); }
 function celebrate(caseId: string): Promise<void> {
   const c = citizens[caseId]; if (!c) return Promise.resolve();
   const d = DISTRICTS.find((q) => q.id === c.c.district)!, center = new THREE.Vector3(d.x, 1.5, d.z); const start = clockT;
-  burst(c.pos[0], 2.6, c.pos[1]); audio.fanfare();
+  burst(c.pos[0], 2.6, c.pos[1]); audio.fanfare(); c.h.set('clap', 0.3, 1); c.clapT = 4;
   return new Promise((res) => {
     rig.play(() => { const a = 0.6 + (clockT - start) * 0.35; return center.clone().add(new THREE.Vector3(Math.cos(a) * 24, 13, Math.sin(a) * 24)); }, () => center, 1.2, true);
     setTimeout(() => { rig.release(1.0); res(); }, 3400);
@@ -463,6 +495,7 @@ function celebrate(caseId: string): Promise<void> {
 function setQuality(q: Quality) { S.quality = q; R.setQuality(q); }
 function teleport(d: any) {
   if (garage.driving) exitCar(true);
+  if (indoors) { indoors = false; rig.dist = outdoorDist; }
   const [cx, cz] = CITIZEN_SPOTS[d.caseId] || [d.x, d.z]; const dx = d.x - cx, dz = d.z - cz, l = Math.hypot(dx, dz) || 1;
   const x = cx + (dx / l) * 3.5, z = cz + (dz / l) * 3.5; phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet);
   S.yaw = Math.atan2(x - cx, z - cz); // camera behind the player, facing the citizen
@@ -485,6 +518,8 @@ export const World = {
   enterCar, exitCar, toggleCar: () => (garage.driving ? exitCar() : enterCar()),
   /** Drivable car positions (minimap). */
   get carSpots() { return garage?.spots() ?? []; },
+  /** The Bureau office: is the player inside, is a door in reach ('enter' | 'exit'), and go through it. */
+  get indoors() { return indoors; }, get nearDoor() { return nearDoor; }, useDoor,
   /** Characters the player can choose, the current choice, and the swap. */
   playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, portrait,
   /** Debug: the vehicle meshes. */

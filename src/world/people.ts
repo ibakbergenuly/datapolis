@@ -44,10 +44,37 @@ type GenderLib = {
   eyeMat: THREE.Material; map: THREE.Texture; normalMap: THREE.Texture | null; roughMap: THREE.Texture | null; hairMap: THREE.Texture; hairNormal: THREE.Texture | null;
   clips: Record<State, THREE.AnimationClip>; gait: { walk: number; run: number }; skinMean: THREE.Color; pelvisY: number; cut: { hem: number; waist: number; collar: number; chest: number };
 };
-export type PeopleLib = { ual: { root: THREE.Object3D; clips: THREE.AnimationClip[] } | null; m: GenderLib; f: GenderLib; hair: Record<string, { full: THREE.BufferGeometry; lod: THREE.BufferGeometry; gender: Gender }>; cache: Map<string, THREE.BufferGeometry> };
+export type PeopleLib = { ual: { root: THREE.Object3D; clips: THREE.AnimationClip[] } | null; work?: { root: THREE.Object3D; clips: THREE.AnimationClip[] } | null; m: GenderLib; f: GenderLib; hair: Record<string, { full: THREE.BufferGeometry; lod: THREE.BufferGeometry; gender: Gender }>; cache: Map<string, THREE.BufferGeometry> };
 
 /* ---------------- loading ---------------- */
 /** Load people.glb: from people.glb.js (base64 module, what the artifact ships) or, failing that, the raw .glb. */
+/** Mixamo clips (workanims.glb: typing, talking, phone calls, clapping…) by game state. */
+export const WORK_FOR: Partial<Record<State, string>> = { type: 'Typing', sitTalk: 'SitTalk', talk: 'Talking', chat: 'Talking2', cooler: 'Watercooler', argue: 'Arguing', phone: 'Phone', clap: 'Clapping', point: 'Pointing', handshake: 'Handshake' };
+/** The Quaternius (UE-style) bone for a Mixamo bone name without its prefix, and back. */
+const UE_TO_MIXAMO: Record<string, string> = { pelvis: 'Hips', spine_01: 'Spine', spine_02: 'Spine1', spine_03: 'Spine2', neck_01: 'Neck', Head: 'Head' };
+for (const [s, S] of [['l', 'Left'], ['r', 'Right']]) {
+  Object.assign(UE_TO_MIXAMO, { [`clavicle_${s}`]: `${S}Shoulder`, [`upperarm_${s}`]: `${S}Arm`, [`lowerarm_${s}`]: `${S}ForeArm`, [`hand_${s}`]: `${S}Hand`, [`thigh_${s}`]: `${S}UpLeg`, [`calf_${s}`]: `${S}Leg`, [`foot_${s}`]: `${S}Foot`, [`ball_${s}`]: `${S}ToeBase` });
+  for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (const k of [1, 2, 3]) UE_TO_MIXAMO[`${f}_0${k}_${s}`] = `${S}Hand${f[0].toUpperCase()}${f.slice(1)}${k}`;
+}
+/**
+ * Add the Mixamo work-and-meeting clips to the library: kept for the Mixamo characters (lib.work) and retargeted
+ * onto both standard bodies, so the code-dressed people and the crowd can type, phone, clap and argue too.
+ */
+export async function loadWorkAnims(base: string, lib: PeopleLib): Promise<void> {
+  let buf: ArrayBuffer;
+  try {
+    const mod = await import(/* @vite-ignore */ new URL('workanims.glb.js', base).href);
+    const bin = atob(mod.default), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); buf = u8.buffer;
+  } catch {
+    const res = await fetch(new URL('workanims.glb', base).href); if (!res.ok) throw new Error(`workanims.glb: HTTP ${res.status}`); buf = await res.arrayBuffer();
+  }
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '');
+  const root = gltf.scene.children[0]; root.updateMatrixWorld(true);
+  lib.work = { root, clips: gltf.animations };
+  for (const G of [lib.m, lib.f]) for (const [st, nm] of Object.entries(WORK_FOR) as [State, string][]) {
+    const c = gltf.animations.find((a) => a.name === nm); if (c) G.clips[st] = retargetUAL(root, G.armature, c, st, (n) => UE_TO_MIXAMO[n], 'pelvis', 'Hips');
+  }
+}
 export async function loadPeople(base: string): Promise<PeopleLib> {
   let buf: ArrayBuffer;
   try {
@@ -173,7 +200,7 @@ function prepBody(mesh: THREE.SkinnedMesh, src: THREE.BufferGeometry): THREE.Buf
 // away from rest in armature space: T_w = S_w · S_w,rest^-1 · T_w,rest, then T_local = T_w,parent^-1 · T_w.
 // The pelvis keeps its height and sway, scaled to the character's leg length.
 /** toSrc maps a target bone name to the library's (identity for the Quaternius characters); dstPelvis names the target's hip bone. */
-export function retargetUAL(src: THREE.Object3D, dst: THREE.Object3D, clip: THREE.AnimationClip, name: string, toSrc: (n: string) => string | undefined = (n) => n, dstPelvis = 'pelvis'): THREE.AnimationClip {
+export function retargetUAL(src: THREE.Object3D, dst: THREE.Object3D, clip: THREE.AnimationClip, name: string, toSrc: (n: string) => string | undefined = (n) => n, dstPelvis = 'pelvis', srcPelvis = 'pelvis'): THREE.AnimationClip {
   const bonesOf = (root: THREE.Object3D) => { const m = new Map<string, THREE.Object3D>(); root.traverse((o) => { if (o !== root && !(o as THREE.Mesh).isMesh && !m.has(o.name)) m.set(o.name, o); }); return m; };
   const S0bones = bonesOf(src), Tall = bonesOf(dst);
   const S = new Map<string, THREE.Object3D>(), T = new Map<string, THREE.Object3D>();
@@ -185,7 +212,7 @@ export function retargetUAL(src: THREE.Object3D, dst: THREE.Object3D, clip: THRE
   src.updateMatrixWorld(true); dst.updateMatrixWorld(true);
   const S0 = new Map(names.map((n) => [n, armQ(src, S.get(n)!).invert()])), T0 = new Map(names.map((n) => [n, armQ(dst, T.get(n)!)]));
   const Tp0 = new Map(names.map((n) => [n, armQ(dst, T.get(n)!.parent!)]));
-  const sPel = S0bones.get('pelvis')!, tPel = Tall.get(dstPelvis)!;
+  const sPel = S0bones.get(srcPelvis)!, tPel = Tall.get(dstPelvis)!;
   const toArm = (root: THREE.Object3D, o: THREE.Object3D) => new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(o.matrixWorld);
   const sPel0 = new THREE.Vector3().setFromMatrixPosition(toArm(src, sPel)), tPel0 = new THREE.Vector3().setFromMatrixPosition(toArm(dst, tPel));
   const tPelParentInv = toArm(dst, tPel.parent!).invert(), scale = tPel0.y / Math.max(0.01, sPel0.y);
@@ -405,8 +432,11 @@ export function randomPersonLook(r: () => number, over: Partial<PersonLook> = {}
 // cycle). Each walker is an instance that reads its own frame in the vertex shader, so a crowd of any size
 // costs four draw calls (plus four in the shadow pass) instead of two or three per person.
 const VAT_W = 1024, VAT_F = 24;
+/** Long motion-capture clips are baked over a window of this many seconds (24 frames over 8 s would stutter). */
+const VAT_SPAN = 3.2;
+const span = (c: THREE.AnimationClip) => Math.min(c.duration, VAT_SPAN);
 /** Clips baked for the crowd, in texture order. An instance picks one with clip*10 + cycles-per-second in iD.w. */
-export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk', 'sit'];
+export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk', 'sit', 'type', 'sitTalk', 'phone'];
 const CROWD_TYPES: [Gender, string[]][] = [['m', ['SimpleParted']], ['m', ['Buzzed', 'Beard']], ['f', ['Long']], ['f', ['Buns']]];
 function drapeJS(G: GenderLib, kind: number, y: number, arm: number, leg: number) {
   if (kind === 1) return 0.011 + 0.03 * THREE.MathUtils.clamp((G.cut.chest - y) / (G.cut.chest - G.cut.hem), 0, 1) + (arm > 0.05 ? 0.006 : 0);
@@ -440,7 +470,7 @@ function bakeType(lib: PeopleLib, g: Gender, hair: string[]) {
   for (let f = 0; f < NF; f++) {
     const clip = G.clips[CROWD_CLIPS[Math.floor(f / VAT_F)]];
     if (f % VAT_F === 0) { mixer.stopAllAction(); mixer.clipAction(clip).play(); }
-    mixer.setTime(((f % VAT_F) / VAT_F) * clip.duration); arm.updateMatrixWorld(true);
+    mixer.setTime(((f % VAT_F) / VAT_F) * span(clip)); arm.updateMatrixWorld(true);
     bones.forEach((b, j) => mats[j].multiplyMatrices(b.matrixWorld, invs[j]));
     const off = f * rows * VAT_W;
     for (let i = 0; i < n; i++) {
@@ -455,7 +485,8 @@ function bakeType(lib: PeopleLib, g: Gender, hair: string[]) {
       pos.set([tmp.x, tmp.y, tmp.z, 1], (off + n + i) * 4); nrm.set([tn.x, tn.y, tn.z, 0], (off + n + i) * 4);
     }
   }
-  const tex = (d: Float32Array) => { const t = new THREE.DataTexture(d, VAT_W, rows * NF, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+  // half floats: millimetre precision over a person, half the memory of full floats
+  const tex = (d: Float32Array) => { const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]); const t = new THREE.DataTexture(h, VAT_W, rows * NF, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
   // static attributes for shading: uv, arm/leg coordinates, bind position, hair flag
   const out = new THREE.BufferGeometry();
   const cat = (a: ArrayLike<number>, b: ArrayLike<number>) => { const r = new Float32Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
@@ -546,7 +577,7 @@ export class Crowd {
     for (let i = 0; i < count; i++) {
       const t = i % CROWD_TYPES.length, idx = fill[t]++, look = randomPersonLook(r, { gender: CROWD_TYPES[t][0] }), G = lib[look.gender], geo = this.meshes[t].geometry;
       const top = new THREE.Color(look.topColor), bot = new THREE.Color(look.bottomColor), skin = skinTint(G, look.skin), hc = new THREE.Color(look.hairColor);
-      const sp = specs[i], ci = Math.max(0, CROWD_CLIPS.indexOf(sp.clip)), dur = G.clips[CROWD_CLIPS[ci]].duration;
+      const sp = specs[i], ci = Math.max(0, CROWD_CLIPS.indexOf(sp.clip)), dur = span(G.clips[CROWD_CLIPS[ci]]);
       // walk: the clip covers 1.4 m/s at normal playback; others play near normal speed with a little variety
       const rate = sp.clip === 'walk' ? (sp.speed ?? 1.4) / G.gait.walk / dur : (0.85 + r() * 0.3) / dur;
       (geo.attributes.iA as THREE.InstancedBufferAttribute).setXYZW(idx, top.r, top.g, top.b, look.top === 'long' ? 1.96 : 0.42);
