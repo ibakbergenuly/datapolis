@@ -8,11 +8,14 @@ export const DISTRICTS: District[] = [
   { id: 'cove', name: 'Cluster Cove', borough: 'Learning', topic: 'Unsupervised learning', x: 0, z: 57, rx: 24, rz: 15, pal: [0x80d0a8, 0x67bd94, 0x9bdfbd, 0x5aa883], caseId: 'docks', tier: 'pass' },
   { id: 'court', name: 'Courthouse', borough: 'Learning', topic: 'Model validation', x: 60, z: 52, rx: 14, rz: 14, pal: [0xd9cbab, 0xc8b693, 0xe7dbc0, 0xbfae8c], caseId: 'camera', tier: 'pass' },
 ];
-export const ROADS_H = [{ z: -50, x0: -104, x1: 82 }, { z: 0, x0: -104, x1: 104 }, { z: 50, x0: -104, x1: 104 }];
-export const ROADS_V = [{ x: -60, z0: -104, z1: 72 }, { x: 0, z0: -104, z1: 72 }, { x: 60, z0: -104, z1: 72 }];
+// v0.8: the city grows west (Westbrook, the park, the hospital) and north (the university and Northgate).
+// The original city (CORE) is unchanged; the new streets continue its grid.
+export const ROADS_H = [{ z: -50, x0: -224, x1: 82 }, { z: 0, x0: -224, x1: 104 }, { z: 50, x0: -224, x1: 104 }, { z: -116, x0: -224, x1: 104 }];
+export const ROADS_V = [{ x: -60, z0: -164, z1: 72 }, { x: 0, z0: -164, z1: 72 }, { x: 60, z0: -164, z1: 72 }, { x: -120, z0: -164, z1: 72 }, { x: -180, z0: -164, z1: 72 }];
 export const ROAD_W = 9;
 export const SIDEWALK = 3.2;
-export const BOUNDS = { x0: -104, x1: 104, z0: -104, z1: 71 };
+export const CORE = { x0: -104, x1: 104, z0: -104, z1: 71 };
+export const BOUNDS = { x0: -224, x1: 104, z0: -164, z1: 71 };
 export const BAY = { x0: 82, x1: 130, z0: -80, z1: -22 };
 export const RIVER_Z = 74;
 
@@ -31,6 +34,20 @@ export function nearestDistrict(x: number, z: number): [District, number] {
   for (const d of DISTRICTS) { const dd = Math.hypot(d.x - x, d.z - z); if (dd < bd) { bd = dd; b = d; } }
   return [b, bd];
 }
+/** Neighbourhoods of the new parts of the city (no cases yet). First match wins. */
+export type Hood = { id: string; name: string; kind: 'homes' | 'campus' | 'towers' | 'park' | 'hospital'; x0: number; x1: number; z0: number; z1: number; color: string };
+export const HOODS: Hood[] = [
+  { id: 'park', name: 'Westfield Park', kind: 'park', x0: -172.3, x1: -127.7, z0: -108.3, z1: -57.7, color: '#4f8a4a' },
+  { id: 'hospital', name: 'City Hospital', kind: 'hospital', x0: -172.3, x1: -127.7, z0: -42.3, z1: -7.7, color: '#d9dde3' },
+  { id: 'uni', name: 'University Quarter', kind: 'campus', x0: -104, x1: 60, z0: -164, z1: -104, color: '#b9a57e' },
+  { id: 'north', name: 'Northgate', kind: 'towers', x0: -224, x1: 104, z0: -164, z1: -104, color: '#6f7f95' },
+  { id: 'west', name: 'Westbrook', kind: 'homes', x0: -224, x1: -104, z0: -104, z1: 72, color: '#c99a7a' },
+];
+export const hoodAt = (x: number, z: number): Hood | undefined => HOODS.find((h) => x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1);
+/** Landmark buildings of the new neighbourhoods: [x0, z0, x1, z1]. */
+export const HOSPITAL = { x0: -166, z0: -38, x1: -134, z1: -18 };
+export const UNI_HALL = { x0: -50, z0: -158, x1: -10, z1: -146 };
+
 /** Intersections of the road grid. */
 export function intersections(): [number, number][] {
   const out: [number, number][] = [];

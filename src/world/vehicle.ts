@@ -43,6 +43,9 @@ export const CAR_SPOTS: { kind: Kind; x: number; z: number; yaw: number }[] = [
   { kind: 'schoolbus', x: 33, z: 50 - kerb('schoolbus'), yaw: Math.PI / 2 },
   { kind: 'bus', x: -85, z: kerb('bus'), yaw: -Math.PI / 2 },
   { kind: 'firetruck', x: 60 + kerb('firetruck'), z: 25, yaw: 0 },
+  // v0.8: outside City Hospital, and a taxi by the university
+  { kind: 'ambulance', x: -158, z: -kerb('ambulance'), yaw: Math.PI / 2 },
+  { kind: 'taxi', x: -20, z: -116 - kerb('taxi'), yaw: Math.PI / 2 },
 ];
 
 export type VehicleLib = Record<Kind, { geo: THREE.BufferGeometry; mat: THREE.Material }>;
@@ -123,7 +126,7 @@ export class Fleet {
 }
 
 const SKIN = 0.02;
-const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -110, x1: 110, z0: -110, z1: 72 };
+const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -230, x1: 110, z0: -170, z1: 72 };
 export type DriveInput = { throttle: number; steer: number; handbrake: boolean };
 /** Things a vehicle must not pass through that are not in the physics world: traffic, and pedestrians (soft: just stop). */
 export type Obstacle = { x: number; z: number; r: number; soft?: boolean };

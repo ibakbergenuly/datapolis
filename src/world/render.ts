@@ -4,9 +4,9 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
 export type Quality = 'high' | 'medium' | 'low';
 export const PRESETS: Record<Quality, { pr: number; shadow: number; crowd: number; aa: boolean; env: boolean }> = {
-  high: { pr: 1.5, shadow: 2048, crowd: 18, aa: true, env: true },
-  medium: { pr: 1.25, shadow: 1024, crowd: 12, aa: true, env: true },
-  low: { pr: 1, shadow: 0, crowd: 8, aa: false, env: false },
+  high: { pr: 1.5, shadow: 2048, crowd: 30, aa: true, env: true },
+  medium: { pr: 1.25, shadow: 1024, crowd: 20, aa: true, env: true },
+  low: { pr: 1, shadow: 0, crowd: 12, aa: false, env: false },
 };
 
 export class Renderer {

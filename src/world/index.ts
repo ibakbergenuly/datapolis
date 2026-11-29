@@ -3,7 +3,7 @@
 // New, optional members (focusTalk, celebrate, cards, audio, …) are used by the restyled HUD.
 import * as THREE from 'three';
 import { DS } from '../legacy/engine.js';
-import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, RIVER_Z, SIDEWALK, CITIZEN_SPOTS } from './layout';
+import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, RIVER_Z, SIDEWALK, CITIZEN_SPOTS, HOODS, hoodAt, type Hood } from './layout';
 import { Renderer, PRESETS, type Quality } from './render';
 import { Physics } from './physics';
 import { CameraRig } from './camera';
@@ -19,7 +19,8 @@ import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 
-export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
+export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS };
+let curHood: Hood | null = null;
 
 type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
 /** A character: Quaternius model when people.glb loaded, otherwise the code-built fallback. */
@@ -27,7 +28,7 @@ type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
 type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char; waiting: State; met: boolean; shakeT: number; clapT: number };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
-const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
+const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], area: [] as ((h: Hood | null) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
 const frameHooks: ((dt: number) => void)[] = [];
 const citizens: Record<string, Citizen> = {};
 const visited = new Set<string>();
@@ -151,8 +152,8 @@ function buildCrowd(r: any) {
 function buildCars(r: any) {
   const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))];
   // traffic mix: mostly cars, a few buses and the odd emergency vehicle
-  const mix: Kind[] = ['sedan', 'taxi', 'suv', 'sedan', 'bus', 'pickup', 'taxi', 'sedan', 'suv', 'schoolbus', 'sports', 'taxi', 'sedan', 'police', 'suv', 'bus', 'pickup', 'ambulance'];
-  const kinds = mix.slice(0, S.quality === 'low' ? 10 : 18);
+  const mix: Kind[] = ['sedan', 'taxi', 'suv', 'sedan', 'bus', 'pickup', 'taxi', 'sedan', 'suv', 'schoolbus', 'sports', 'taxi', 'sedan', 'police', 'suv', 'bus', 'pickup', 'ambulance', 'sedan', 'taxi', 'suv', 'sedan', 'pickup', 'sports', 'taxi', 'bus', 'sedan', 'suv'];
+  const kinds = mix.slice(0, S.quality === 'low' ? 14 : 28);
   kinds.forEach((kind, slot) => {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, sp = SPECS[kind], vmax = r.uniform(7, 10.5) * (sp.heavy ? 0.8 : 1), dir = r.pick([-1, 1]);
     carData.push({ kind, slot, rd, s: r.uniform(0, len), dir, v: vmax, vmax, len, w: sp.w, l: sp.l, off: rd.h ? -dir * 1.6 : dir * 1.6, x: 0, z: 0, fx: 0, fz: 0 });
@@ -425,6 +426,7 @@ function loop(now: number) {
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
   R.followShadow(viewFeet);
   for (const d of DISTRICTS) if (!visited.has(d.id) && Math.abs(viewFeet.x - d.x) < d.rx && Math.abs(viewFeet.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); }
+  { const hd = indoors ? null : hoodAt(viewFeet.x, viewFeet.z) ?? null; if (hd !== curHood) { curHood = hd; listeners.area.forEach((f) => f(hd)); } }
   const wd = Math.min(Math.abs(RIVER_Z - viewFeet.z), Math.hypot(Math.max(0, BAY.x0 - viewFeet.x), Math.max(0, BAY.z0 - viewFeet.z, viewFeet.z - BAY.z1)));
   audio.update(R.day, wd, S.paused);
   for (const dr of city.doors) { const near = Math.hypot(viewFeet.x - dr.x, viewFeet.z - dr.z) < 4.2; if (near && dr.open < 0.05) audio.door(); }

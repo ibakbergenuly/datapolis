@@ -1,3 +1,19 @@
+# Datapolis v0.8: a bigger city
+
+29 Nov 2026. The city is about twice the size: new streets continue the grid west and north, and the original city is unchanged.
+
+- **Westbrook** (west, along the river): a residential borough of terraced houses and small blocks.
+- **City Hospital:** white blocks with a ward wing, red crosses, an A&E canopy with sliding doors, and an ambulance outside.
+- **Westfield Park:** lawns, crossing paths, a pond, about 40 trees and benches.
+- **University Quarter** (north): Datapolis University, a stone hall with a portico and clock tower facing a lawn quad, surrounded by stone halls. A taxi waits outside.
+- **Northgate** (north): office towers.
+- **Getting around:** the new boroughs have name signs, and a "Now entering" notice appears when you arrive. The city map shows the new streets, the park, the hospital and the neighbourhood names. The west construction gate has gone, because that road now opens onto Westbrook.
+- **Busier streets:** more walkers (30 on high quality, up from 18) and more traffic (28 vehicles, up from 18).
+
+## Not yet
+
+- The new neighbourhoods have no cases or Data Cards yet. They are ready for the Life Paths design: homes, the hospital and the university as places to live, work and study.
+
 # Datapolis v0.7: the Bureau office, café terraces and people at work
 
 29 Nov 2026. This release uses the Kenney Furniture Kit (CC0, 140 models) and a set of Mixamo work and meeting animations.
