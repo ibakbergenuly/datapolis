@@ -73,7 +73,10 @@ export class Bot {
     const raw = equityVsRandom(hole, v.board, opponents.length, this.trials, this.rng).equity;
     const eq = Math.min(1, Math.max(0, raw + s.noise * gauss(this.rng)));
     const fair = 1 / (opponents.length + 1), rel = eq / fair;
-    const pot = v.pot, need = potOdds(L.call, pot);
+    // only chips the bot can win count: each player's stake up to what the bot will have in after calling
+    const cap = me.committed + L.call;
+    const pot = v.players.reduce((t, p) => t + (p.id === this.id ? p.committed : Math.min(p.committed, cap)), 0);
+    const need = potOdds(L.call, pot);
     const raiseTo = (frac: number) => clampTo(L, v.betLevel + Math.round(frac * (pot + L.call)));
     const out = (action: Action, reason: string): Decision => ({ action, equity: eq, potOdds: L.check ? 0 : need, reason });
 

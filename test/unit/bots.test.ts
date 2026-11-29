@@ -61,6 +61,16 @@ test('the mathematician folds a weak hand to a big bet and calls a flush draw wi
   assert.ok(d.potOdds <= 0.25);
 });
 
+test('a short stack prices an all-in call against only the chips it can win', () => {
+  const h = new Hand({ players: [{ id: 'o', stack: 1000 }, { id: 'm', stack: 60 }], button: 0, sb: 5, bb: 10, stack: { holes: [H('Qs Qd'), H('7d 5c')], board: H('Kh 9s 2c 3d 4h') } });
+  h.act({ type: 'call' }); h.act({ type: 'check' });
+  h.act({ type: 'check' }); h.act({ type: 'bet', to: 500 });
+  const d = new Bot('m', 'mathematician', seededRng(4), 2000).decide(h);
+  // calling 50 can win 20 + 50: about 42% needed, not the 9% the full 500 bet would suggest
+  assert.ok(Math.abs(d.potOdds - 50 / 120) < 1e-9, String(d.potOdds));
+  assert.equal(d.action.type, 'fold', d.reason);
+});
+
 test('the conservative folds 7-2 offsuit preflop; everyone raises aces', () => {
   const h = () => new Hand({ players: [{ id: 'x', stack: 500 }, { id: 'y', stack: 500 }, { id: 'z', stack: 500 }], button: 0, sb: 5, bb: 10, stack: { holes: [H('7c 2d'), H('9c 9d'), H('Tc Js')] } });
   assert.equal(new Bot('x', 'conservative', seededRng(1), 400).decide(h()).action.type, 'fold');
