@@ -41,17 +41,23 @@ async def main():
     check(await pg.evaluate(f'{W}.driving'), 'in the car after F')
     check(await pg.evaluate("!document.querySelector('#speedo').hidden"), 'speedometer shown')
     # accelerate
-    await pg.keyboard.down('KeyW'); await pg.wait_for_timeout(4000)
+    # hold each control until its effect shows (up to a limit): the simulation runs slower when the renderer is slow
+    async def until(cond, limit_ms, every=250):
+      for _ in range(limit_ms // every):
+        if await pg.evaluate(cond): return True
+        await pg.wait_for_timeout(every)
+      return await pg.evaluate(cond)
+    await pg.keyboard.down('KeyW'); await until(f'{W}.speed > 6', 14000)
     sp = await pg.evaluate(f'{W}.speed'); check(sp > 6, f'accelerates (speed {sp:.1f} m/s)')
     await pg.screenshot(path=OUT + '/d1-drive.png')
     # steer
     y0 = await pg.evaluate(f'{W}.carSpots.find(c=>c.driving).yaw')
-    await pg.keyboard.down('KeyA'); await pg.wait_for_timeout(1800); await pg.keyboard.up('KeyA')
+    await pg.keyboard.down('KeyA'); await until(f'{W}.carSpots.find(c=>c.driving).yaw > {y0} + 0.25', 8000, 150); await pg.keyboard.up('KeyA')
     y1 = await pg.evaluate(f'{W}.carSpots.find(c=>c.driving).yaw')
     check(y1 > y0 + 0.2, f'A turns left (yaw {y0:.2f} -> {y1:.2f})')
     await pg.screenshot(path=OUT + '/d2-turn.png')
     await pg.keyboard.up('KeyW')
-    await pg.keyboard.down('KeyS'); await pg.wait_for_timeout(2500); await pg.keyboard.up('KeyS')
+    await pg.keyboard.down('KeyS'); await until(f'Math.abs({W}.speed) < 3', 10000, 150); await pg.keyboard.up('KeyS')
     sp = await pg.evaluate(f'{W}.speed'); check(abs(sp) < 4, f'brakes (speed {sp:.1f})')
     print('  speedo:', await pg.evaluate("document.querySelector('#speedo').innerText.replace(/\\n/g,' ')"))
     # siren and night

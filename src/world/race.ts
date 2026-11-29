@@ -41,7 +41,7 @@ export class Race {
   best: LapResult | null = null; delta: number | null = null; message = '';
   private gates: THREE.Group[] = []; private finish: THREE.Group; private grid: THREE.Mesh; private ghost: THREE.Mesh | null = null; private ghostKind = '';
   private samples: Sample[] = []; private sampleT = 0; private dist = 0; private lastPos: THREE.Vector3 | null = null; private kind = '';
-  onFinish: ((r: LapResult, best: boolean) => void) | null = null;
+  onFinish: ((r: LapResult, best: boolean, prev: LapResult | null) => void) | null = null;
   constructor(private host: RaceHost) {
     // gates face along the direction of travel into them
     const pts = [[GRID.x, GRID.z] as [number, number], ...GATES];
@@ -98,10 +98,10 @@ export class Race {
   }
   private done() {
     const r: LapResult = { time: +this.t.toFixed(2), kind: this.kind, splits: this.splits.slice(), samples: this.samples, dist: Math.round(this.dist) };
-    const isBest = !this.best || r.time < this.best.time; if (isBest) this.best = r;
+    const prev = this.best, isBest = !prev || r.time < prev.time; if (isBest) this.best = r;
     this.last = r; this.state = 'done'; if (this.ghost) this.ghost.visible = false; this.paint();
     if (isBest) this.host.sfx.fanfare(); else this.host.sfx.ping();
-    this.onFinish?.(r, isBest);
+    this.onFinish?.(r, isBest, prev);
   }
   /** Show the next gate bright, the one after it faint, and the rest hidden (all hidden when not racing). */
   private paint() {

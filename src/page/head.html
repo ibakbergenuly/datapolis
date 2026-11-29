@@ -84,9 +84,9 @@ body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
 #objText .d { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
 #prompt, #carPrompt, #doorPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
 #prompt .key, #carPrompt .key, #doorPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext { display: grid; line-height: 1.2; }
-#prompt .who, #carPrompt .who, #doorPrompt .who { font-weight: 700; }
-#prompt .what, #carPrompt .what, #doorPrompt .what { color: var(--muted); font-size: 12.5px; }
+#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext, #racePrompt .ptext { display: grid; line-height: 1.2; }
+#prompt .who, #carPrompt .who, #doorPrompt .who, #racePrompt .who { font-weight: 700; }
+#prompt .what, #carPrompt .what, #doorPrompt .what, #racePrompt .what { color: var(--muted); font-size: 12.5px; }
 @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 #bar { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; }
 #bar .btns { display: flex; gap: 2px; padding: 4px; }
