@@ -134,6 +134,19 @@ test('a short big blind is all-in; the others still owe the full big blind', () 
   assert.equal(h.legal().call, 10);
 });
 
+test('heads-up against a short all-in big blind there is only the blind actually posted to match', () => {
+  const h = new Hand({ players: P(100, 7), button: 0, sb: 5, bb: 10, rng: seededRng(5) });
+  assert.ok(h.players[1].allIn);
+  assert.equal(h.legal().call, 2, 'call 2 to match the 7 posted, not 5 to match a full blind');
+  assert.equal(h.legal().raise, false);
+  h.act({ type: 'call' });
+  assert.ok(h.over);
+  assert.equal(h.pot, 14);
+  const g = new Hand({ players: P(100, 4), button: 0, sb: 5, bb: 10, rng: seededRng(6) });
+  assert.ok(g.over, 'small blind already covers a 4-chip big blind: no action, the board runs out');
+  assert.equal(g.players[0].stack + g.players[1].stack, 104);
+});
+
 test('sidePots merges layers with the same players and skips layers only folded players reached', () => {
   const pots = sidePots([
     { id: 'a', committed: 100, folded: true },
