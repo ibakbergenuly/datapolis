@@ -5,3 +5,4 @@ export * from './game.ts';
 export * from './odds.ts';
 export * from './tournament.ts';
 export * from './bots.ts';
+export * from './session.ts';
