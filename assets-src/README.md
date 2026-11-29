@@ -11,6 +11,8 @@ The original files the game's web assets are built from, stored as ordinary file
 | `city/` | Kenney City Kit (Industrial): 37 factories, warehouses, chimneys and tanks (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for the Industrial district (Phase 3) |
 | `city/` | Kenney City Kit (Roads): 95 road, junction, bridge, light and sign pieces (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for bridges and bus stops (Phases 1 and 3) |
 | `nature/` | Kenney Nature Kit: 329 trees, plants, rocks, flowers, paths and camping props (GLB, FBX, OBJ) | CC0 | Not built into the game yet. Planned for parks and street planting (Phase 1) |
+| `audio/` | `Datapolis_Sounds_NOX.zip`: 20 WAV files picked from NOX Sound's Essentials Series. Ambience loops (birds, rain, river, neon hum, car drive), car door, horn and button sounds, a wooden door, footsteps on rock, grass and wood. Plus the series README. The zip was made on Windows, so its paths use backslashes (`footsteps\...`); unzip with a tool that handles them, or convert | CC0 (stated in the README PDF) | Not built into the game yet. Planned for Phase 7 (audio); convert to OGG or MP3 before shipping |
+| `audio/` | `Kenney_Digital_Audio.zip`: 63 OGG sci-fi and interface sounds (zaps, tones, power-ups, beeps) | CC0 | Not built into the game yet. Candidates for interface and reward sounds |
 | `furniture/` | Kenney Furniture Kit: 140 models | CC0 | `public/furniture.glb` via `node scripts/build-furniture.mjs "<unzipped>/Models/GLTF format"` |
 | `vehicles/` | Ten vehicle models | Supplied by the project owner, terms not recorded | `public/vehicles.glb` via `scripts/build-vehicles.mjs assets-src/vehicles` |
 
