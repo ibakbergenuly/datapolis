@@ -61,15 +61,18 @@ export class Renderer {
     const skyDir = this.sunDir.clone(); if (skyDir.y < -0.25) skyDir.y = -0.25;
     this.sky.material.uniforms.sunPosition.value.copy(skyDir);
     const dusk = Math.exp(-(((elev - 0.06) / 0.14) ** 2));
+    // warm light from a low sun, from late afternoon (golden hour) to sunset
+    const warm = this.day * THREE.MathUtils.smoothstep(0.55 - elev, 0, 0.45);
     // sun by day, cool moon by night (light comes from above either way)
     const moon = this.night > 0.5;
     const lightDir = moon ? new THREE.Vector3(-0.4, 0.8, 0.45).normalize() : new THREE.Vector3(this.sunDir.x, Math.max(0.12, this.sunDir.y), this.sunDir.z).normalize();
     this.sun.position.copy(lightDir).multiplyScalar(90); // offset relative to target; see followShadow
     this.sun.userData.dir = lightDir;
-    this.sun.color.setRGB(1, 1, 1).lerp(new THREE.Color(0xffb27a), dusk * 0.7); if (moon) this.sun.color.set(0x9db4ff);
-    this.sun.intensity = moon ? 0.75 * this.night : 0.3 + 1.9 * this.day;
-    this.hemi.intensity = 0.3 + 0.18 * this.day; this.hemi.color.set(moon ? 0x4a5f8a : 0xcfe3ff);
-    const fog = new THREE.Color(0x0c1526).lerp(new THREE.Color(0xc4d3de), this.day).lerp(new THREE.Color(0xe3b48c), dusk * 0.55);
+    // a slightly warm key light against a cooler, weaker sky fill gives shadows depth without crushing them
+    this.sun.color.set(0xfff3e2).lerp(new THREE.Color(0xffb27a), Math.max(dusk * 0.7, warm * 0.6)); if (moon) this.sun.color.set(0x9db4ff);
+    this.sun.intensity = moon ? 0.75 * this.night : 0.3 + 2.2 * this.day;
+    this.hemi.intensity = 0.28 + 0.1 * this.day; this.hemi.color.set(moon ? 0x4a5f8a : 0xc4dcff);
+    const fog = new THREE.Color(0x0c1526).lerp(new THREE.Color(0xc4d3de), this.day).lerp(new THREE.Color(0xe3b48c), Math.max(dusk * 0.55, warm * 0.35));
     (this.scene.fog as THREE.FogExp2).color.copy(fog);
     (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, this.night - 0.3);
     this.renderer.toneMappingExposure = 0.48 + 0.3 * this.night;
@@ -81,7 +84,7 @@ export class Renderer {
   private refreshEnv(dir: THREE.Vector3, ang: number) {
     this.lastEnvAngle = ang; this.envSky.material.uniforms.sunPosition.value.copy(dir);
     const old = this.envRT; this.envRT = this.pmrem.fromScene(this.envScene as any, 0, 0.1, 2000);
-    this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.2 + 0.4 * this.day; old?.dispose();
+    this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.2 + 0.28 * this.day; old?.dispose();
   }
   /** Keep the shadow camera centred on the player, snapped to whole shadow texels so edges do not shimmer. */
   followShadow(target: THREE.Vector3) {

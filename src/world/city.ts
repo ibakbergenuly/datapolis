@@ -7,6 +7,7 @@ import * as TX from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from './physics';
 import { KitCity, type CityKit } from './citykit';
+import { natureGeometry, natureFootprint, type NatureKit } from './nature';
 
 type R = { u: () => number; uniform: (a: number, b: number) => number; int: (a: number, b: number) => number; pick: <T>(a: T[]) => T };
 const HALF = ROAD_W / 2, SW_OUT = HALF + SIDEWALK, CURB = 0.14;
@@ -20,7 +21,7 @@ export type City = {
   benches: number[][];
 };
 
-export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null): City {
+export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, nature: NatureKit | null = null): City {
   const colliders: Box[] = [], doors: Door[] = [], dyn: Record<string, any> = {}, footprints: number[][] = [];
   const B = new ChunkedBatches();
   /* ---------- materials ---------- */
@@ -460,12 +461,32 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null):
   const tlBulbs = new ChunkedInstances(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), tls.flatMap((t) => [t, t, t]), city, { cast: false });
   { const m = new THREE.Matrix4(), q = new THREE.Quaternion(); tls.forEach(([x, z, ry], i) => { for (let k = 0; k < 3; k++) { const off = new THREE.Vector3(0, 3.7 - k * 0.3, 0.16).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry); m.compose(new THREE.Vector3(x + off.x, CURB + off.y, z + off.z), q, new THREE.Vector3(1, 1, 1)); tlBulbs.setMatrixAt(i * 3 + k, m); } }); }
   { const c = new THREE.Color(0x222222); for (let i = 0; i < tls.length * 3; i++) tlBulbs.setColorAt(i, c); } tlBulbs.finish(); props.push(tlBulbs);
-  // trees: trunk + three-lobed crown, tinted per tree
-  const crownGeo = mergeParts([{ g: new THREE.IcosahedronGeometry(1.5, 1), c: 0xffffff, m: M.t(0, 3.9, 0) }, { g: new THREE.IcosahedronGeometry(1.1, 1), c: 0xf0f0f0, m: M.t(0.8, 3.3, 0.3) }, { g: new THREE.IcosahedronGeometry(1.05, 1), c: 0xe6e6e6, m: M.t(-0.6, 3.4, -0.5) }]);
-  const trunkGeo = mergeParts([{ g: new THREE.CylinderGeometry(0.14, 0.22, 3.0, 7), c: 0x6b4f37, m: M.t(0, 1.5, 0) }, { g: new THREE.BoxGeometry(1.2, 0.05, 1.2), c: 0x3b3128, m: M.t(0, 0.02, 0) }]);
-  const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
-  const tr = inst(trunkGeo, propMat, trees, CURB * 0.5, 0.3); const cr = inst(crownGeo, crownMat, trees, CURB * 0.5);
-  { const m = new THREE.Matrix4(), col = new THREE.Color(); trees.forEach(([x, z], i) => { const s = r.uniform(0.85, 1.25), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.u() * 6.28); m.compose(new THREE.Vector3(x, CURB * 0.5, z), q, new THREE.Vector3(s, s, s)); cr.setMatrixAt(i, m); tr.setMatrixAt(i, m); cr.setColorAt(i, col.setHSL(0.25 + r.uniform(-0.04, 0.06), 0.45, 0.22 + r.uniform(-0.04, 0.05))); }); cr.finish(); tr.finish(); }
+  // trees: Kenney Nature Kit species when nature.glb is loaded, otherwise trunk + three-lobed crown; tinted per tree
+  if (nature) {
+    // same random draws per tree as the fallback, so everything placed after the trees stays put
+    const look = trees.map(() => ({ s: r.uniform(0.85, 1.25), yaw: r.u() * 6.28, h: r.uniform(-0.04, 0.06), l: r.uniform(-0.04, 0.05) }));
+    const SPECIES = ['tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_plateau'].filter((sp) => nature[sp]);
+    const bySp = SPECIES.map(() => [] as number[]); trees.forEach(([x, z], i) => bySp[Math.abs(Math.floor(x * 7.3 + z * 13.1)) % SPECIES.length].push(i));
+    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+    SPECIES.forEach((sp, k) => {
+      const ids = bySp[k]; if (!ids.length) return;
+      const t = inst(natureGeometry(nature, sp, 6.5, { leaf: 0x4f8a3c, bark: 0x6b4f37 }), treeMat, ids.map((i) => trees[i]), CURB * 0.5);
+      // the collider covers the trunk and any exposed roots (the oak's reach about 1.1 m)
+      const foot = natureFootprint(nature, sp, 6.5);
+      ids.forEach((i) => { const [x, z] = trees[i], c = Math.max(0.3, foot * look[i].s * 0.85); colliders.push({ x0: x - c, x1: x + c, z0: z - c, z1: z + c, h: 2 }); });
+      ids.forEach((i, j) => {
+        const L = look[i], v = 0.86 + (L.l + 0.04) * 1.5; m.compose(new THREE.Vector3(trees[i][0], CURB * 0.5, trees[i][1]), q.setFromAxisAngle(up, L.yaw), new THREE.Vector3(L.s, L.s, L.s));
+        t.setMatrixAt(j, m); t.setColorAt(j, col.setRGB(v * (1 + L.h * 1.5), v, v * (1 - L.h)));
+      });
+      t.finish();
+    });
+  } else {
+    const crownGeo = mergeParts([{ g: new THREE.IcosahedronGeometry(1.5, 1), c: 0xffffff, m: M.t(0, 3.9, 0) }, { g: new THREE.IcosahedronGeometry(1.1, 1), c: 0xf0f0f0, m: M.t(0.8, 3.3, 0.3) }, { g: new THREE.IcosahedronGeometry(1.05, 1), c: 0xe6e6e6, m: M.t(-0.6, 3.4, -0.5) }]);
+    const trunkGeo = mergeParts([{ g: new THREE.CylinderGeometry(0.14, 0.22, 3.0, 7), c: 0x6b4f37, m: M.t(0, 1.5, 0) }, { g: new THREE.BoxGeometry(1.2, 0.05, 1.2), c: 0x3b3128, m: M.t(0, 0.02, 0) }]);
+    const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+    const tr = inst(trunkGeo, propMat, trees, CURB * 0.5, 0.3); const cr = inst(crownGeo, crownMat, trees, CURB * 0.5);
+    { const m = new THREE.Matrix4(), col = new THREE.Color(); trees.forEach(([x, z], i) => { const s = r.uniform(0.85, 1.25), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.u() * 6.28); m.compose(new THREE.Vector3(x, CURB * 0.5, z), q, new THREE.Vector3(s, s, s)); cr.setMatrixAt(i, m); tr.setMatrixAt(i, m); cr.setColorAt(i, col.setHSL(0.25 + r.uniform(-0.04, 0.06), 0.45, 0.22 + r.uniform(-0.04, 0.05))); }); cr.finish(); tr.finish(); }
+  }
 
   /* ---------- data cards (collectibles) ---------- */
   const cardTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 160; const g = c.getContext('2d')!; g.fillStyle = '#ffc531'; g.fillRect(0, 0, 128, 160); g.fillStyle = '#1a1300'; g.fillRect(8, 8, 112, 144); g.fillStyle = '#ffc531'; [26, 52, 40, 76, 62].forEach((hh, i) => g.fillRect(20 + i * 18, 128 - hh, 12, hh)); g.font = '700 22px sans-serif'; g.fillText('DATA', 34, 36); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();

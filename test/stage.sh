@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stage the artifact for local tests: full-document wrapper around the fragment, served over HTTP.
-set -e; cd "$(dirname "$0")/.."; rm -rf test/www; mkdir -p test/www; for f in game.js people.glb.js vehicles.glb.js citykit.glb.js citizens.glb.js furniture.glb.js workanims.glb.js; do [ -f artifact/$f ] && cp artifact/$f test/www/; done
+set -e; cd "$(dirname "$0")/.."; rm -rf test/www; mkdir -p test/www; for f in game.js people.glb.js vehicles.glb.js citykit.glb.js citizens.glb.js furniture.glb.js workanims.glb.js nature.glb.js; do [ -f artifact/$f ] && cp artifact/$f test/www/; done
 [ -d artifact/characters ] && cp -r artifact/characters test/www/
 [ -d artifact/portraits ] && cp -r artifact/portraits test/www/
 true

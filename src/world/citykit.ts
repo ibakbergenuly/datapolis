@@ -12,30 +12,39 @@ type Slot = (typeof SLOTS)[number];
 export type KitModel = { name: string; size: THREE.Vector3; parts: Partial<Record<Slot, THREE.BufferGeometry>> };
 export type CityKit = Record<string, KitModel>;
 
-export async function loadCityKit(base: string): Promise<CityKit> {
+/** Load a meshopt-compressed GLB from the artifact (`<name>.glb.js`, base64) or, in development, from `<name>.glb`. */
+export async function loadKitGLB(base: string, name: string) {
   let buf: ArrayBuffer;
   try {
-    const mod = await import(/* @vite-ignore */ new URL('citykit.glb.js', base).href);
+    const mod = await import(/* @vite-ignore */ new URL(name + '.glb.js', base).href);
     const bin = atob(mod.default), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); buf = u8.buffer;
   } catch {
-    const res = await fetch(new URL('citykit.glb', base).href); if (!res.ok) throw new Error(`citykit.glb: HTTP ${res.status}`); buf = await res.arrayBuffer();
+    const res = await fetch(new URL(name + '.glb', base).href); if (!res.ok) throw new Error(`${name}.glb: HTTP ${res.status}`); buf = await res.arrayBuffer();
   }
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '');
   gltf.scene.updateMatrixWorld(true);
+  return gltf;
+}
+/** Float position and normal, with the node transform and the dequantization baked in. */
+export function bakedGeometry(m: THREE.Mesh) {
+  const g = new THREE.BufferGeometry();
+  for (const a of ['position', 'normal']) {
+    const src = m.geometry.getAttribute(a) as THREE.BufferAttribute, arr = new Float32Array(src.count * 3);
+    for (let i = 0; i < src.count; i++) for (let k = 0; k < 3; k++) arr[i * 3 + k] = src.getComponent(i, k);
+    g.setAttribute(a, new THREE.BufferAttribute(arr, 3));
+  }
+  g.setIndex(m.geometry.index); g.applyMatrix4(m.matrixWorld);
+  return g.index ? g.toNonIndexed() : g;
+}
+
+export async function loadCityKit(base: string): Promise<CityKit> {
+  const gltf = await loadKitGLB(base, 'citykit');
   const kit: CityKit = {};
   for (const node of gltf.scene.children) {
     const name = node.userData.name || node.name, parts: KitModel['parts'] = {}, box = new THREE.Box3();
     node.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
-      const slot = ((m.material as THREE.Material).name || 'wall') as Slot, g = new THREE.BufferGeometry();
-      // quantized attributes -> float; bake the dequantization transform
-      for (const a of ['position', 'normal']) {
-        const src = m.geometry.getAttribute(a) as THREE.BufferAttribute, arr = new Float32Array(src.count * 3);
-        for (let i = 0; i < src.count; i++) for (let k = 0; k < 3; k++) arr[i * 3 + k] = src.getComponent(i, k);
-        g.setAttribute(a, new THREE.BufferAttribute(arr, 3));
-      }
-      g.setIndex(m.geometry.index); g.applyMatrix4(m.matrixWorld);
-      const ng = g.index ? g.toNonIndexed() : g; parts[slot] = parts[slot] ? mergeGeometries([parts[slot]!, ng])! : ng;
+      const slot = ((m.material as THREE.Material).name || 'wall') as Slot, ng = bakedGeometry(m); parts[slot] = parts[slot] ? mergeGeometries([parts[slot]!, ng])! : ng;
       ng.computeBoundingBox(); box.union(ng.boundingBox!);
     });
     kit[name] = { name, size: box.getSize(new THREE.Vector3()), parts };
