@@ -31300,11 +31300,11 @@ function fx(e = "skills") {
 			id: "resetBtn"
 		}, "Reset all progress");
 		s.onclick = () => {
-			s.replaceWith(X("span", { class: "controls" }, X("span", { class: "sub" }, "This clears stars, codex and streak."), X("button", {
+			s.replaceWith(X("span", { class: "controls" }, X("span", { class: "sub" }, "This clears stars, codex, streak and your character, and starts again from the welcome screen."), X("button", {
 				class: "btn primary",
 				type: "button",
 				onclick: () => {
-					$ = jb.blank(), $.intro = !0, Nb(), location.reload();
+					$ = jb.blank(), Nb(), location.reload();
 				}
 			}, "Yes, reset")));
 		}, n.append(X("div", { class: "controls" }, X("label", {}, e, "Reduce motion (stops the day cycle and bobbing)")), X("div", { class: "controls" }, X("label", {}, "Graphics", t)), X("div", { class: "controls" }, X("label", {}, i, "Sound"), a), X("div", { class: "controls" }, X("label", {}, o, "Performance overlay (F3)")), X("div", { class: "controls" }, X("label", {}, r, "Allow anonymous usage events (kept on this device only in this build)")), X("div", { class: "controls" }, X("button", {
