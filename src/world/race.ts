@@ -3,14 +3,17 @@
 // (speed through the lap, split times) for the results card. Traffic stays on: it is a street race.
 import * as THREE from 'three';
 import * as TX from './textures';
+import { RacePath, Rival, RIVALS, type Mover } from './rivals';
 
 export type RaceState = 'idle' | 'countdown' | 'running' | 'done';
 type Sample = [number, number, number, number, number]; // t, x, z, yaw, speed
-export type LapResult = { time: number; kind: string; splits: number[]; samples: Sample[]; dist: number };
+export type Standing = { name: string; kind: string; time: number; you?: boolean };
+export type LapResult = { time: number; kind: string; splits: number[]; samples: Sample[]; dist: number; place?: number; standings?: Standing[] };
 export interface RaceHost {
   scene: THREE.Scene;
   ghostSource(kind: string): { geo: THREE.BufferGeometry; mat: THREE.Material } | null;
   place(x: number, z: number, yaw: number): void; // put the driven vehicle on the grid, stopped
+  traffic(): Mover[]; // ambient traffic near the lap, for the rivals to avoid
   sfx: { click(): void; ping(): void; collect(): void; fanfare(): void };
 }
 
@@ -42,6 +45,8 @@ export class Race {
   private gates: THREE.Group[] = []; private finish: THREE.Group; private grid: THREE.Mesh; private ghost: THREE.Mesh | null = null; private ghostKind = '';
   private samples: Sample[] = []; private sampleT = 0; private dist = 0; private lastPos: THREE.Vector3 | null = null; private kind = '';
   onFinish: ((r: LapResult, best: boolean, prev: LapResult | null) => void) | null = null;
+  /** Rival drivers (rivals.ts) on a racing line through the same lap. */
+  path = new RacePath([[60, 30], [60, -50], [-60, -50], [-60, 50], [60, 50], [60, -6]]); rivals: Rival[] = []; finishS: number; playerS = 0; place = 1;
   constructor(private host: RaceHost) {
     // gates face along the direction of travel into them
     const pts = [[GRID.x, GRID.z] as [number, number], ...GATES];
@@ -49,6 +54,8 @@ export class Race {
       const last = i === GATES.length - 1, g = gateMesh(last ? 'FINISH' : `CHECKPOINT ${i + 1}`, last);
       const [px, pz] = pts[i]; g.position.set(x, 0, z); g.rotation.y = Math.atan2(x - px, z - pz); g.visible = false; host.scene.add(g); return g;
     });
+    // the lap runs up x = 60 twice (start and run-in), so match the finish only near the end of the line
+    this.finishS = this.path.nearest(FINISH[0], FINISH[1], this.path.L - 10, 12);
     // the start/finish arch stands all the time, with a painted grid behind it
     this.finish = gateMesh('DATAPOLIS GRAND PRIX', true); this.finish.position.set(FINISH[0], 0, FINISH[1]); this.finish.rotation.y = Math.PI; host.scene.add(this.finish);
     const gc = document.createElement('canvas'); gc.width = 128; gc.height = 256; const gx = gc.getContext('2d')!;
@@ -59,7 +66,7 @@ export class Race {
     // a sign on the pavement beside the grid
     const board = new THREE.Group(), stand = new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.6 });
     for (const sx of [-1.2, 1.2]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), stand); leg.position.set(sx, 1.1, 0); board.add(leg); }
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.35), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Grand Prix', 'Time trial · one lap', 'Drive any car onto the grid', 'and press R to start'], { w: 768, h: 360, accent: '#ffc531' }), side: THREE.DoubleSide, roughness: 0.7 }));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.35), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Grand Prix', 'Race three rivals', 'Drive any car onto the grid', 'and press R to start'], { w: 768, h: 360, accent: '#ffc531' }), side: THREE.DoubleSide, roughness: 0.7 }));
     face.position.y = 2.25; board.add(face); board.position.set(65.6, 0.14, 21); board.rotation.y = -Math.PI / 2; host.scene.add(board);
     this.paint();
   }
@@ -73,8 +80,27 @@ export class Race {
     this.host.place(GRID.x, GRID.z, GRID.yaw); this.kind = kind;
     this.state = 'countdown'; this.countdown = COUNT; this.t = 0; this.next = 0; this.splits = []; this.samples = []; this.sampleT = 0; this.dist = 0; this.lastPos = null; this.delta = null; this.message = '';
     this.host.sfx.click(); this.setGhost(); this.paint();
+    // the rivals line up beside and behind you: two rows of two on the grid
+    if (!this.rivals.length) this.rivals = RIVALS.map((sp) => new Rival(sp, this.path, this.host.scene, this.host.ghostSource(sp.kind)));
+    const row1 = this.path.nearest(60, GRID.z, 0, 20), row2 = this.path.nearest(60, GRID.z + 6.5, 0, 20);
+    const slots: [number, number][] = [[row1, 1.9], [row2, -1.9], [row2, 1.9]];
+    this.rivals.forEach((r, i) => r.reset(slots[i][0], slots[i][1])); this.playerS = row1; this.place = 1;
   }
-  abort(message = '') { if (!this.active) return; this.state = 'idle'; this.message = message; if (this.ghost) this.ghost.visible = false; this.paint(); }
+  /** Everything a rival must not drive through: traffic, the player, and the other rivals. */
+  private movers(car: { view: THREE.Vector3; viewYaw: number; v: number } | null, except?: Rival): Mover[] {
+    const m: Mover[] = this.host.traffic().slice();
+    if (car) m.push({ x: car.view.x, z: car.view.z, fx: Math.sin(car.viewYaw), fz: Math.cos(car.viewYaw), w: 2, l: 4.6, v: Math.abs(car.v) });
+    for (const r of this.rivals) if (r !== except && r.finished < 0) m.push({ x: r.x, z: r.z, fx: r.fx, fz: r.fz, w: r.w, l: r.l, v: r.v });
+    return m;
+  }
+  /** Circles along each rival's body, for the player's collision test. */
+  obstacles(): { x: number; z: number; r: number }[] {
+    if (!this.active) return [];
+    const out: { x: number; z: number; r: number }[] = [];
+    for (const r of this.rivals) { const e = r.l / 2 - r.w / 2; for (const k of [-1, 0, 1]) out.push({ x: r.x + r.fx * e * k, z: r.z + r.fz * e * k, r: r.w / 2 }); }
+    return out;
+  }
+  abort(message = '') { if (!this.active) return; this.state = 'idle'; this.message = message; if (this.ghost) this.ghost.visible = false; this.rivals.forEach((r) => r.show(false)); this.paint(); }
   update(dt: number, car: { view: THREE.Vector3; viewYaw: number; v: number } | null) {
     if (!this.active) return;
     if (!car) { this.abort('You left the car, so the run was cancelled.'); return; }
@@ -85,6 +111,9 @@ export class Race {
       this.moveGhost(0); return;
     }
     this.t += dt;
+    for (const r of this.rivals) r.step(dt, this.t, this.finishS, this.movers(car, r));
+    this.playerS = this.path.nearest(car.view.x, car.view.z, this.playerS, 30);
+    this.place = 1 + this.rivals.filter((r) => r.finished >= 0 || r.s > this.playerS).length;
     const p = car.view; if (this.lastPos) this.dist += Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z); this.lastPos = (this.lastPos ?? new THREE.Vector3()).copy(p);
     this.sampleT -= dt; if (this.sampleT <= 0) { this.sampleT = 0.1; this.samples.push([+this.t.toFixed(2), +p.x.toFixed(2), +p.z.toFixed(2), +car.viewYaw.toFixed(3), +Math.abs(car.v).toFixed(2)]); }
     this.moveGhost(this.t);
@@ -98,6 +127,10 @@ export class Race {
   }
   private done() {
     const r: LapResult = { time: +this.t.toFixed(2), kind: this.kind, splits: this.splits.slice(), samples: this.samples, dist: Math.round(this.dist) };
+    // rank the field: rivals still racing run out the rest of their lap
+    const st: Standing[] = [{ name: 'You', kind: this.kind, time: r.time, you: true }, ...this.rivals.map((q) => ({ name: q.spec.name, kind: q.spec.kind, time: +(q.finished >= 0 ? q.finished : q.fastForward(this.t, this.finishS)).toFixed(2) }))].sort((a, b) => a.time - b.time);
+    r.standings = st; r.place = st.findIndex((x) => x.you) + 1;
+    setTimeout(() => this.rivals.forEach((q) => { if (this.state === 'done') q.show(false); }), 6000);
     const prev = this.best, isBest = !prev || r.time < prev.time; if (isBest) this.best = r;
     this.last = r; this.state = 'done'; if (this.ghost) this.ghost.visible = false; this.paint();
     if (isBest) this.host.sfx.fanfare(); else this.host.sfx.ping();
