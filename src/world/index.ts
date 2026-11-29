@@ -11,6 +11,8 @@ import { buildCity, type City } from './city';
 import { Humanoid, randomLook, type Look } from './characters';
 import { loadPeople, Person, Crowd, CrowdHandle, randomPersonLook, type PeopleLib, type Gender } from './people';
 import { Audio } from './audio';
+import { loadCityKit, type CityKit } from './citykit';
+import { loadCitizens, MixamoPerson, CITIZEN_MODELS, type CitizenLib } from './mixamo';
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
@@ -19,7 +21,7 @@ export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY };
 
 type CaseLike = { id: string; district: string; citizen: string; title: string; difficulty: number; coat?: number; skin?: number; spot?: number[] };
 /** A character: Quaternius model when people.glb loaded, otherwise the code-built fallback. */
-type Char = Humanoid | Person | CrowdHandle;
+type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
 type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
@@ -37,7 +39,7 @@ let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: n
 let extras: Char[] = []; let queue: Char[] = [];
 /** Traffic: each vehicle drives one road, keeping left; `off` is its lateral offset from the road centre. */
 let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
-let vlib: VehicleLib | null = null, fleet: Fleet;
+let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null, citizenLib: CitizenLib | null = null;
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
@@ -47,9 +49,10 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THRE
 
 /* ---------------- setup ---------------- */
 async function prepare() {
-  const people = loadPeople(document.baseURI).then((l) => { lib = l; }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
+  const people = loadPeople(document.baseURI).then((l) => { lib = l; return loadCitizens(document.baseURI, l).then((c) => { citizenLib = c; }).catch((e) => console.warn('citizens.glb did not load; case citizens use the standard characters.', e)); }).catch((e) => console.warn('people.glb did not load; using code-built characters.', e));
   const vehicles = loadVehicles(document.baseURI).then((l) => { vlib = l; }).catch((e) => console.warn('vehicles.glb did not load; using code-built cars.', e));
-  await Promise.all([Physics.load(), people, vehicles]);
+  const kit = loadCityKit(document.baseURI).then((k) => { citykit = k; }).catch((e) => console.warn('citykit.glb did not load; using code-built buildings only.', e));
+  await Promise.all([Physics.load(), people, vehicles, kit]);
 }
 /** Random passer-by: the real model when available. */
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
@@ -58,7 +61,7 @@ const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f'
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   R = new Renderer(canvas, S.quality);
   const r = DS.rng(20261128);
-  city = buildCity(R.scene, r);
+  city = buildCity(R.scene, r, citykit);
   phys = new Physics(); phys.addGround(); phys.addBoxes(city.colliders);
   phys.addPlayer(-4, 14);
   rig = new CameraRig(R.camera, phys);
@@ -88,7 +91,8 @@ function buildCitizens(cases: CaseLike[], r: any) {
   for (const c of cases) {
     const [px, pz] = CITIZEN_SPOTS[c.id] || city.citizenSpot(c.district, c.spot); const d = DISTRICTS.find((q) => q.id === c.district)!;
     const look: Look = { ...randomLook(r.u), top: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, height: 1.02 };
-    const h: Char = lib ? new Person(lib, randomPersonLook(r.u, { gender: CITIZEN_GENDER[c.id] ?? 'm', topColor: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, top: 'long', bottom: 'trousers', height: 1.0 }), { eyes: true }) : new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
+    const model = citizenLib?.[CITIZEN_MODELS[c.id]];
+    const h: Char = model ? new MixamoPerson(model) : lib ? new Person(lib, randomPersonLook(r.u, { gender: CITIZEN_GENDER[c.id] ?? 'm', topColor: c.coat ?? 0x3a6ea5, skin: c.skin ?? 0xd9b08c, top: 'long', bottom: 'trousers', height: 1.0 }), { eyes: true }) : new Humanoid(look, shadowTex); h.root.position.set(px, 0, pz); h.root.rotation.y = Math.atan2(d.x - px, d.z - pz); R.scene.add(h.root);
     const idx = Object.keys(citizens).length; beacons.setColorAt(idx, new THREE.Color(dc[c.difficulty])); rings.setColorAt(idx, new THREE.Color(dc[c.difficulty]));
     phys.addBoxes([{ x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45, h: 2 }]);
     citizens[c.id] = { group: h.root, pos: [px, pz], c, h, idx, waved: false, waveT: 0, solved: false, show: true };
@@ -100,10 +104,12 @@ function buildCrowd(r: any) {
   const n = PRESETS[S.quality].crowd, speeds = Array.from({ length: n }, () => r.uniform(1.15, 1.55));
   // with the real models, walkers are drawn by the baked-animation crowd (4 draw calls for everyone)
   // the bank queue (idle) and the chatting pairs (talk) join the same baked crowd
+  // people sitting on some of the benches (the baked crowd only: the code-built people have no sitting pose)
+  const sitters = lib ? city.benches.filter((_, k) => k % 3 === 1).slice(0, Math.round(n * 0.6)) : [];
   const QUEUE = 5, SPOTS: [number, number, number][] = [[-7, 16, 0.6], [-5.6, 17.2, -2.4], [16, 8, 2.2], [17.2, 9.4, -0.9], [-52, -38, 0.4], [-51, -36.8, -2.6], [44, 40, 1], [45.2, 41.2, -2.1]];
   if (lib) {
     crowdVAT?.meshes.forEach((m) => m && R.scene.remove(m));
-    crowdVAT = new Crowd(lib, R.scene, [...speeds.map((v) => ({ clip: 'walk' as const, speed: v })), ...Array.from({ length: QUEUE }, () => ({ clip: 'idle' as const })), ...SPOTS.map(() => ({ clip: 'talk' as const }))], r.u);
+    crowdVAT = new Crowd(lib, R.scene, [...speeds.map((v) => ({ clip: 'walk' as const, speed: v })), ...Array.from({ length: QUEUE }, () => ({ clip: 'idle' as const })), ...SPOTS.map(() => ({ clip: 'talk' as const })), ...sitters.map(() => ({ clip: 'sit' as const }))], r.u);
   }
   for (let i = 0; i < n; i++) {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, h = lib ? null : passerBy(r);
@@ -112,6 +118,7 @@ function buildCrowd(r: any) {
   }
   if (!queue.length) {
     for (let i = 0; i < QUEUE; i++) { const h = lib ? new CrowdHandle(n + i, 'idle') : passerBy(r); h.root.position.set(-73.4 - i * 1.0, 0.14, -54.85 + (i % 2) * 0.15); h.root.rotation.y = Math.PI / 2; R.scene.add(h.root); queue.push(h); }
+    sitters.forEach(([x, z, ry, y], k) => { const h = new CrowdHandle(n + QUEUE + SPOTS.length + k, 'sit'); h.root.position.set(x - Math.sin(ry) * 0.06, y, z - Math.cos(ry) * 0.06); h.root.rotation.y = ry; R.scene.add(h.root); extras.push(h); });
     SPOTS.forEach(([x, z, ry], k) => { const h = lib ? new CrowdHandle(n + QUEUE + k, 'talk') : passerBy(r); h.root.position.set(x, 0, z); h.root.rotation.y = ry; h.set('talk', 0, 0.8 + r.u() * 0.4); h.mixer.update(r.u() * 3); R.scene.add(h.root); extras.push(h); });
   }
 }
@@ -223,9 +230,12 @@ function updatePlayerVisual(dt: number, alpha: number) {
   if (sp > 0.3) { const target = Math.atan2(vel.x, vel.y); let d = target - playerYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); playerYaw += d * Math.min(1, dt * 12); }
   if (!S.talking) player.root.rotation.y = playerYaw;
   const st = !phys.grounded ? 'run' : sp < 0.3 ? 'idle' : sp < 3 ? 'walk' : 'run';
-  player.set(st as any, 0.22, st === 'walk' ? sp / 1.45 : st === 'run' ? Math.max(0.9, sp / 4.4) : 1);
+  // playback speed keeps the feet planted: each cycle covers gait.walk / gait.run metres per second at speed 1
+  const gait = (player as Person).gait ?? { walk: 1.45, run: 4.4 }, ts = st === 'walk' ? sp / gait.walk : st === 'run' ? THREE.MathUtils.clamp(sp / gait.run, 0.9, 1.5) : 1;
+  player.set(st as any, 0.22, ts);
   player.update(dt);
-  if (st !== 'idle' && phys.grounded) { stepT -= dt * (st === 'run' ? sp / 4.4 : sp / 1.45); if (stepT <= 0) { stepT += st === 'run' ? 0.33 : 0.525; audio.step(st === 'run'); } }
+  // a footstep every half cycle
+  if (st !== 'idle' && phys.grounded) { const half = ((player as any).actions?.[st]?.getClip().duration ?? (st === 'run' ? 0.66 : 1.05)) / 2; stepT -= (dt * ts) / half; if (stepT <= 0) { stepT += 1; audio.step(st === 'run'); } }
 }
 function updateCitizens(dt: number) {
   const p = player.root.position; let near: CaseLike | null = null, nd = 5.6;
@@ -435,6 +445,8 @@ export const World = {
   get carSpots() { return garage?.spots() ?? []; },
   /** Debug: the vehicle meshes. */
   get fleet() { return fleet; },
+  /** Debug: where the bench sitters are. */
+  get sitters() { return extras.filter((h) => h instanceof CrowdHandle && h.state === 'sit').map((h) => [h.root.position.x, h.root.position.y, h.root.position.z, h.root.rotation.y]); },
   /** Debug: the driven vehicle's state and the obstacles it is checking. */
   get driveDebug() { const c = garage?.driving; return c ? { v: c.v, pos: c.pos.toArray(), yaw: c.yaw, obstacles: obstacles.map((o) => [+o.x.toFixed(1), +o.z.toFixed(1), o.r, !!o.soft]) } : null; },
   /** Name of the vehicle being driven or close enough to get into. */

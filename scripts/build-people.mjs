@@ -1,5 +1,7 @@
 // Builds public/people.glb from the Quaternius "Universal Base Characters" pack (CC0).
-// Usage: node scripts/build-people.mjs "<path to 'Universal Base Characters[Standard]'>"
+// Usage: node scripts/build-people.mjs "<path to 'Universal Base Characters[Standard]'>" ["<path to UAL1_Standard.glb>"]
+// The second argument is the Quaternius Universal Animation Library (CC0). Its skeleton (no mesh) and the clips
+// the game uses are added as the node "UAL"; the game retargets them onto the characters at load.
 //
 // What it does:
 //  - takes the male and female full-body models and six "rigged to head bone" hairstyles
@@ -13,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { mergeDocuments, unpartition, prune, dedup, textureCompress, simplifyPrimitive, reorder } from '@gltf-transform/functions';
+import { mergeDocuments, unpartition, prune, dedup, textureCompress, simplifyPrimitive, reorder, resample } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -88,6 +90,25 @@ for (const h of ['SimpleParted', 'Buzzed', 'Beard', 'Long', 'Buns', 'BuzzedFemal
   const doc = tidy(await read(path.join(HAIR, `Hair_${h}.gltf`)), `Hair_${h}`);
   addLOD(doc, `HairMesh_${h}`, `HairLOD_${h}`, 0.4);
   mergeDocuments(male, doc);
+}
+const UAL = process.argv[3];
+const UAL_CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Driving_Loop'];
+if (UAL) {
+  const ual = await io.read(UAL);
+  const r = ual.getRoot(), arm = r.listScenes()[0].listChildren()[0]; arm.setName('UAL');
+  for (const n of r.listNodes()) if (n.getMesh()) { n.getMesh().dispose(); n.setSkin(null); n.dispose(); }
+  for (const s of r.listSkins()) s.dispose();
+  for (const a of r.listAnimations()) {
+    if (!UAL_CLIPS.includes(a.getName())) { for (const c of a.listChannels()) c.dispose(); for (const sm of a.listSamplers()) sm.dispose(); a.dispose(); continue; }
+    // rotations only (plus the pelvis's height and sway): bone offsets come from each character's own skeleton
+    for (const c of a.listChannels()) { const path = c.getTargetPath(), node = c.getTargetNode()?.getName(); if (path === 'rotation' || (path === 'translation' && node === 'pelvis')) continue; const sm = c.getSampler(); c.dispose(); if (sm && !sm.listParents().some((p) => p.propertyType === 'AnimationChannel')) sm.dispose(); }
+  }
+  // drop keys that linear interpolation reproduces (most finger and spine keys)
+  for (const acc of r.listAccessors()) if (!acc.listParents().some((p) => p.propertyType !== 'Root')) acc.dispose();
+  await ual.transform(resample({ tolerance: 2e-4 }), prune());
+  let keys = 0; for (const a of r.listAnimations()) for (const c of a.listChannels()) keys += c.getSampler().getInput().getCount();
+  console.log('animations:', r.listAnimations().map((a) => a.getName()).join(', '), '|', keys, 'keys');
+  mergeDocuments(male, ual);
 }
 const doc = male;
 // mergeDocuments adds one scene per source file: gather everything into the first scene

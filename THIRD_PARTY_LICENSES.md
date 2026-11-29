@@ -12,10 +12,13 @@
 | Asset | Author | Licence | Use |
 | --- | --- | --- | --- |
 | Universal Base Characters (Standard, free) | Quaternius, quaternius.com | CC0 1.0 (public domain) | Man and woman models, six hairstyles, eyebrows, eyes, textures: `public/people.glb` |
+| Universal Animation Library (Standard, free) | Quaternius, quaternius.com | CC0 1.0 (public domain) | Animation clips in `public/people.glb` |
+| City Kit (Commercial) | Kenney, kenney.nl | CC0 1.0 (public domain) | Buildings: `public/citykit.glb` |
+| Three Mixamo characters (Mixamo Ch07, Ch17, Ch22) | Adobe Mixamo | Mixamo terms: royalty-free for use in a game or other project; not to be redistributed as standalone files | Case citizens: `public/citizens.glb`, shipped only inside the game build and kept out of the public repository |
 | Ten vehicle models (saloon, sports car, SUV, taxi, police car, pickup, ambulance, school bus, city bus, fire engine) | Supplied by the project owner | Not recorded. Confirm the terms of the tool or source they came from before selling the game | `public/vehicles.glb` |
 
 CC0 needs no attribution; the credit is given anyway.
 
 Development only: vite (MIT), typescript (Apache-2.0), @types/three (MIT), @gltf-transform/core, functions, extensions (MIT), meshoptimizer (MIT), sharp (Apache-2.0).
 
-No code or assets were copied from the reference projects (3merillon/React-Three-Fiber-Character-Controller, iwolski99/ThreeJS-Game-Template, prnthh/react-three-game-starter). Their patterns informed the design; all code here was written for Datapolis. Apart from the Quaternius characters and the vehicle models above, every texture, model, sound and dataset is generated in code.
+No code or assets were copied from the reference projects (3merillon/React-Three-Fiber-Character-Controller, iwolski99/ThreeJS-Game-Template, prnthh/react-three-game-starter). Their patterns informed the design; all code here was written for Datapolis. Apart from the assets listed above, every texture, model, sound and dataset is generated in code.

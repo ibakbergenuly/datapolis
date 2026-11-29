@@ -1,4 +1,44 @@
-# Datapolis v0.4: drivable vehicles
+# Datapolis v0.5: new animations, Kenney buildings, realistic case citizens
+
+29 Nov 2026. This release uses the three asset packs supplied for the game. Cases, scoring, saves and driving are unchanged.
+
+## What changed
+
+- **Motion-captured animation for everyone.** The Quaternius Universal Animation Library (CC0) replaces the code-made walk, run, idle and talk cycles:
+  - Its skeleton is close to the characters' own (the same 65 bone names, with rest poses up to about 20° apart at the neck). Each clip is retargeted at load by moving every bone away from rest in armature space, so poses carry over without twisting.
+  - The player, citizens and crowd now use the library's idle, walk, sprint and talking-idle.
+  - The walk and run play at the speed that keeps feet planted (measured with `scripts/dev/measure-gait.mjs`). Footsteps follow the cycle.
+  - The baked crowd gains a sitting pose, and people now sit on about a third of the city's benches.
+  - Clips for jogging, sitting and talking, and driving are also loaded for later use.
+  - `people.glb` grows from 1.7 MB to 1.9 MB.
+- **Kenney City Kit buildings** (CC0, 26 models, `public/citykit.glb`, 0.3 MB, built by `scripts/build-city-kit.mjs`):
+  - About a third of the plain lots (those without shopfronts) now hold Kenney towers, blocks and wide buildings. Each is fitted to its lot, faces the street and has its own colours.
+  - A skyline of Kenney towers and blocks stands beyond the river, past the bay and outside the south and west edges, so the city no longer ends at its last street.
+  - Their windows glow at night, with a different share of lit windows per building.
+  - Every Kenney building in the city is merged into six meshes (one per material), so the whole kit costs six draw calls.
+- **Realistic case citizens.** Three Mixamo characters play three case citizens:
+  - the businesswoman is Marta Vell (bank)
+  - the site worker in a hi-vis vest is Rafi Lindqvist (bike docks)
+  - the young woman in jeans is Priya Okonkwo (bazaar survey)
+
+  How they were built:
+  - They were converted from FBX with three.js in a headless browser (`scripts/dev/fbx2glb.py`).
+  - Then they were simplified to 20–25k triangles each and their textures were cut to 1024 px WebP (`scripts/build-citizens.mjs`). The original files total 174 MB; `citizens.glb` is 3.3 MB.
+  - The animation library is retargeted onto the Mixamo skeleton by bone name.
+
+  The other three citizens keep the Quaternius characters.
+- **Fallbacks**: the game still runs if any of the new files is missing:
+  - Without `citizens.glb`, every citizen uses the standard characters.
+  - Without `citykit.glb`, the city uses only the code-built buildings.
+  - Without the animation clips, people use the code-made cycles.
+
+## Not yet
+
+- The Mixamo characters are not in the public repository (see `THIRD_PARTY_LICENSES.md`). `public/citizens.glb` has to be rebuilt from the original FBX files, as described in `assets-src/README.md`.
+- The player is not drawn at the wheel while driving, though the driving clip is loaded.
+- In the busiest view, draw calls rose from 142 to 186 and triangles from about 1.0M to 1.26M. Mostly that is the three detailed citizens and the skyline. This is fine for a desktop graphics card but should be checked on a cheap laptop.
+
+# v0.4: drivable vehicles
 
 28 Nov 2026. You can now get into any of ten parked vehicles and drive them round the city. Traffic uses the same ten models. Walking, cases, scoring and saves are unchanged.
 

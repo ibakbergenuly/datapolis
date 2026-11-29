@@ -42,9 +42,9 @@ function garment(G: GenderLib, l: PersonLook) {
 type GenderLib = {
   armature: THREE.Object3D; full: THREE.BufferGeometry; lod: THREE.BufferGeometry; brows: THREE.BufferGeometry; eyes: THREE.BufferGeometry;
   eyeMat: THREE.Material; map: THREE.Texture; normalMap: THREE.Texture | null; roughMap: THREE.Texture | null; hairMap: THREE.Texture; hairNormal: THREE.Texture | null;
-  clips: Record<State, THREE.AnimationClip>; skinMean: THREE.Color; pelvisY: number; cut: { hem: number; waist: number; collar: number; chest: number };
+  clips: Record<State, THREE.AnimationClip>; gait: { walk: number; run: number }; skinMean: THREE.Color; pelvisY: number; cut: { hem: number; waist: number; collar: number; chest: number };
 };
-export type PeopleLib = { m: GenderLib; f: GenderLib; hair: Record<string, { full: THREE.BufferGeometry; lod: THREE.BufferGeometry; gender: Gender }>; cache: Map<string, THREE.BufferGeometry> };
+export type PeopleLib = { ual: { root: THREE.Object3D; clips: THREE.AnimationClip[] } | null; m: GenderLib; f: GenderLib; hair: Record<string, { full: THREE.BufferGeometry; lod: THREE.BufferGeometry; gender: Gender }>; cache: Map<string, THREE.BufferGeometry> };
 
 /* ---------------- loading ---------------- */
 /** Load people.glb: from people.glb.js (base64 module, what the artifact ships) or, failing that, the raw .glb. */
@@ -61,7 +61,10 @@ export async function loadPeople(base: string): Promise<PeopleLib> {
   const scene = gltf.scene;
   // GLTFLoader makes duplicate node names unique (pelvis_1, Head_1…); the female rig and each hairstyle repeat
   // the male bone names, so restore the original names that animation tracks bind to.
-  scene.traverse((o) => { if (o.userData.name) o.name = THREE.PropertyBinding.sanitizeNodeName(o.userData.name); });
+  const original = new Map<string, string>();
+  scene.traverse((o) => { if (o.userData.name) { const n = THREE.PropertyBinding.sanitizeNodeName(o.userData.name); original.set(o.name, n); o.name = n; } });
+  // Universal Animation Library clips (if built in): their tracks named the uniquified UAL bones
+  for (const a of gltf.animations) for (const t of a.tracks) { const i = t.name.lastIndexOf('.'); t.name = (original.get(t.name.slice(0, i)) ?? t.name.slice(0, i)) + t.name.slice(i); }
   scene.updateMatrixWorld(true);
   const byName = (root: THREE.Object3D, n: string) => { let f: any = null; root.traverse((o) => { if (!f && o.name === n) f = o; }); return f; };
   const rigid = (m: THREE.SkinnedMesh) => {
@@ -69,6 +72,17 @@ export async function loadPeople(base: string): Promise<PeopleLib> {
     const hi = m.skeleton.bones.findIndex((b) => b.name === 'Head');
     const g = m.geometry.clone(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
     g.applyMatrix4(m.skeleton.boneInverses[hi].clone().multiply(m.bindMatrix)); g.computeBoundingSphere(); return g;
+  };
+  const ual = byName(scene, 'UAL') as THREE.Object3D | null;
+  const UAL_FOR: Partial<Record<State, string>> = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', run: 'Sprint_Loop', talk: 'Idle_Talking_Loop', sit: 'Sitting_Idle_Loop', sitTalk: 'Sitting_Talking_Loop', drive: 'Driving_Loop' };
+  /** The library's clips retargeted onto this rig, with the code-built clips for anything the library lacks (wave). */
+  const clipsFor = (arm: THREE.Object3D, spread: number, pelvisY: number) => {
+    const clips = retarget(arm, spread, pelvisY) as Record<State, THREE.AnimationClip>;
+    if (!ual) return { clips, gait: { walk: 1.45, run: 4.4 } };
+    for (const [st, nm] of Object.entries(UAL_FOR) as [State, string][]) { const c = gltf.animations.find((a) => a.name === nm); if (c) clips[st] = retargetUAL(ual, arm, c, st); }
+    // ground speed each in-place cycle implies at normal playback (measured with scripts/dev/measure-gait.mjs), scaled to this rig
+    const k = pelvisY / 0.92;
+    return { clips, gait: { walk: 1.05 * k, run: 4.4 * k } };
   };
   const gender = (name: string, skinMean: THREE.Color): GenderLib => {
     const arm = byName(scene, name) as THREE.Object3D;
@@ -82,12 +96,12 @@ export async function loadPeople(base: string): Promise<PeopleLib> {
     return {
       armature: arm, full, lod: lodG, brows: rigid(brows), eyes: rigid(eyes), eyeMat: eyes.material as THREE.Material,
       map: bm.map!, normalMap: bm.normalMap, roughMap: bm.roughnessMap, hairMap: hm.map!, hairNormal: hm.normalMap,
-      clips: retarget(arm, name === 'Male' ? 0.2 : 0.15, pw.y), skinMean, pelvisY: pw.y,
+      ...clipsFor(arm, name === 'Male' ? 0.2 : 0.15, pw.y), skinMean, pelvisY: pw.y,
       cut: { hem: pw.y - 0.03, waist: pw.y + 0.1, collar: neck.y - 0.03, chest: chest.y + 0.06 },
     };
   };
   // mean linear colour of the light skin textures (measured offline); used to turn a skin hex into a tint
-  const lib: PeopleLib = { m: gender('Male', new THREE.Color(0.383, 0.191, 0.106)), f: gender('Female', new THREE.Color(0.398, 0.194, 0.1)), hair: {}, cache: new Map() };
+  const lib: PeopleLib = { ual: ual ? { root: ual, clips: gltf.animations } : null, m: gender('Male', new THREE.Color(0.383, 0.191, 0.106)), f: gender('Female', new THREE.Color(0.398, 0.194, 0.1)), hair: {}, cache: new Map() };
   for (const style of ['SimpleParted', 'Buzzed', 'Beard', 'Long', 'Buns', 'BuzzedFemale']) {
     const full = byName(scene, `HairMesh_${style}`) as THREE.SkinnedMesh, lod = byName(scene, `HairLOD_${style}`) as THREE.SkinnedMesh;
     if (full) lib.hair[style] = { full: rigid(full), lod: lod ? rigid(lod) : rigid(full), gender: /Long|Buns|Female/.test(style) ? 'f' : 'm' };
@@ -154,7 +168,48 @@ function prepBody(mesh: THREE.SkinnedMesh, src: THREE.BufferGeometry): THREE.Buf
   return g;
 }
 
-/* ---------------- retargeting ---------------- */
+/* ---------------- retargeting: Universal Animation Library -> character ---------------- */
+// Same bone names, slightly different rest poses (up to ~20 degrees at the neck). Transfer each bone's rotation
+// away from rest in armature space: T_w = S_w · S_w,rest^-1 · T_w,rest, then T_local = T_w,parent^-1 · T_w.
+// The pelvis keeps its height and sway, scaled to the character's leg length.
+/** toSrc maps a target bone name to the library's (identity for the Quaternius characters); dstPelvis names the target's hip bone. */
+export function retargetUAL(src: THREE.Object3D, dst: THREE.Object3D, clip: THREE.AnimationClip, name: string, toSrc: (n: string) => string | undefined = (n) => n, dstPelvis = 'pelvis'): THREE.AnimationClip {
+  const bonesOf = (root: THREE.Object3D) => { const m = new Map<string, THREE.Object3D>(); root.traverse((o) => { if (o !== root && !(o as THREE.Mesh).isMesh && !m.has(o.name)) m.set(o.name, o); }); return m; };
+  const S0bones = bonesOf(src), Tall = bonesOf(dst);
+  const S = new Map<string, THREE.Object3D>(), T = new Map<string, THREE.Object3D>();
+  for (const [n, o] of Tall) { const sn = toSrc(n); if (sn && S0bones.has(sn)) { T.set(n, o); S.set(n, S0bones.get(sn)!); } }
+  const names = [...T.keys()];
+  const rest = new Map<THREE.Object3D, THREE.Quaternion>(); S0bones.forEach((o) => rest.set(o, o.quaternion.clone()));
+  const restP = new Map<THREE.Object3D, THREE.Vector3>(); S0bones.forEach((o) => restP.set(o, o.position.clone()));
+  const armQ = (root: THREE.Object3D, o: THREE.Object3D) => root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+  src.updateMatrixWorld(true); dst.updateMatrixWorld(true);
+  const S0 = new Map(names.map((n) => [n, armQ(src, S.get(n)!).invert()])), T0 = new Map(names.map((n) => [n, armQ(dst, T.get(n)!)]));
+  const Tp0 = new Map(names.map((n) => [n, armQ(dst, T.get(n)!.parent!)]));
+  const sPel = S0bones.get('pelvis')!, tPel = Tall.get(dstPelvis)!;
+  const toArm = (root: THREE.Object3D, o: THREE.Object3D) => new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(o.matrixWorld);
+  const sPel0 = new THREE.Vector3().setFromMatrixPosition(toArm(src, sPel)), tPel0 = new THREE.Vector3().setFromMatrixPosition(toArm(dst, tPel));
+  const tPelParentInv = toArm(dst, tPel.parent!).invert(), scale = tPel0.y / Math.max(0.01, sPel0.y);
+  const mixer = new THREE.AnimationMixer(src); mixer.clipAction(clip).play();
+  const fps = 30, n = Math.max(2, Math.round(clip.duration * fps) + 1), times: number[] = [];
+  const vals = new Map(names.map((nm) => [nm, [] as number[]])), pel: number[] = [];
+  const Tw = new Map<string, THREE.Quaternion>(), q = new THREE.Quaternion();
+  for (let i = 0; i < n; i++) {
+    const t = (i / (n - 1)) * clip.duration; times.push(t); mixer.setTime(t); src.updateMatrixWorld(true);
+    for (const nm of names) {
+      const w = armQ(src, S.get(nm)!).multiply(S0.get(nm)!).multiply(T0.get(nm)!); Tw.set(nm, w);
+      const pn = T.get(nm)!.parent!.name, pw = Tw.get(pn) ?? Tp0.get(nm)!;
+      q.copy(pw).invert().multiply(w); vals.get(nm)!.push(q.x, q.y, q.z, q.w);
+    }
+    const sp = new THREE.Vector3().setFromMatrixPosition(toArm(src, sPel)).sub(sPel0).multiplyScalar(scale).add(tPel0).applyMatrix4(tPelParentInv);
+    pel.push(sp.x, sp.y, sp.z);
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(src); S0bones.forEach((o) => { o.quaternion.copy(rest.get(o)!); o.position.copy(restP.get(o)!); }); src.updateMatrixWorld(true);
+  const tracks: THREE.KeyframeTrack[] = names.map((nm) => new THREE.QuaternionKeyframeTrack(`${nm}.quaternion`, times, vals.get(nm)!));
+  tracks.push(new THREE.VectorKeyframeTrack(`${dstPelvis}.position`, times, pel));
+  return new THREE.AnimationClip(name, clip.duration, tracks);
+}
+
+/* ---------------- retargeting: code-built clips ---------------- */
 // Source: the game's code skeleton (every bone unrotated in rest; arms and legs straight down).
 // Target bone world rotation T_w = S_w · C · W_rest, where S_w is the source bone's world rotation,
 // C a pose correction (T-pose arms -> down) and W_rest the target rest rotation. That gives
@@ -297,7 +352,10 @@ export class Person {
     this.actions = Object.fromEntries((Object.keys(G.clips) as State[]).map((k) => [k, this.mixer.clipAction(G.clips[k])])) as Record<State, THREE.AnimationAction>;
     this.actions.idle.play(); this.mixer.update(Math.random() * 3);
   }
+  /** Ground speeds (m/s) the walk and run cycles cover at normal playback. */
+  get gait() { return this.G.gait; }
   set(s: State, fade = 0.25, speed = 1) {
+    if (!this.actions[s]) s = s === 'sitTalk' ? 'talk' : s === 'jog' ? 'run' : 'idle';
     const a = this.actions[s]; a.timeScale = speed;
     if (s === this.state) return;
     const prev = this.actions[this.state]; a.reset().setEffectiveWeight(1).play();
@@ -348,7 +406,7 @@ export function randomPersonLook(r: () => number, over: Partial<PersonLook> = {}
 // costs four draw calls (plus four in the shadow pass) instead of two or three per person.
 const VAT_W = 1024, VAT_F = 24;
 /** Clips baked for the crowd, in texture order. An instance picks one with clip*10 + cycles-per-second in iD.w. */
-export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk'];
+export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk', 'sit'];
 const CROWD_TYPES: [Gender, string[]][] = [['m', ['SimpleParted']], ['m', ['Buzzed', 'Beard']], ['f', ['Long']], ['f', ['Buns']]];
 function drapeJS(G: GenderLib, kind: number, y: number, arm: number, leg: number) {
   if (kind === 1) return 0.011 + 0.03 * THREE.MathUtils.clamp((G.cut.chest - y) / (G.cut.chest - G.cut.hem), 0, 1) + (arm > 0.05 ? 0.006 : 0);
@@ -490,7 +548,7 @@ export class Crowd {
       const top = new THREE.Color(look.topColor), bot = new THREE.Color(look.bottomColor), skin = skinTint(G, look.skin), hc = new THREE.Color(look.hairColor);
       const sp = specs[i], ci = Math.max(0, CROWD_CLIPS.indexOf(sp.clip)), dur = G.clips[CROWD_CLIPS[ci]].duration;
       // walk: the clip covers 1.4 m/s at normal playback; others play near normal speed with a little variety
-      const rate = sp.clip === 'walk' ? (sp.speed ?? 1.4) / 1.4 / dur : (0.85 + r() * 0.3) / dur;
+      const rate = sp.clip === 'walk' ? (sp.speed ?? 1.4) / G.gait.walk / dur : (0.85 + r() * 0.3) / dur;
       (geo.attributes.iA as THREE.InstancedBufferAttribute).setXYZW(idx, top.r, top.g, top.b, look.top === 'long' ? 1.96 : 0.42);
       (geo.attributes.iB as THREE.InstancedBufferAttribute).setXYZW(idx, bot.r, bot.g, bot.b, look.bottom === 'trousers' ? 1.9 : 0.5);
       (geo.attributes.iC as THREE.InstancedBufferAttribute).setXYZW(idx, skin.r, skin.g, skin.b, r());

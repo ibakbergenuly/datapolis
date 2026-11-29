@@ -6,6 +6,7 @@ import { ChunkedBatches, Batch, mergeParts, M } from './geom';
 import * as TX from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from './physics';
+import { KitCity, type CityKit } from './citykit';
 
 type R = { u: () => number; uniform: (a: number, b: number) => number; int: (a: number, b: number) => number; pick: <T>(a: T[]) => T };
 const HALF = ROAD_W / 2, SW_OUT = HALF + SIDEWALK, CURB = 0.14;
@@ -15,9 +16,11 @@ export type Door = { pivots: THREE.Object3D[]; kind: 'swing' | 'slide'; x: numbe
 export type City = {
   colliders: Box[]; doors: Door[]; dyn: Record<string, any>; lampsNight: (n: number) => void; update: (dt: number, t: number, night: number, player: THREE.Vector3, cam?: THREE.Vector3) => void;
   cards: { id: number; group: THREE.Group; x: number; z: number; taken: boolean }[]; setHealth: (h: Record<string, number>) => void; citizenSpot: (d: string, spot?: number[]) => [number, number]; footprints: number[][];
+  /** Benches: [x, z, yaw, seat height]; the seat faces local +z. */
+  benches: number[][];
 };
 
-export function buildCity(scene: THREE.Scene, r: R): City {
+export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null): City {
   const colliders: Box[] = [], doors: Door[] = [], dyn: Record<string, any> = {}, footprints: number[][] = [];
   const B = new ChunkedBatches();
   /* ---------- materials ---------- */
@@ -122,6 +125,15 @@ export function buildCity(scene: THREE.Scene, r: R): City {
     return bd < 7 ? best : [0, 0];
   };
   const stucco = [0xf1e4cf, 0xe9d3c0, 0xdfe6dc, 0xf3d9b8, 0xe6dfea, 0xd9e2ea, 0xf0c9b4];
+  // Kenney City Kit buildings take some of the plain lots (no shopfront): towers near the centre, houses and blocks elsewhere
+  const kc = kit ? new KitCity(kit) : null;
+  const KIT = {
+    tall: ['skyscraperA', 'skyscraperB', 'skyscraperC', 'skyscraperD', 'skyscraperE', 'skyscraperF'],
+    block: ['small_buildingA', 'small_buildingB', 'small_buildingC', 'small_buildingD', 'small_buildingF', 'large_buildingB', 'large_buildingC', 'large_buildingD', 'large_buildingE'],
+    wide: ['large_buildingA', 'large_buildingF', 'large_buildingG', 'small_buildingE'],
+  };
+  const kitWalls = [0xe8ddd0, 0xd7dde4, 0xe9d3c0, 0xcfd8d2, 0xf0e2c8, 0xd9d2e6, 0xc9cfd6, 0xb9c4cf];
+  const kitBorders = [0x5d6673, 0x4a5260, 0x7a6a5a, 0x3e4a56, 0x6b5f57];
   const awning = [0x2f6a5a, 0x8a2f3a, 0x2b4a7a, 0xc9822a, 0x3b3b3b, 0x6b4c8a];
   for (let gx = -98; gx <= 98; gx += 12) for (let gz = -98; gz <= 66; gz += 12) {
     const w = r.uniform(7, 10.5), d = r.uniform(7, 10.5), x = gx + r.uniform(-1.5, 1.5), z = gz + r.uniform(-1.5, 1.5);
@@ -134,6 +146,17 @@ export function buildCity(scene: THREE.Scene, r: R): City {
     let kind: 'tower' | 'terrace' | 'stone' | 'mid' = 'mid';
     if (rc < 48) kind = 'tower'; else if (z > 56 || (nd.id === 'linear' && dist < 34)) kind = 'terrace'; else if ((nd.id === 'court' || nd.id === 'chance') && dist < 30) kind = 'stone';
     const shopFront = (kind === 'mid' || kind === 'tower' || kind === 'stone') && (front[0] || front[1]) && r.u() < 0.85;
+    if (kc && !shopFront && (kind === 'mid' || kind === 'tower') && r.u() < 0.6) {
+      const list = kind === 'tower' ? KIT.tall : Math.max(w, d) / Math.min(w, d) > 1.3 ? KIT.wide : KIT.block, name = r.pick(list.filter((n) => kc.has(n)));
+      if (name) {
+        // its +z side (the door) faces the street; fit the footprint with a uniform scale
+        const yaw = front[0] || front[1] ? Math.atan2(front[0], front[1]) : r.pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]), turned = Math.abs(Math.sin(yaw)) > 0.5, sz = kc.size(name);
+        const mw = turned ? sz.z : sz.x, md = turned ? sz.x : sz.z, s = Math.min(w / mw, d / md), hw = (mw * s) / 2, hd = (md * s) / 2;
+        kc.add(name, x, z, yaw, s, { wall: r.pick(kitWalls), border: r.pick(kitBorders) }, r.u() < 0.3 ? 0.08 : r.uniform(0.3, 0.9));
+        colliders.push({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd, h: sz.y * s }); footprints.push([x - hw, z - hd, x + hw, z + hd]);
+        continue;
+      }
+    }
     const base = shopFront ? 4.2 : 0, vOff = shopFront ? 4.2 - TX.FLOOR : 0;
     let style: TX.FacadeStyle = kind === 'tower' ? r.pick(['office', 'glass', 'office'] as TX.FacadeStyle[]) : kind === 'stone' ? 'stone' : kind === 'terrace' ? 'stucco' : r.pick(['brick', 'stucco', 'brick'] as TX.FacadeStyle[]);
     const floors = kind === 'tower' ? r.int(5, 11) : kind === 'terrace' ? r.int(2, 3) : kind === 'stone' ? r.int(2, 4) : r.int(3, 6);
@@ -176,6 +199,18 @@ export function buildCity(scene: THREE.Scene, r: R): City {
       trim.box(px - (fz ? 0.8 : 0.12), 0, pz - (fx ? 0.8 : 0.12), px + (fz ? 0.8 : 0.12), 2.5, pz + (fx ? 0.8 : 0.12), { color: 0x30343c });
       trim.box(px - (fz ? 1.2 : 0) + fx * 0.6 - 0.6 * Math.abs(fx), 2.6, pz - (fx ? 1.2 : 0) + fz * 0.6 - 0.6 * Math.abs(fz), px + (fz ? 1.2 : 0) + fx * 0.6 + 0.6 * Math.abs(fx), 2.75, pz + (fx ? 1.2 : 0) + fz * 0.6 + 0.6 * Math.abs(fz), { color: 0x30343c, bottom: true });
     }
+  }
+
+  // skyline: Kenney towers and blocks beyond the edges of the playable city (across the river, past the bay)
+  if (kc) {
+    const ring: [number, number][] = [];
+    for (let x = -230; x <= 230; x += 21) { ring.push([x + r.uniform(-4, 4), RIVER_Z + 62 + r.uniform(0, 50)]); ring.push([x + r.uniform(-4, 4), BOUNDS.z0 - 30 - r.uniform(0, 60)]); }
+    for (let z = BOUNDS.z0 - 20; z <= RIVER_Z + 40; z += 21) { ring.push([BOUNDS.x0 - 30 - r.uniform(0, 60), z + r.uniform(-4, 4)]); ring.push([BAY.x1 + 40 + r.uniform(0, 60), z + r.uniform(-4, 4)]); }
+    for (const [x, z] of ring) {
+      const tall = r.u() < 0.65, name = r.pick((tall ? KIT.tall : [...KIT.block, ...KIT.wide]).filter((n) => kc.has(n)));
+      if (name) kc.add(name, x, z, r.pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]), tall ? r.uniform(2.2, 4.2) : r.uniform(2.4, 3.4), { wall: r.pick(kitWalls), border: r.pick(kitBorders) }, r.u() < 0.3 ? 0.08 : r.uniform(0.25, 0.8));
+    }
+    city.add(kc.build());
   }
 
   /* ---------- landmarks ---------- */
@@ -374,9 +409,9 @@ export function buildCity(scene: THREE.Scene, r: R): City {
     for (const c of cards) { const vis = !c.taken; cq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t * 1.6); cm.compose(new THREE.Vector3(c.x, 1.3 + Math.sin(t * 2 + c.id) * 0.12, c.z), cq, vis ? one : zero); dyn.cardMesh.setMatrixAt(c.id, cm); if (!vis) dyn.haloMesh.setMatrixAt(c.id, cm.makeScale(0, 0, 0)); }
     dyn.cardMesh.instanceMatrix.needsUpdate = true; dyn.haloMesh.instanceMatrix.needsUpdate = true;
   };
-  const lampsNight = (n: number) => { bulbMat.emissiveIntensity = 0.1 + n * 3.2; poolMat.opacity = n * 0.55; for (const m of Object.values(dyn.mats) as THREE.MeshStandardMaterial[]) m.emissiveIntensity = n * (m === mats.sign ? 0.8 : m === mats.shop ? 0.9 : 0.5); };
+  const lampsNight = (n: number) => { if (kc) kc.windowMat.emissiveIntensity = n * 0.75; bulbMat.emissiveIntensity = 0.1 + n * 3.2; poolMat.opacity = n * 0.55; for (const m of Object.values(dyn.mats) as THREE.MeshStandardMaterial[]) m.emissiveIntensity = n * (m === mats.sign ? 0.8 : m === mats.shop ? 0.9 : 0.5); };
   const citizenSpot = (did: string, spot?: number[]): [number, number] => { const d = DISTRICTS.find((q) => q.id === did)!; return [d.x + (spot ? spot[0] : 4), d.z + (spot ? spot[1] : 3)]; };
-  return { colliders, doors, dyn, lampsNight, update, cards, setHealth, citizenSpot, footprints };
+  return { colliders, doors, dyn, lampsNight, update, cards, setHealth, citizenSpot, footprints, benches: benches.map(([x, z, ry]) => [x, z, ry, CURB]) };
 }
 
 function makeDoor(parent: THREE.Object3D, kind: 'swing' | 'slide', x: number, z: number, ry: number, w: number, h: number, color: number, glass: boolean): Door {

@@ -27,8 +27,12 @@ Regression test (plays all six cases headlessly; needs Python Playwright):
 | `src/legacy/finds.js` | Data Card texts |
 | `src/world/` | Engine layer behind the `World` interface: rendering, city, Rapier physics, camera rig, characters, audio |
 | `src/world/people.ts` | Character models: loading, clothes, retargeted animation, baked-animation crowd |
+| `src/world/citykit.ts` | Kenney City Kit buildings: loading, placing, merged drawing, night windows |
+| `src/world/mixamo.ts` | The case citizens with their own (Mixamo) models, animated from the animation library |
 | `src/world/vehicle.ts` | Vehicle models, traffic and parked fleet (instanced), driving physics and handling |
 | `public/people.glb` | Quaternius characters (CC0), compressed for the web by `scripts/build-people.mjs` |
+| `public/citykit.glb` | Kenney City Kit buildings, converted by `scripts/build-city-kit.mjs` |
+| `public/citizens.glb` | Three Mixamo citizens (not in the repository; see `assets-src/README.md`) |
 | `public/vehicles.glb` | Ten vehicle models, sized and compressed by `scripts/build-vehicles.mjs` |
 | `src/page/` | Page markup and styles |
 | `archive/datapolis-v1.html` | The original single-file prototype |
@@ -39,10 +43,12 @@ The mission and UI layer talks to the 3D world only through `World` in `src/worl
 
 People are the Quaternius *Universal Base Characters* (CC0): a man and a woman with six hairstyles. The game dresses them in code (tops, trousers or shorts, shoes, per-person colours and skin tones) and retargets its idle, walk, run, talk and wave animations onto their skeleton. Walkers, the bank queue and chatting pairs are drawn as a baked-animation crowd in four draw calls.
 
-To rebuild `public/people.glb` from the pack (download the free version from quaternius.com and unzip it):
+People move with clips from the Quaternius *Universal Animation Library* (CC0): idle, walk, sprint, talking, sitting and driving. They are retargeted onto each character at load. Three case citizens use Mixamo characters instead (`src/world/mixamo.ts`).
+
+To rebuild `public/people.glb` from the packs (both are in `assets-src/`; unzip them first):
 
 ```bash
-node scripts/build-people.mjs "path/to/Universal Base Characters[Standard]"
+node scripts/build-people.mjs "path/to/Universal Base Characters[Standard]" "path/to/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb"
 ```
 
 If the model file is missing, the game falls back to its code-built characters.

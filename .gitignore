@@ -4,3 +4,6 @@ test/www/
 *.log
 test/shots/
 scratch-view/
+# Mixamo characters: Adobe's terms allow them inside the game but not as standalone files in a public repo
+public/citizens.glb
+artifact/citizens.glb.js

@@ -1,0 +1,30 @@
+<!doctype html><html><body>
+<!-- Converts a Mixamo .fbx to .glb in the browser (three.js FBXLoader -> GLTFExporter). Driven by scripts/dev/fbx2glb.py. -->
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+window.convert = async (url, name) => {
+  const obj = await new FBXLoader().loadAsync(url);
+  // embedded images decode asynchronously after load: wait for them, and drop textures with no image data
+  const texs = new Set(); obj.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'specularMap', 'bumpMap', 'emissiveMap']) if (m[k]) texs.add(m[k]); });
+  const loaded = (t) => t.image && (t.image.naturalWidth || t.image.width) > 0;
+  for (let k = 0; k < 120 && ![...texs].every(loaded); k++) await new Promise((r) => setTimeout(r, 250));
+  const ok = (t) => t && t.image && (t.image.naturalWidth || t.image.width) > 0;
+  obj.name = name; const info = { meshes: [], bones: 0, clips: obj.animations.map((a) => a.name + ':' + a.duration.toFixed(2)), scale: obj.scale.toArray() };
+  obj.traverse((o) => {
+    if (o.isBone) info.bones++;
+    if (o.isMesh) {
+      const conv = (m) => { const s = new THREE.MeshStandardMaterial({ name: m.name, map: ok(m.map) ? m.map : null, normalMap: ok(m.normalMap) ? m.normalMap : null, color: m.color, roughness: 0.75, metalness: 0, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side }); return s; };
+      o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+      info.meshes.push({ name: o.name, verts: o.geometry.attributes.position.count, mats: [].concat(o.material).map((m) => m.name + (m.map ? '[map ' + m.map.image?.width + ']' : '') + (m.normalMap ? '[nrm]' : '')), skinned: !!o.isSkinnedMesh });
+    }
+  });
+  const box = new THREE.Box3().setFromObject(obj); info.size = box.getSize(new THREE.Vector3()).toArray().map((v) => +v.toFixed(3));
+  const glb = await new GLTFExporter().parseAsync(obj, { binary: true, maxTextureSize: 2048, animations: [] });
+  const u8 = new Uint8Array(glb); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return { info, b64: btoa(s) };
+};
+window.ready = true;
+</script></body></html>

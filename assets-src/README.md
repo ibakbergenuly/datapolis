@@ -5,6 +5,16 @@ The original files the game's web assets are built from, stored as ordinary file
 | Folder | What | Licence | Built into |
 | --- | --- | --- | --- |
 | `characters/` | Quaternius Universal Base Characters (Standard), the parts the build uses: bodies (glTF for Godot/UE) and textures, and the head-bone-rigged hairstyles. The Unity and "origin at 0" copies are left out to stay under the size limit | CC0 | `public/people.glb`: unzip both into one folder, then `node scripts/build-people.mjs "<folder>/Universal Base Characters[Standard]"` |
-| `animations/` | Quaternius Universal Animation Library (Standard): 43 animations on the same 65-bone rig as the characters | CC0 | not used yet |
-| `city/` | Kenney City Kit (Commercial): 26 buildings as OBJ/MTL | CC0 | not used yet |
+| `animations/` | Quaternius Universal Animation Library (Standard): 43 animations on the same 65-bone rig as the characters | CC0 | `public/people.glb`: pass `UAL1_Standard.glb` as the second argument to `scripts/build-people.mjs` |
+| `city/` | Kenney City Kit (Commercial): 26 buildings as OBJ/MTL | CC0 | `public/citykit.glb` via `node scripts/build-city-kit.mjs <unzipped folder>` |
 | `vehicles/` | Ten vehicle models | Supplied by the project owner, terms not recorded | `public/vehicles.glb` via `scripts/build-vehicles.mjs assets-src/vehicles` |
+
+## Mixamo citizens (not stored here)
+
+Three Mixamo characters (Ch07, Ch17, Ch22, downloaded as FBX with skin) play three case citizens. Adobe's terms allow them inside the game but not as standalone files in a public repository, so neither the FBX files nor `public/citizens.glb` are committed. To rebuild:
+
+1. Put the FBX files under `scratch-view/fbx/` and serve the repo root: `python3 -m http.server 8799`.
+2. Convert them: `python3 scripts/dev/fbx2glb.py <out> Ch22=/scratch-view/fbx/character.fbx Ch07=/scratch-view/fbx/character_1_.fbx Ch17=/scratch-view/fbx/character_2_.fbx`.
+3. Build: `node scripts/build-citizens.mjs <out>/Ch07.glb <out>/Ch17.glb <out>/Ch22.glb`.
+
+Without the file the game uses the standard characters for every citizen.
