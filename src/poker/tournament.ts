@@ -13,6 +13,8 @@ export class Tournament {
   /** Ids in order of elimination: the first out finishes last. */
   readonly out: string[] = [];
   hand: Hand | null = null;
+  /** Seat index of the last hand's big blind; the big blind moves forward one live player each hand. */
+  private lastBB = -1;
   private levels: BlindLevel[];
   private rng: Rng;
 
@@ -42,7 +44,12 @@ export class Tournament {
     if (this.over) throw new Error('the tournament is over');
     if (this.hand && !this.hand.over) throw new Error('the current hand is not finished');
     const alive = this.alive;
-    if (!alive.includes(this.seats[this.button])) this.advanceButton();
+    if (this.lastBB >= 0) {
+      // place the button so the big blind is the next live player after the last one: nobody posts it twice
+      // running, also when a bust turns the table heads-up (where the button posts the small blind)
+      const bb = alive.indexOf(this.seats[this.nextLive(this.lastBB)]), back = alive.length === 2 ? 1 : 2;
+      this.button = this.seats.indexOf(alive[(bb - back + alive.length) % alive.length]);
+    }
     const L = this.level;
     this.hand = new Hand({ players: alive, button: alive.indexOf(this.seats[this.button]), sb: L.sb, bb: L.bb, rng: this.rng });
     return this.hand;
@@ -57,17 +64,16 @@ export class Tournament {
     // several out in one hand: the one who started the hand with fewer chips finishes lower
     const busted = h.players.filter((p) => p.stack === 0).map((p) => p.id).sort((a, b) => before.get(a)! - before.get(b)!);
     this.out.push(...busted);
+    this.lastBB = this.seats.findIndex((s) => s.id === h.players[h.bbIndex].id);
     this.handNo++;
     this.hand = null;
-    if (!this.over) this.advanceButton();
     return busted;
   }
 
-  private advanceButton() {
+  /** The first seat after `i` with chips. */
+  private nextLive(i: number) {
     const n = this.seats.length;
-    for (let k = 1; k <= n; k++) {
-      const i = (this.button + k) % n;
-      if (this.seats[i].stack > 0) { this.button = i; return; }
-    }
+    for (let k = 1; k <= n; k++) if (this.seats[(i + k) % n].stack > 0) return (i + k) % n;
+    return i;
   }
 }

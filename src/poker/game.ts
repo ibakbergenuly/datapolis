@@ -60,6 +60,9 @@ export class Hand {
   readonly button: number;
   readonly sb: number;
   readonly bb: number;
+  /** Indexes of the small and big blinds. */
+  readonly sbIndex: number;
+  readonly bbIndex: number;
   board: Card[] = [];
   street: Street = 'preflop';
   /** Index of the player to act, or -1 when the hand is over. */
@@ -87,6 +90,7 @@ export class Hand {
     this.fixedBoard = (o.stack?.board ?? []).slice();
     const n = this.players.length, heads = n === 2;
     const sbi = heads ? this.button : (this.button + 1) % n, bbi = (sbi + 1) % n;
+    this.sbIndex = sbi; this.bbIndex = bbi;
     this.post(sbi, o.sb, 'small'); this.post(bbi, o.bb, 'big');
     this.betLevel = o.bb;
     for (let k = 1; k <= n; k++) {
@@ -114,9 +118,17 @@ export class Hand {
   }
   /** Can act this street: still in, with chips. */
   private live = (p: Player) => !p.folded && !p.allIn;
+  /**
+   * The street bet `p` has to match. With another live player it is the bet level (a short all-in big blind still
+   * leaves the full blind to call); with none, only the most any opponent still in has put in.
+   */
+  private facing(p: Player) {
+    if (this.players.some((q) => q !== p && this.live(q))) return this.betLevel;
+    return Math.max(0, ...this.players.filter((q) => q !== p && !q.folded).map((q) => q.bet));
+  }
   private needsAction(p: Player) {
     if (!this.live(p)) return false;
-    if (p.bet < this.betLevel) return true;
+    if (p.bet < this.facing(p)) return true;
     if (p.acted >= 0) return false;
     // nobody left to bet against: a lone live player who has matched the bet need not act
     return this.players.some((q) => q !== p && this.live(q));
@@ -135,7 +147,7 @@ export class Hand {
   legal(): Legal {
     const p = this.current;
     if (!p) return { fold: false, check: false, call: 0, raise: false, minTo: 0, maxTo: 0 };
-    const toCall = this.betLevel - p.bet, maxTo = p.bet + p.stack;
+    const toCall = Math.max(0, this.facing(p) - p.bet), maxTo = p.bet + p.stack;
     const others = this.players.some((q) => q !== p && this.live(q));
     const reopened = p.acted < 0 || p.acted < this.fullRaises;
     const raise = others && reopened && maxTo > this.betLevel;
