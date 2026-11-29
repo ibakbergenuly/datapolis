@@ -544,6 +544,16 @@ export const World = {
   poseAll: (st: string) => { for (const h of [player, ...Object.values(citizens).map((c) => c.h), ...extras, ...queue]) h.set(st as any, 0.01); },
   /** Set the time of day (0..1, 0.2 = morning, 0.85 = night). */
   setTime: (t: number) => { R.t = t; },
+  /** Debug: triangles per frame (one colour pass) by mesh kind, for meshes the renderer would draw, largest first. */
+  debugTris: () => {
+    const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(R.camera.projectionMatrix, R.camera.matrixWorldInverse)); const out: Record<string, number> = {};
+    R.scene.traverseVisible((o: any) => {
+      if (!o.isMesh || (o.frustumCulled && !f.intersectsObject(o))) return;
+      const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3, k = (o.isSkinnedMesh ? 'skinned:' : o.isInstancedMesh ? 'instanced:' : '') + (o.name || o.parent?.name || g.type);
+      out[k] = (out[k] || 0) + Math.round(n * (o.isInstancedMesh ? o.count : 1));
+    });
+    return Object.entries(out).sort((a, b) => b[1] - a[1]);
+  },
   /** Debug: meshes inside the camera frustum, grouped by kind. */
   debugCalls: () => { const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(R.camera.projectionMatrix, R.camera.matrixWorldInverse)); const out: Record<string, number> = {}; R.scene.traverseVisible((o: any) => { if (!o.isMesh && !o.isPoints) return; if (o.frustumCulled && o.geometry && !f.intersectsObject(o)) return; const k = o.isSkinnedMesh ? 'character' : o.isInstancedMesh ? 'instanced' : o.name ? o.name.split('|')[0] : 'mesh:' + o.geometry.type + ':' + (o.material.map ? 'tex' : o.material.type); out[k] = (out[k] || 0) + 1; }); return out; },
 };

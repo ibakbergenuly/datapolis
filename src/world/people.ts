@@ -437,6 +437,8 @@ const VAT_SPAN = 3.2;
 const span = (c: THREE.AnimationClip) => Math.min(c.duration, VAT_SPAN);
 /** Clips baked for the crowd, in texture order. An instance picks one with clip*10 + cycles-per-second in iD.w. */
 export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk', 'sit', 'type', 'sitTalk', 'phone'];
+/** A crowd clip, or the nearest built-in one when the optional Mixamo work clips (workanims.glb) are not shipped. */
+const crowdClip = (G: GenderLib, st: State) => G.clips[st] ?? G.clips[st === 'sitTalk' ? 'talk' : st === 'type' ? 'sit' : 'idle'] ?? G.clips.idle;
 const CROWD_TYPES: [Gender, string[]][] = [['m', ['SimpleParted']], ['m', ['Buzzed', 'Beard']], ['f', ['Long']], ['f', ['Buns']]];
 function drapeJS(G: GenderLib, kind: number, y: number, arm: number, leg: number) {
   if (kind === 1) return 0.011 + 0.03 * THREE.MathUtils.clamp((G.cut.chest - y) / (G.cut.chest - G.cut.hem), 0, 1) + (arm > 0.05 ? 0.006 : 0);
@@ -468,7 +470,7 @@ function bakeType(lib: PeopleLib, g: Gender, hair: string[]) {
   const bones = bm.skeleton.bones, invs = bm.skeleton.boneInverses, mats = bones.map(() => new THREE.Matrix4());
   const M = new THREE.Matrix4(), e = M.elements, tmp = new THREE.Vector3(), tn = new THREE.Vector3(), nmat = new THREE.Matrix3();
   for (let f = 0; f < NF; f++) {
-    const clip = G.clips[CROWD_CLIPS[Math.floor(f / VAT_F)]];
+    const clip = crowdClip(G, CROWD_CLIPS[Math.floor(f / VAT_F)]);
     if (f % VAT_F === 0) { mixer.stopAllAction(); mixer.clipAction(clip).play(); }
     mixer.setTime(((f % VAT_F) / VAT_F) * span(clip)); arm.updateMatrixWorld(true);
     bones.forEach((b, j) => mats[j].multiplyMatrices(b.matrixWorld, invs[j]));
@@ -577,7 +579,7 @@ export class Crowd {
     for (let i = 0; i < count; i++) {
       const t = i % CROWD_TYPES.length, idx = fill[t]++, look = randomPersonLook(r, { gender: CROWD_TYPES[t][0] }), G = lib[look.gender], geo = this.meshes[t].geometry;
       const top = new THREE.Color(look.topColor), bot = new THREE.Color(look.bottomColor), skin = skinTint(G, look.skin), hc = new THREE.Color(look.hairColor);
-      const sp = specs[i], ci = Math.max(0, CROWD_CLIPS.indexOf(sp.clip)), dur = span(G.clips[CROWD_CLIPS[ci]]);
+      const sp = specs[i], ci = Math.max(0, CROWD_CLIPS.indexOf(sp.clip)), dur = span(crowdClip(G, CROWD_CLIPS[ci]));
       // walk: the clip covers 1.4 m/s at normal playback; others play near normal speed with a little variety
       const rate = sp.clip === 'walk' ? (sp.speed ?? 1.4) / G.gait.walk / dur : (0.85 + r() * 0.3) / dur;
       (geo.attributes.iA as THREE.InstancedBufferAttribute).setXYZW(idx, top.r, top.g, top.b, look.top === 'long' ? 1.96 : 0.42);

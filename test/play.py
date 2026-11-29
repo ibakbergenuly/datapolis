@@ -22,13 +22,17 @@ async def main():
     await pg.click('#startShift'); await pg.wait_for_timeout(300)
     # character picker: shot, then pick Kate (a model loaded on demand) to cover the swap
     await pg.screenshot(path=OUT+'/01b-picker.png')
-    await pg.click('.pick-card[data-id="kate"]'); await pg.click('#pickGo'); await pg.wait_for_function('!document.querySelector("#pickGo")', timeout=60000); await pg.wait_for_timeout(500)
-    assert await pg.evaluate('__dp.World.playerCharacter') == 'kate', 'character not applied'
+    # Kate is a Mixamo model (artifact/characters, not in the public repo); without it, pick Alex
+    who = 'kate' if os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'www', 'characters')) else 'analyst'
+    await pg.click(f'.pick-card[data-id="{who}"]'); await pg.click('#pickGo'); await pg.wait_for_function('!document.querySelector("#pickGo")', timeout=60000); await pg.wait_for_timeout(500)
+    assert await pg.evaluate('__dp.World.playerCharacter') == who, 'character not applied'
     await pg.keyboard.down('KeyW'); await pg.wait_for_timeout(1200); await pg.keyboard.up('KeyW')
     await pg.screenshot(path=OUT+'/02-city.png')
     print('info', await pg.evaluate('__dp.World.info()'))
     ev=pg.evaluate
     async def nxt(): await pg.click('#nextStep'); await pg.wait_for_timeout(150)
+    # the dossier slides in with a CSS animation; on a slow renderer it is still moving when we read plot positions
+    async def settled(): await pg.wait_for_function("document.getAnimations().every(a => a.playState !== 'running')", timeout=10000)
     async def concept():
       await pg.click('#caseStart'); await pg.wait_for_timeout(200)
       if await pg.query_selector('#conceptDone'):
@@ -58,7 +62,7 @@ async def main():
     await pg.click('#rs1'); await pg.click('#rs1000'); await pg.screenshot(path=OUT+'/08-boot.png'); await pg.click('#lockBoot'); await nxt()
     await pg.click('#opt-width-0'); await pg.click('#opt-max-0'); await pg.screenshot(path=OUT+'/09-boot-val.png'); await nxt(); await decide(0); await finish('boot')
     # RENT
-    await ev("__dp.openCase('rent')"); await concept(); await pg.click('#opt-frame-0'); await nxt()
+    await ev("__dp.openCase('rent')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await settled()
     xy=await ev("""(()=>{const s=__dp.RUN().st; const c=document.querySelector('#caseMain canvas.plot'); const r=c.getBoundingClientRect(); const ys=s.train.map(p=>p[1]); const y0=Math.min(...ys)-200,y1=Math.max(...ys)+300; const pt=s.train[s.oi]; const X=r.left+54+(pt[0]/3.1)*(r.width-68); const Y=r.top+250-38-((pt[1]-y0)/(y1-y0))*(250-50); return [X,Y]})()""")
     await pg.mouse.click(xy[0], xy[1]); await pg.wait_for_timeout(100); await pg.screenshot(path=OUT+'/10-rent-typo.png'); await nxt()
     await pg.click('#lockEye'); await nxt()
@@ -74,14 +78,16 @@ async def main():
     # DOCKS
     await ev("__dp.openCase('docks')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await setrange('#epsSlider', 0.06); await pg.screenshot(path=OUT+'/16-docks-db.png'); await pg.click('#dropNoise'); await nxt()
     K=await ev("__dp.RUN().st.K")
+    await settled()
     xy=await ev(f"(()=>{{const c=document.querySelector('#caseMain canvas.plot'); const r=c.getBoundingClientRect(); return [r.left+54+(({K}-0.5)/9)*(r.width-68), r.top+100]}})()")
     await pg.mouse.click(xy[0], xy[1]); await pg.wait_for_timeout(100); await pg.screenshot(path=OUT+'/17-docks-elbow.png'); await nxt()
     await pg.click('#kmPP'); await pg.click('#kmRun'); await pg.screenshot(path=OUT+'/18-docks-km.png'); await pg.click('#kmLock'); await nxt(); await decide(0); await finish('docks')
     await ev("__dp.World.teleport(__dp.DISTRICTS.find(d=>d.id==='cove'))"); await pg.wait_for_timeout(600); await pg.screenshot(path=OUT+'/19-cove.png')
     await pg.keyboard.press('KeyJ'); await pg.wait_for_timeout(200); await pg.screenshot(path=OUT+'/20-journal.png'); await pg.keyboard.press('Escape')
     await pg.keyboard.press('KeyM'); await pg.wait_for_timeout(200); await pg.screenshot(path=OUT+'/21-map.png'); await pg.keyboard.press('Escape')
-    # phone
-    m=await b.new_page(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)
+    # phone (close the desktop page first: two WebGL pages at once are too slow on a software renderer)
+    await pg.close()
+    m=await b.new_page(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True); m.set_default_timeout(90000)
     m.on('pageerror', lambda e: errs.append('m-pageerror:'+str(e)))
     await m.route('**/*', route); await m.goto(BASE); await m.wait_for_timeout(2500); await m.screenshot(path=OUT+'/22-phone-intro.png')
     await m.click('#startShift'); await m.wait_for_timeout(300); await m.screenshot(path=OUT+'/22b-phone-picker.png'); await m.click('#pickGo'); await m.wait_for_timeout(800); await m.screenshot(path=OUT+'/23-phone-city.png')
