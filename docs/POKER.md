@@ -18,7 +18,7 @@ The presentation reads a hand only through `Hand.view(playerId)`, which hides ot
 - `cards.ts`: cards are integers 0–51; seeded `mulberry32` generator for reproducible tests and lessons; `randomSeed()` from `crypto.getRandomValues` for real play; unbiased Fisher–Yates `shuffle`; `Deck` never deals a card twice.
 - `evaluate.ts`: `handValue(cards)` gives the best five-of-five-to-seven as one comparable number (category, then kickers); `bestHand` gives the five cards and name, including royal flush.
 - `game.ts`: `Hand` for two to nine players: blinds (heads-up button posts the small blind), betting rounds, check/call/bet/raise/fold/all-in, the minimum raise as the last full raise, short all-ins that do not reopen raising, uncalled bets returned, side pots, split pots with odd chips left of the button, run-outs when everyone is all-in. Illegal actions throw and leave the hand unchanged.
-- `tournament.ts`: rising blind levels, button rotation among live players, elimination order and standings.
+- `tournament.ts`: rising blind levels; the big blind moves forward one live player each hand and the button follows it (so nobody posts the big blind twice running, also when a bust makes the table heads-up); elimination order and standings.
 - `odds.ts`: `choose`, starting-hand classes and probabilities, `outs`, `hitProbability`, `potOdds`, `callEV`, exact or Monte Carlo `equity` of known hands, `equityVsRandom` with a convergence curve.
 
 Simplification: two short all-ins that together make a full raise do not reopen raising (some house rules say they do).
