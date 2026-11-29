@@ -20,8 +20,8 @@
   - The analysis uses exactly those answers.
 - **Consequences follow your verdict.** The arcade now reflects your recommendation:
   - "Fair Play Certified" with balloons if the claim stands
-  - "Under review · Trading Standards" and an out-of-order notice on the machine if you refer it
-  - "Supervised testing continues" if you ask for more plays
+  - "Trading Standards review" and an out-of-order notice on the machine if you refer it
+  - "Testing continues" if you ask for more plays
 
   The verdict is saved and restored on reload.
 - **Talking during field work:** talking to the case's own citizen reopens the case file, and other citizens wait until the field work is done. At a field-work spot, E does the field work instead of talking.

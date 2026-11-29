@@ -475,7 +475,7 @@ function applyConsequence(caseId: string, st: any) {
   if (caseId === 'claw') {
     // the arcade follows the Bureau's verdict: 0 = the 25% claim stands, 1 = referred to Trading Standards, 2 = more test plays
     const v = st?.mine?.decision ?? st?.decision ?? 0, m = D.arcadeSign.material as THREE.MeshStandardMaterial;
-    const look = v === 1 ? { t: ['Quay arcade', 'Under review · Trading Standards'], bg: '#2a1410', accent: '#ff9f43' } : v === 2 ? { t: ['Quay arcade', 'Supervised testing continues'], bg: '#0f1d2e', accent: '#56b4e9' } : { t: ['Quay arcade', 'Fair Play Certified'], bg: '#0f2a1c', accent: '#3fd69a' };
+    const look = v === 1 ? { t: ['Quay arcade', 'Trading Standards review'], bg: '#2a1410', accent: '#ff9f43' } : v === 2 ? { t: ['Quay arcade', 'Testing continues'], bg: '#0f1d2e', accent: '#56b4e9' } : { t: ['Quay arcade', 'Fair Play Certified'], bg: '#0f2a1c', accent: '#3fd69a' };
     m.map?.dispose(); m.map = TX.panel(look.t, { w: 512, h: 112, small: true, bg: look.bg, accent: look.accent }); m.emissiveMap = m.map; m.emissiveIntensity = 0.6; m.needsUpdate = true;
     D.balloons.forEach((b: THREE.Mesh) => { b.userData.wantVisible = v === 0; b.visible = v === 0 && !b.userData.lodHidden; });
     if (D.claw) {

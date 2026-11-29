@@ -30168,11 +30168,11 @@ function Vx(e, t) {
 	let r = ib.dyn;
 	if (e === "bank" && (r.bankAlertMat.color.set(4183706), Tb.forEach((e, t) => e.root.visible = t < 2)), e === "claw") {
 		let e = t?.mine?.decision ?? t?.decision ?? 0, n = r.arcadeSign.material, i = e === 1 ? {
-			t: ["Quay arcade", "Under review · Trading Standards"],
+			t: ["Quay arcade", "Trading Standards review"],
 			bg: "#2a1410",
 			accent: "#ff9f43"
 		} : e === 2 ? {
-			t: ["Quay arcade", "Supervised testing continues"],
+			t: ["Quay arcade", "Testing continues"],
 			bg: "#0f1d2e",
 			accent: "#56b4e9"
 		} : {
