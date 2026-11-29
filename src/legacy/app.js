@@ -444,12 +444,14 @@ function drawMinimap(cv) {
 }
 
 /* ---- Datapolis Grand Prix (World.race, src/world/race.ts) ---- */
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 function setupRace(coarse) {
   const rc = World.race; if (!rc) return;
   SAVE.race = SAVE.race || { best: null, runs: [] }; if (SAVE.race.best) rc.best = SAVE.race.best;
   rc.onFinish = (r, isBest, prev) => {
-    SAVE.race.runs = [...(SAVE.race.runs || []), { t: r.time, kind: r.kind, d: todayKey() }].slice(-40);
+    SAVE.race.runs = [...(SAVE.race.runs || []), { t: r.time, kind: r.kind, d: todayKey(), p: r.place }].slice(-40);
+    if (r.place === 1) SAVE.race.wins = (SAVE.race.wins || 0) + 1; if (r.place && r.place <= 3) SAVE.race.podiums = (SAVE.race.podiums || 0) + 1;
     if (isBest) SAVE.race.best = r; persist();
     setTimeout(() => showRaceResult(r, isBest, prev), 900);
   };
@@ -460,11 +462,12 @@ function setupRace(coarse) {
     if (st === 'countdown') { cnt.hidden = !on; cnt.textContent = String(Math.max(1, Math.ceil(rc.countdown))); $('#raceTime').textContent = fmtLap(0); }
     else if (st === 'running' && rc.t < 0.8) { cnt.hidden = !on; cnt.textContent = 'GO!'; } else cnt.hidden = true;
     if (st === 'running') {
+      $('#racePos').textContent = `${ordinal(rc.place)} / ${rc.rivals.length + 1}`;
       $('#raceTime').textContent = fmtLap(rc.t); $('#raceCp').textContent = `Checkpoint ${rc.next} / ${World.raceGates.length}`;
       const d = rc.delta, el = $('#raceDelta'); el.textContent = d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) + ' s'; el.className = d == null ? '' : d > 0 ? 'up' : 'down';
     }
     const can = on && World.raceCanStart; pr.hidden = !can;
-    if (can) $('#raceWhat').textContent = `One lap · 10 checkpoints · traffic on${rc.best ? ' · your best ' + fmtLap(rc.best.time) : ''}`;
+    if (can) $('#raceWhat').textContent = `Race three rivals · one lap · traffic on${rc.best ? ' · your best ' + fmtLap(rc.best.time) : ''}`;
     if (coarse) { btn.hidden = !(on && (can || rc.active)); btn.textContent = rc.active ? 'Restart' : 'Race'; }
     if (rc.message && rc.message !== lastMsg) { lastMsg = rc.message; toast(rc.message); } else if (!rc.message) lastMsg = '';
   });
@@ -482,9 +485,12 @@ function showRaceResult(r, isBest, prev) {
     ? `Across your ${n} laps the average is <b>${mean.toFixed(2)} s</b> and the standard deviation is <b>${sd.toFixed(2)} s</b>. If your lap times are roughly bell-shaped, about two in three laps land between ${(mean - sd).toFixed(1)} and ${(mean + sd).toFixed(1)} s. Your best is ${sd > 0 ? ((mean - best.time) / sd).toFixed(1) + ' standard deviations' : 'just'} below your average.`
     : `Drive ${3 - n} more lap${3 - n === 1 ? '' : 's'} to see your average and how much your times spread.`;
   const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'raceT' },
-    h('div', { class: 'case-no' }, 'DATAPOLIS GRAND PRIX · TIME TRIAL'),
-    h('h1', { id: 'raceT' }, fmtLap(r.time), ' ', isBest ? h('span', { class: 'pill free' }, n > 1 ? 'New personal best' : 'First lap') : h('span', { class: 'pill soon' }, `+${(r.time - best.time).toFixed(2)} s on your best`)),
+    h('div', { class: 'case-no' }, `DATAPOLIS GRAND PRIX · RACE${SAVE.race.wins ? ` · ${SAVE.race.wins} win${SAVE.race.wins === 1 ? '' : 's'}` : ''}`),
+    h('h1', { id: 'raceT' }, r.place ? `${ordinal(r.place)} · ` : '', fmtLap(r.time), ' ', isBest ? h('span', { class: 'pill free' }, n > 1 ? 'New personal best' : 'First lap') : h('span', { class: 'pill soon' }, `+${(r.time - best.time).toFixed(2)} s on your best`)),
     h('div', { class: 'race-grid' }, stat('Vehicle', World.carName || r.kind), stat('Distance', r.dist + ' m'), stat('Average speed', Math.round(avg) + ' km/h'), stat('Top speed', Math.round(top) + ' km/h')),
+    r.standings ? h('div', { class: 'eyebrow' }, 'Result') : '',
+    r.standings ? h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Pos'), h('th', { style: 'text-align:left' }, 'Driver'), h('th', {}, 'Car'), h('th', {}, 'Time'), h('th', {}, 'Gap'))),
+      h('tbody', {}, r.standings.map((x, i) => h('tr', { class: x.you ? 'you' : '' }, h('td', {}, ordinal(i + 1)), h('td', { style: 'text-align:left' }, x.name), h('td', {}, x.kind), h('td', {}, fmtLap(x.time)), h('td', {}, i ? '+' + (x.time - r.standings[0].time).toFixed(2) : ''))))) : '',
     h('div', { class: 'eyebrow' }, 'Speed through the lap'), plotBox,
     h('div', { class: 'eyebrow' }, 'Split times'), h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This lap'), h('th', {}, isBest ? 'Previous best' : 'Best'), h('th', {}, 'Δ'))), h('tbody', {}, rows)),
     h('div', { class: 'eyebrow' }, 'Your laps as data'), note('', spread),

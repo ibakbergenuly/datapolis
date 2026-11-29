@@ -167,6 +167,7 @@ function buildCars(r: any) {
   garage = new Garage(R.scene, phys, fleet, kinds.length);
   race = new Race({
     scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
+    traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
     ghostSource: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
     sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare() },
   });
@@ -240,6 +241,7 @@ function gatherObstacles() {
   obstacles.length = 0; const p = garage.driving!.pos, near = (x: number, z: number) => Math.abs(x - p.x) < 20 && Math.abs(z - p.z) < 20;
   for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2 }); }
   for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
+  if (race?.active) for (const o of race.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
   for (const h of [...extras, ...queue]) { const q = h.root.position; if (h.root.visible && near(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, r: 0.35, soft: true }); }
 }
 /** A new body for one of PLAYER_CHOICES (its model loaded on first use), or null if it cannot load. */

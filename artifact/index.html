@@ -58,6 +58,8 @@ button { font: inherit; color: inherit; }
 #raceHud .rs { display: flex; gap: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #raceHud .rs .up { color: #ff6f61; font-weight: 700; } #raceHud .rs .down { color: var(--go); font-weight: 700; }
 #raceHud .rh { font-size: 11px; color: var(--muted); }
+#raceHud #racePos { color: var(--fg, #e8edf4); font-weight: 800; }
+.race-tbl tr.you td { color: var(--signal); font-weight: 700; }
 body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
@@ -302,8 +304,8 @@ a { color: var(--info); }
   <div id="prompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who" id="promptWho"></span><span class="what" id="promptWhat"></span></span></div>
   <div id="carPrompt" class="hud sign" hidden><span class="key">F</span><span class="ptext"><span class="who">Drive the car</span><span class="what">Get in and drive · F again to get out</span></span></div>
   <div id="doorPrompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who">Enter the Bureau</span><span class="what">The analysts’ floor</span></span></div>
-  <div id="racePrompt" class="hud sign" hidden><span class="key">R</span><span class="ptext"><span class="who">Start the Datapolis Grand Prix</span><span class="what" id="raceWhat">One lap · 10 checkpoints · traffic on</span></span></div>
-  <div id="raceHud" class="hud sign" hidden aria-live="off"><span class="rk">Datapolis Grand Prix</span><span class="rt" id="raceTime">0:00.00</span><span class="rs"><span id="raceCp">Checkpoint 0 / 10</span><span id="raceDelta"></span></span><span class="rh">R restart · F get out cancels the run</span></div>
+  <div id="racePrompt" class="hud sign" hidden><span class="key">R</span><span class="ptext"><span class="who">Start the Datapolis Grand Prix</span><span class="what" id="raceWhat">Race three rivals · one lap · traffic on</span></span></div>
+  <div id="raceHud" class="hud sign" hidden aria-live="off"><span class="rk">Datapolis Grand Prix</span><span class="rt" id="raceTime">0:00.00</span><span class="rs"><b id="racePos">1st / 4</b><span id="raceCp">Checkpoint 0 / 10</span><span id="raceDelta"></span></span><span class="rh">R restart · F get out cancels the run</span></div>
   <div id="raceCount" class="hud" hidden aria-live="assertive"></div>
   <button id="raceBtn" class="hud btn" hidden>Race</button>
   <div id="fade" aria-hidden="true"></div>

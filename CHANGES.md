@@ -1,3 +1,24 @@
+# Datapolis v0.11: race against rivals
+
+29 Nov 2026. The Grand Prix is now a race: three computer-controlled rivals start on the grid with you.
+
+- **The field:**
+
+  | Driver | Car | Character |
+  | --- | --- | --- |
+  | Nadia Volkova | sports car | fast on the straights |
+  | Marco Ruiz | police car | steady all round |
+  | Sam Okafor | taxi | brave in the corners |
+
+  On an empty road they lap in about 28.6, 30.6 and 32.5 s. Traffic slows them, as it does you, so a clean lap in the sports car wins.
+- **How the rivals drive** (`src/world/rivals.ts`):
+  - They follow a racing line with rounded corners and brake for each corner, using a speed profile from the line's curvature.
+  - They slow down behind traffic, the player and each other, and change lanes to overtake when the other lane is clear.
+  - The player bumps into them like traffic. Name tags float above each car.
+- **Race position:** the timer shows your position (1st / 4, and so on) all the way round.
+- **Results:** the results card opens with the finishing order, times and gaps. Rivals still racing when you cross the line have the rest of their lap simulated. Wins and podiums are counted in your save.
+- **Clear route:** the school bus, fire engine, SUV, pickup and saloon that were parked on the lap are now parked on nearby streets.
+
 # Datapolis v0.10: the Datapolis Grand Prix
 
 29 Nov 2026. A street-racing time trial on a lap of the city, in any vehicle you can drive.
