@@ -393,11 +393,14 @@ function updateFx(dt: number, night: number) {
 }
 
 /** Per-frame culling against the final camera: crowd, vehicles and street props outside the view or draw distance are not drawn. */
-const viewFrustum = new THREE.Frustum(), viewPM = new THREE.Matrix4();
+const viewFrustum = new THREE.Frustum(), viewPM = new THREE.Matrix4(), shadowStep = new THREE.Vector3();
 function cullForView() {
   const cam = R.camera, P = PRESETS[S.quality]; cam.updateMatrixWorld();
   viewFrustum.setFromProjectionMatrix(viewPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-  crowdVAT?.cull(viewFrustum); fleet.cull(viewFrustum, cam.position, P.carDist); city.cullProps(cam.position, P.propDist);
+  // shadows fall away from the light, so a caster just outside the view can still shade visible ground; capped for a very low sun
+  const d = tmpV.subVectors(R.sun.position, R.sun.target.position).normalize();
+  if (P.shadow && d.y > 0.02) shadowStep.set(-d.x / d.y, 0, -d.z / d.y).clampLength(0, 6); else shadowStep.set(0, 0, 0);
+  crowdVAT?.cull(viewFrustum, shadowStep); fleet.cull(viewFrustum, cam.position, P.carDist, shadowStep); city.cullProps(cam.position, P.propDist);
 }
 
 /* ---------------- main loop ---------------- */

@@ -601,11 +601,13 @@ export class Crowd {
     this.xz[i * 2] = x; this.xz[i * 2 + 1] = z; this.vis[i] = visible ? 1 : 0;
   }
   update(dt: number) { this.uT.value += dt; }
-  /** Draw only visible members inside the view: they are packed at the front of each mesh, so hidden ones cost no vertex work. */
-  cull(frustum: THREE.Frustum) {
+  /** Draw only visible members whose body or shadow is inside the view: they are packed at the front of each mesh, so hidden ones
+   *  cost no vertex work. `shadow` is the ground offset of a shadow per metre of height (zero without shadows). */
+  cull(frustum: THREE.Frustum, shadow: THREE.Vector3) {
+    const H = 2, reach = shadow.length() * H;
     const n = this.meshes.map(() => 0);
     this.slots.forEach((s, i) => {
-      if (!this.vis[i]) return; this.sph.center.set(this.xz[i * 2], 1, this.xz[i * 2 + 1]); this.sph.radius = 2.5;
+      if (!this.vis[i]) return; this.sph.center.set(this.xz[i * 2], 1, this.xz[i * 2 + 1]).addScaledVector(shadow, H / 2); this.sph.radius = 2.5 + reach / 2;
       if (!frustum.intersectsSphere(this.sph)) return;
       const im = this.meshes[s.type], j = n[s.type]++; (im.instanceMatrix.array as Float32Array).set(this.mats.subarray(i * 16, i * 16 + 16), j * 16);
       LOOK_ATTRS.forEach((a, k) => (im.geometry.attributes[a].array as Float32Array).set(this.looks[s.type][k].subarray(s.idx * 4, s.idx * 4 + 4), j * 4));

@@ -125,12 +125,14 @@ export class Fleet {
     this.e.set(pitch, yaw, roll);
     this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.one).toArray(this.mats, slot * 16); this.xz[slot * 2] = x; this.xz[slot * 2 + 1] = z;
   }
-  /** Draw only vehicles in view and within `dist` of the camera, packed at the front of each mesh. */
-  cull(frustum: THREE.Frustum, cam: THREE.Vector3, dist: number) {
+  /** Draw only vehicles within `dist` of the camera whose body or shadow is in view, packed at the front of each mesh.
+   *  `shadow` is the ground offset of a shadow per metre of height (zero without shadows). */
+  cull(frustum: THREE.Frustum, cam: THREE.Vector3, dist: number, shadow: THREE.Vector3) {
+    const H = 3.5, reach = shadow.length() * H;
     const n = new Map<THREE.InstancedMesh, number>(this.meshes.map((m) => [m, 0]));
     this.slots.forEach((s, slot) => {
       const x = this.xz[slot * 2], z = this.xz[slot * 2 + 1]; if (Math.hypot(x - cam.x, z - cam.z) > dist) return;
-      this.sph.center.set(x, 1.5, z); if (!frustum.intersectsSphere(this.sph)) return;
+      this.sph.center.set(x, 1.5, z).addScaledVector(shadow, H / 2); this.sph.radius = 9 + reach / 2; if (!frustum.intersectsSphere(this.sph)) return;
       const j = n.get(s.mesh)!; n.set(s.mesh, j + 1); (s.mesh.instanceMatrix.array as Float32Array).set(this.mats.subarray(slot * 16, slot * 16 + 16), j * 16);
     });
     for (const [m, c] of n) { m.count = c; m.instanceMatrix.needsUpdate = true; }
