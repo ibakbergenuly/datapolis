@@ -20,6 +20,7 @@ import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 import { FieldWork, type FieldKind, type FieldEvent } from './field';
+import { Race, GRID, GATES, type LapResult } from './race';
 
 export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS };
 let curHood: Hood | null = null;
@@ -52,7 +53,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null;
+let field: FieldWork | null = null; let race: Race | null = null;
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
@@ -164,6 +165,11 @@ function buildCars(r: any) {
   });
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
+  race = new Race({
+    scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
+    ghostSource: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
+    sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare() },
+  });
 }
 function buildFx() {
   confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
@@ -224,6 +230,7 @@ function stepDrive(dt: number) {
   }
   let hb = !locked && !!k.Space;
   if (exiting) { th = Math.abs(c.v) > 0.8 ? -Math.sign(c.v) : 0; hb = true; st = 0; }
+  if (race?.frozen) { th = 0; st = 0; hb = true; }
   th = THREE.MathUtils.clamp(th, -1, 1); st = THREE.MathUtils.clamp(st, -1, 1); throttleIn = th;
   garage.step(dt, { throttle: th, steer: st, handbrake: hb }, obstacles);
   if (garage.hit > 0) audio.bump(garage.hit);
@@ -429,6 +436,7 @@ function loop(now: number) {
   if (exiting && garage.driving && Math.abs(garage.driving.v) <= 0.8) exitCar();
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
+  race?.update(dt, garage.driving);
   carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
   { const p = player.root.position; nearDoor = !office || garage.driving || S.talking ? null : !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9 ? 'enter' : indoors && Math.hypot(p.x - office.exitAt[0], p.z - office.exitAt[1]) < 1.7 ? 'exit' : null; }
   audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
@@ -555,6 +563,10 @@ export const World = {
   focusTalk, endTalk, celebrate, worldToScreen, setCollected,
   setObjective: (id: string | null) => (objectiveId = id),
   startField, stopField, get field() { return field; },
+  /** The Datapolis Grand Prix (race.ts): state, whether the driven vehicle is on the grid, start or restart a run. */
+  get race() { return race; }, get raceCanStart() { return !!race && race.canStart(garage?.driving ?? null); },
+  raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; race.start(c.kind); return true; },
+  raceAbort: (msg?: string) => race?.abort(msg), raceGrid: GRID, raceGates: GATES,
   fieldInteract: () => field?.interact() ?? false, fieldPlayBatch: () => field?.playBatch() ?? false,
   fieldTarget: () => (field && !field.finished ? field.target(player.root.position.x, player.root.position.z) : null), setHealth: (h: Record<string, number>) => city.setHealth(h),
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,

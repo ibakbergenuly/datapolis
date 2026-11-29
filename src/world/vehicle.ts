@@ -188,6 +188,13 @@ export class Garage {
   }
   enter(c: Car) { this.driving = c; c.v = 0; c.prevPos.copy(c.pos); c.view.copy(c.pos); c.prevYaw = c.viewYaw = c.yaw; }
   leave() { const c = this.driving; if (!c) return; c.v = 0; c.pitch = c.roll = 0; c.siren = false; c.view.copy(c.pos); c.viewYaw = c.yaw; this.place(c); this.driving = null; this.flash.visible = this.pool.visible = false; }
+  /** Move the driven vehicle to a spot, stopped (the race grid). */
+  teleport(x: number, z: number, yaw: number) {
+    const c = this.driving; if (!c) return;
+    c.body.setTranslation({ x, y: c.feet, z }, true); c.body.setNextKinematicTranslation({ x, y: c.feet, z });
+    const q = this.q.setFromAxisAngle(this.up, yaw); c.body.setRotation(q, true); c.body.setNextKinematicRotation(q);
+    c.v = 0; c.steer = 0; c.pitch = c.roll = 0; c.yaw = c.prevYaw = c.viewYaw = yaw; c.pos.set(x, 0, z); c.prevPos.copy(c.pos); c.view.copy(c.pos); this.place(c);
+  }
   /** Nearest vehicle the player can get into from feet position p, or null. */
   near(p: THREE.Vector3, max = 1.5): Car | null {
     let best: Car | null = null, bd = max;

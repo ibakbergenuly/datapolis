@@ -1,7 +1,7 @@
 // Mission flow, HUD, journal, map. v1 logic; import/export lines added, boot() exported.
 import * as THREE from 'three';
 import { DS } from './engine.js';
-import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock } from './uikit.js';
+import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock, Plot } from './uikit.js';
 import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
@@ -431,6 +431,8 @@ function drawMinimap(cv) {
   Object.values(World.citizens).forEach((cz) => { const solved = SAVE.cases[cz.c.id], obj = n && n.id === cz.c.id;
     if (obj) { g.strokeStyle = '#ffc531'; g.lineWidth = 1.5 / scale * 1.5; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 5 + Math.sin(t * 4) * 1.5, 0, 7); g.stroke(); }
     g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[cz.c.difficulty]; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 3.2, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 1; g.stroke(); });
+  { const rc = World.race, gates = World.raceGates || [], gr = World.raceGrid; if (gr) { g.fillStyle = '#f4f4f4'; g.fillRect(gr.x - 2, gr.z - 3, 4, 6); g.fillStyle = '#111'; g.fillRect(gr.x - 2, gr.z - 3, 2, 3); g.fillRect(gr.x, gr.z, 2, 3); }
+    if (rc && rc.active) { g.strokeStyle = 'rgba(255,197,49,.55)'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(gr.x, gr.z); gates.forEach(([x, z]) => g.lineTo(x, z)); g.stroke(); const t = rc.target; if (t) { g.fillStyle = '#ffc531'; g.beginPath(); g.arc(t[0], t[1], 4.5, 0, 7); g.fill(); } } }
   (World.carSpots || []).forEach((c) => { if (c.driving) return; g.save(); g.translate(c.x, c.z); g.rotate(-c.yaw); g.fillStyle = '#62b2f5'; g.fillRect(-c.w / 2 - 0.3, -c.l / 2 - 0.3, c.w + 0.6, c.l + 0.6); g.restore(); });
   g.restore();
   // objective off the edge: arrow on the rim
@@ -439,6 +441,58 @@ function drawMinimap(cv) {
   const na = -Math.PI / 2 + yaw; g.fillStyle = '#e8edf4'; g.font = '700 22px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', R + Math.cos(na) * (R - 16), R + Math.sin(na) * (R - 16));
   g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(R, R - 11); g.lineTo(R + 8, R + 9); g.lineTo(R, R + 4); g.lineTo(R - 8, R + 9); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.beginPath(); g.arc(R, R, R - 1.5, 0, 7); g.stroke();
+}
+
+/* ---- Datapolis Grand Prix (World.race, src/world/race.ts) ---- */
+const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+function setupRace(coarse) {
+  const rc = World.race; if (!rc) return;
+  SAVE.race = SAVE.race || { best: null, runs: [] }; if (SAVE.race.best) rc.best = SAVE.race.best;
+  rc.onFinish = (r, isBest) => {
+    SAVE.race.runs = [...(SAVE.race.runs || []), { t: r.time, kind: r.kind, d: todayKey() }].slice(-40);
+    if (isBest) SAVE.race.best = r; persist();
+    setTimeout(() => showRaceResult(r, isBest), 900);
+  };
+  const hud = $('#raceHud'), cnt = $('#raceCount'), pr = $('#racePrompt'), btn = $('#raceBtn'); let lastMsg = '';
+  World.frameHooks.push(() => {
+    const st = rc.state, on = OV.hidden;
+    hud.hidden = !(on && (st === 'countdown' || st === 'running')); document.body.classList.toggle('racing', !hud.hidden);
+    if (st === 'countdown') { cnt.hidden = !on; cnt.textContent = String(Math.max(1, Math.ceil(rc.countdown))); $('#raceTime').textContent = fmtLap(0); }
+    else if (st === 'running' && rc.t < 0.8) { cnt.hidden = !on; cnt.textContent = 'GO!'; } else cnt.hidden = true;
+    if (st === 'running') {
+      $('#raceTime').textContent = fmtLap(rc.t); $('#raceCp').textContent = `Checkpoint ${rc.next} / ${World.raceGates.length}`;
+      const d = rc.delta, el = $('#raceDelta'); el.textContent = d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) + ' s'; el.className = d == null ? '' : d > 0 ? 'up' : 'down';
+    }
+    const can = on && World.raceCanStart; pr.hidden = !can;
+    if (can) $('#raceWhat').textContent = `One lap · 10 checkpoints · traffic on${rc.best ? ' · your best ' + fmtLap(rc.best.time) : ''}`;
+    if (coarse) { btn.hidden = !(on && (can || rc.active)); btn.textContent = rc.active ? 'Restart' : 'Race'; }
+    if (rc.message && rc.message !== lastMsg) { lastMsg = rc.message; toast(rc.message); } else if (!rc.message) lastMsg = '';
+  });
+  btn.onclick = () => World.raceStart();
+}
+function showRaceResult(r, isBest) {
+  const rc = World.race, runs = (SAVE.race.runs || []).map((x) => x.t), n = runs.length, mean = DS.mean(runs), sd = n > 1 ? Math.sqrt(runs.reduce((a, t) => a + (t - mean) ** 2, 0) / (n - 1)) : 0;
+  const best = SAVE.race.best, top = Math.max(...r.samples.map((s) => s[4])) * 3.6, avg = (r.dist / r.time) * 3.6;
+  // distance along the lap for each telemetry sample
+  const trace = (lap) => { let d = 0; return lap.samples.map((s, i) => { if (i) d += Math.hypot(s[1] - lap.samples[i - 1][1], s[2] - lap.samples[i - 1][2]); return [d, s[4] * 3.6]; }); };
+  const T = trace(r), B = best && best !== r ? trace(best) : null, maxD = Math.max(T[T.length - 1][0], B ? B[B.length - 1][0] : 0), maxV = Math.max(...T.map((p) => p[1]), ...(B ? B.map((p) => p[1]) : [0]));
+  const plotBox = h('div', { class: 'card' });
+  const gates = World.raceGates.length, rows = r.splits.map((t, i) => { const b = best && best !== r ? best.splits[i] : null, d = b != null ? t - b : null; return h('tr', {}, h('td', {}, i === gates - 1 ? 'Finish' : `Checkpoint ${i + 1}`), h('td', {}, fmtLap(t)), h('td', {}, b != null ? fmtLap(b) : '–'), h('td', { class: d == null ? '' : d > 0 ? 'up' : 'down' }, d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2))); });
+  const spread = n >= 3
+    ? `Across your ${n} laps the average is <b>${mean.toFixed(2)} s</b> and the standard deviation is <b>${sd.toFixed(2)} s</b>. If your lap times are roughly bell-shaped, about two in three laps land between ${(mean - sd).toFixed(1)} and ${(mean + sd).toFixed(1)} s. Your best is ${sd > 0 ? ((mean - best.time) / sd).toFixed(1) + ' standard deviations' : 'just'} below your average.`
+    : `Drive ${3 - n} more lap${3 - n === 1 ? '' : 's'} to see your average and how much your times spread.`;
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'raceT' },
+    h('div', { class: 'case-no' }, 'DATAPOLIS GRAND PRIX · TIME TRIAL'),
+    h('h1', { id: 'raceT' }, fmtLap(r.time), ' ', isBest ? h('span', { class: 'pill free' }, n > 1 ? 'New personal best' : 'First lap') : h('span', { class: 'pill soon' }, `+${(r.time - best.time).toFixed(2)} s on your best`)),
+    h('div', { class: 'race-grid' }, stat('Vehicle', World.carName || r.kind), stat('Distance', r.dist + ' m'), stat('Average speed', Math.round(avg) + ' km/h'), stat('Top speed', Math.round(top) + ' km/h')),
+    h('div', { class: 'eyebrow' }, 'Speed through the lap'), plotBox,
+    h('div', { class: 'eyebrow' }, 'Split times'), h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This lap'), h('th', {}, 'Best'), h('th', {}, 'Δ'))), h('tbody', {}, rows)),
+    h('div', { class: 'eyebrow' }, 'Your laps as data'), note('', spread),
+    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'raceAgain', onclick: () => { closeOverlay(); World.raceStart(); } }, 'Race again'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', id: 'raceClose', onclick: closeOverlay }, 'Drive on')));
+  openOverlay(m, true);
+  const plot = Plot(plotBox, { height: 190, x: [0, maxD], y: [0, Math.ceil(maxV / 20) * 20 + 10], xlabel: 'Distance into the lap (m)', ylabel: 'Speed (km/h)', xfmt: (v) => Math.round(v), yfmt: (v) => Math.round(v) });
+  plot.draw((p) => { if (B) p.line(B.map((q) => q[0]), B.map((q) => q[1]), COL.muted, 1.6, [5, 4]); p.line(T.map((q) => q[0]), T.map((q) => q[1]), COL.signal, 2.4); });
+  plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.signal}` }), 'this lap'), B ? h('span', {}, h('i', { style: `background:${COL.muted}` }), 'your best lap') : ''));
 }
 
 /* ---- Doors ---- */
@@ -507,11 +561,13 @@ async function boot() {
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
+    if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
+  setupRace(coarse);
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
