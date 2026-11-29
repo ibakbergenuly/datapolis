@@ -44,6 +44,7 @@ export class Tournament {
     if (this.over) throw new Error('the tournament is over');
     if (this.hand && !this.hand.over) throw new Error('the current hand is not finished');
     const alive = this.alive;
+    if (this.lastBB < 0 && this.seats[this.button].stack <= 0) this.button = this.nextLive(this.button);
     if (this.lastBB >= 0) {
       // place the button so the big blind is the next live player after the last one: nobody posts it twice
       // running, also when a bust turns the table heads-up (where the button posts the small blind)

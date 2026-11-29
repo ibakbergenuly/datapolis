@@ -59,3 +59,13 @@ test('nobody posts the big blind twice running when the button busts and play go
   }
   assert.ok(checked, 'some seed busts the button');
 });
+
+test('a starting button on an empty seat moves to the next player with chips', () => {
+  for (const n of [3, 4]) {
+    const players = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, stack: i === 0 ? 0 : 100 }));
+    const t = new Tournament({ players, levels: [{ sb: 5, bb: 10, hands: 9 }], rng: seededRng(1) });
+    const h = t.next();
+    assert.equal(h.players[h.button].id, 'p1');
+    assert.equal(h.players.length, n - 1);
+  }
+});
