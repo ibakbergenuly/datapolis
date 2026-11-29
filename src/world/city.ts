@@ -292,9 +292,11 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     t.box(70.6, 4.6, -43.4, 77.4, 5.0, -36.6, { color: 0x2b3446 }); colliders.push({ x0: 71, x1: 77, z0: -43, z1: -37, h: 5 }); footprints.push([71, -43, 77, -37]);
     const claw = new THREE.Group(); claw.position.set(72.8, 0, -35.8);
     const cm1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.4), new THREE.MeshStandardMaterial({ color: 0xff6f9a, roughness: 0.4 })); cm1.position.y = 0.65; cm1.castShadow = true; claw.add(cm1);
-    const cm2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 1.4), new THREE.MeshStandardMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.35, roughness: 0.05 })); cm2.position.y = 2.2; claw.add(cm2);
+    const cm2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 1.4), new THREE.MeshStandardMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false })); cm2.position.y = 2.2; cm2.renderOrder = 2; claw.add(cm2);
+    // a pile of prizes in the pit
+    { const balls = mergeParts(Array.from({ length: 22 }, (_, k) => ({ g: new THREE.SphereGeometry(0.12, 10, 8), c: [0xff6f9a, 0xffc531, 0x56b4e9, 0x3fd69a, 0xcc79a7, 0xff9f43][k % 6], m: M.t(Math.sin(k * 2.4) * 0.55, 1.42 + (k % 3) * 0.07, Math.cos(k * 1.7) * 0.45) }))); const pile = new THREE.Mesh(balls, propMat); claw.add(pile); }
     const cm3 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.3, 1.5), new THREE.MeshStandardMaterial({ color: 0xffc531, emissive: 0xffc531, emissiveIntensity: 0.4 })); cm3.position.y = 3.25; claw.add(cm3);
-    city.add(claw); colliders.push({ x0: 71.9, x1: 73.7, z0: -36.6, z1: -35, h: 3.4 });
+    city.add(claw); dyn.claw = claw; colliders.push({ x0: 71.9, x1: 73.7, z0: -36.6, z1: -35, h: 3.4 });
     const neon = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.1), new THREE.MeshStandardMaterial({ map: TX.panel(['Quay arcade', 'Fair Play?'], { w: 512, h: 112, small: true, bg: '#1a0f24', accent: '#ff6f9a' }), emissive: 0xffffff, emissiveIntensity: 0.1 }));
     (neon.material as THREE.MeshStandardMaterial).emissiveMap = (neon.material as THREE.MeshStandardMaterial).map; neon.position.set(74, 5.6, -36.55); city.add(neon); dyn.arcadeSign = neon;
     dyn.balloons = [0xff6f61, 0xffc531, 0x56b4e9, 0x3fd69a, 0xcc79a7, 0xe69f00].map((c, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), new THREE.MeshStandardMaterial({ color: c, roughness: 0.3 })); b.position.set(71.6 + i * 0.95, 6.6 + (i % 2) * 0.5, -36.4); b.visible = false; b.userData.wantVisible = false; city.add(b); return b; });
