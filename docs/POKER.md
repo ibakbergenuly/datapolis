@@ -35,11 +35,20 @@ Simplification: two short all-ins that together make a full raise do not reopen 
 - flush draw on the flop: 9 outs, 34.97% by the river; tainted outs on the turn counted exactly;
 - exact equity over all 1,712,304 boards for AA against KK; Monte Carlo within four standard errors of exact.
 
+## Chance Club and the table (Milestones 2–3)
+
+- **Building:** `src/world/club.ts`. The facade stands on Chance Market (door at (-74, -40.1), facing the street); the room is built away from the city at (420, 60) like the Bureau office, and the street door teleports you in and out (`World.useDoor`, `World.doorId`, `World.room`).
+- **Room:** the main table with six seats (five bots and your empty seat), two side tables with players for atmosphere, a bar with two spectators, a lounge corner, pendant lights and the club board.
+- **Table view:** `PokerTable.render(view)` lays out board cards, hole cards (yours face up, others face down until shown), bets, the pot, the dealer button and a ring at the player to act. It only reads a `TableView` built from `Hand.view('you')`, so it never sees hidden cards.
+- **Session:** `src/poker/session.ts` runs a cash game (blinds 5/10, buy-in 1,000 virtual chips; anyone who goes broke buys in again). It is pure logic with unit tests: chip conservation over 120 hands with rebuys, button rotation, seeded replay, and coach scoring.
+- **Coach and Decision Quality:** on your turn the HUD shows the price of calling (pot odds, counting only chips you can win) and your equity against the players still in, as random hands. A decision facing a bet counts as good when folding matches "equity below the price". This is a first, simple measure: it ignores ranges, position and implied odds, which later levels add.
+- **HUD and save:** `src/legacy/poker.js` drives the session, bot pacing and the betting controls (fold, check/call, a bet/raise slider, leave with Esc). Your chips, hands, hands won, Decision Quality counts and rebuys are saved in an optional `poker` field of the existing save, so older saves still load.
+
 ## Milestones
 
 1. Engine and evaluator (this).
-2. Playable table: betting controls, card and chip animation, in a DOM/canvas table first.
-3. Poker Club: a walk-in building in the city reusing the Bureau office's door, interior, furniture, characters and camera shots.
+2. Playable table: betting controls, cards and chips on a 3D table, a pot-odds coach and a first Decision Quality tally (see below).
+3. Chance Club: a walk-in building on Chance Market reusing the Bureau office's door, interior, furniture, characters and camera shots (see below).
 4. Bot personalities (Mathematician, Bluffer, Conservative, Adaptive, Beginner), always choosing from `legal()`, with seeded test scenarios.
 5. Levels 1–4: card probability, hand probabilities, outs and pot odds, expected value; Decision Quality score separate from chips won.
 6. Levels 5–6: Bayesian hand ranges with a live posterior view; Monte Carlo with an adjustable sample count and convergence chart.

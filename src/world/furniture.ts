@@ -51,6 +51,7 @@ const RETUNE: Record<string, { color?: number; roughness?: number; metalness?: n
   carpet: { color: 0x2b4a7a, roughness: 0.95 }, carpetDarker: { color: 0x1f3557, roughness: 0.95 }, carpetBlue: { color: 0x3b72b8, roughness: 0.95 }, carpetWhite: { color: 0xf1f1ee, roughness: 0.9 },
   fur: { color: 0x9c7a5c, roughness: 1 }, plant: { color: 0x4f9a5a, roughness: 0.8 },
   metal: { roughness: 0.35, metalness: 0.6 }, metalLight: { roughness: 0.35, metalness: 0.5 }, metalMedium: { roughness: 0.4, metalness: 0.5 }, metalDark: { roughness: 0.4, metalness: 0.4 },
+  clubFloor: { color: 0x5a2a2e, roughness: 0.95 }, clubWall: { color: 0x1d3b32, roughness: 0.8 },
   glass: { color: 0xbcd8e8, roughness: 0.05, metalness: 0.2, transparent: 0.35 }, lamp: { color: 0xfff2cc, emissive: 0xffe2a8 },
 };
 

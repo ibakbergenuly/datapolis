@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, SIDEWALK, BOUNDS, CORE, BAY, RIVER_Z, CARD_SPOTS, CITIZEN_SPOTS, HOODS, HOSPITAL, UNI_HALL, hoodAt, onRoad, inDistrict, nearestDistrict, intersections } from './layout';
 import { ChunkedBatches, Batch, mergeParts, M, ChunkedInstances, DistanceCull } from './geom';
 import * as TX from './textures';
+import { CLUB_FACADE, CLUB_DOOR } from './club';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from './physics';
 import { KitCity, type CityKit } from './citykit';
@@ -319,6 +320,16 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     const pole = new THREE.Mesh(mergeParts([{ g: new THREE.CylinderGeometry(0.1, 0.12, 5.4, 8), c: 0x30394a, m: M.t(52, 2.7, 44) }, { g: new THREE.BoxGeometry(0.4, 0.4, 0.9), c: 0x30394a, m: M.t(52, 5.3, 44.4) }]), propMat); city.add(pole);
     dyn.camLight = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4b3e })); dyn.camLight.position.set(52, 5.35, 44.9); city.add(dyn.camLight);
     colliders.push({ x0: 51.7, x1: 52.3, z0: 43.7, z1: 44.3, h: 5 });
+  }
+  // Chance Club (Poker Intelligence): a stone card room on Chance Market, its door facing the street to the north
+  {
+    const { x0, x1, z0, z1 } = CLUB_FACADE, x = (x0 + x1) / 2, z = (z0 + z1) / 2, t = B.get('trim', x, z);
+    B.get('f_stone', x, z).box(x0, 0, z0, x1, 6.4, z1, { tile: [TX.TILE_W, TX.TILE_H], top: false, ao: true }); B.get('roof', x, z).flat(x0, z0, x1, z1, 6.41, 0xffffff, 6);
+    t.box(x0 - 0.3, 6.4, z0 - 0.3, x1 + 0.3, 7.1, z1 + 0.3, { color: 0x1d3b32 }); t.box(CLUB_DOOR.x - 2.2, 3.6, z0 - 1.4, CLUB_DOOR.x + 2.2, 3.8, z0, { color: 0x1d3b32, bottom: true });
+    colliders.push({ x0, x1, z0, z1, h: 7.1 }); footprints.push([x0, z0, x1, z1]);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.4), new THREE.MeshStandardMaterial({ map: TX.panel(['Poker Intelligence', 'Chance Club'], { w: 1024, h: 256, bg: '#1d3b32', accent: '#ffc531' }), emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5 }));
+    (sign.material as THREE.MeshStandardMaterial).emissiveMap = (sign.material as THREE.MeshStandardMaterial).map; sign.position.set(CLUB_DOOR.x, 5.0, z0 - 0.06); sign.rotation.y = Math.PI; city.add(sign);
+    doors.push(makeDoor(city, 'swing', CLUB_DOOR.x, CLUB_DOOR.z, CLUB_DOOR.yaw, 2.2, 3, 0x1d3b32, false));
   }
   // Construction gate for the next borough (east), with a tower crane; the west one opened onto Westbrook in v0.8
   for (const s of [1]) {

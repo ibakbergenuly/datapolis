@@ -14,6 +14,7 @@ import { Audio } from './audio';
 import { loadCityKit, type CityKit } from './citykit';
 import { loadNature, type NatureKit } from './nature';
 import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
+import { buildClub, CLUB_DOOR, type Club } from './club';
 import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
@@ -47,7 +48,9 @@ let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: num
 /** The model the player chose, if a case citizen also wears it (that citizen then uses a standard character). */
 let takenModel = '', playerChoice = 'analyst';
 /** Furniture: the Bureau office (walk-in) and the plaza's café terraces. */
-let furnKit: FurnitureKit | null = null, office: Interior | null = null, indoors = false, nearDoor: 'enter' | 'exit' | null = null, outdoorDist = 10; const extraSeats: any[][] = [], extraStand: [number, number, number, State][] = [];
+let furnKit: FurnitureKit | null = null, office: Interior | null = null, indoors = false, nearDoor: 'enter' | 'exit' | null = null, outdoorDist = 10;
+/** The Chance Club card room; which room the player is in, and which street door is in reach. */
+let club: Club | null = null, room: 'office' | 'club' | null = null, doorId: 'office' | 'club' = 'office', nearTable = false; const extraSeats: any[][] = [], extraStand: [number, number, number, State][] = [];
 let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null, natureKit: NatureKit | null = null, citizenLib: CitizenLib | null = null;
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
@@ -94,6 +97,9 @@ function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
     // seats as [x, z, yaw, y] like the benches
     for (const [x, z, y, yaw, clip] of [...t.seats, ...office.seats]) extraSeats.push([x, z, yaw, y, clip]);
     extraStand.push(...office.standing);
+    club = buildClub(furnKit); R.scene.add(club.group); phys.addBoxes(club.colliders);
+    for (const [x, z, y, yaw, clip] of club.seats) extraSeats.push([x, z, yaw, y, clip]);
+    extraStand.push(...club.standing);
   }
   buildCitizens(cases, r);
   buildCrowd(r);
@@ -269,15 +275,32 @@ async function setPlayerCharacter(id: string): Promise<boolean> {
   }
   return true;
 }
-/** Through the Bureau's front door into its office, or back out to the plaza. */
+/** Through a street door (the Bureau's, the Chance Club's) into its room, or back out. */
 function useDoor(): boolean {
   if (!office || !nearDoor || garage.driving || S.talking || rig.busy) return false;
+  let yaw = 0;
   if (nearDoor === 'enter') {
-    const [x, z] = office.entry; phys.teleport(x, z); outdoorDist = rig.dist; rig.dist = Math.min(rig.dist, 6); S.pitch = Math.max(S.pitch, 0.78); indoors = true;
-  } else { phys.teleport(13, -3.6); rig.dist = outdoorDist; indoors = false; }
-  playerYaw = 0; player.root.rotation.y = 0; S.yaw = Math.PI; vel.set(0, 0);
+    const inn = doorId === 'club' && club ? club : office;
+    const [x, z] = inn.entry; phys.teleport(x, z); outdoorDist = rig.dist; rig.dist = Math.min(rig.dist, 6); S.pitch = Math.max(S.pitch, 0.78); indoors = true; room = doorId;
+  } else {
+    if (room === 'club') { phys.teleport(...CLUB_DOOR.out); yaw = Math.PI; } else phys.teleport(13, -3.6);
+    rig.dist = outdoorDist; indoors = false; room = null;
+  }
+  playerYaw = yaw; player.root.rotation.y = yaw; S.yaw = yaw + Math.PI; vel.set(0, 0);
   phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); player.root.position.copy(curFeet); audio.door(); nearDoor = null; return true;
 }
+/** Take your seat at the club's main table: the camera looks over your shoulder at the felt. */
+function sitAtTable(): boolean {
+  if (!club || !nearTable || S.talking || rig.busy) return false;
+  const [x, z] = club.seatAt, yaw = club.seatYaw, t = club.table;
+  phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); player.root.position.copy(curFeet);
+  playerYaw = yaw; player.root.rotation.y = yaw; vel.set(0, 0); S.talking = 'poker'; nearTable = false;
+  // seated view: the camera at your eyes (your figure hidden), looking down at the felt
+  player.root.visible = false;
+  const from = new THREE.Vector3(x - Math.sin(yaw) * 0.15, 2.35, z - Math.cos(yaw) * 0.15), to = new THREE.Vector3(t.cx - Math.sin(yaw) * 0.45, t.y, t.cz - Math.cos(yaw) * 0.45);
+  rig.play(() => from, () => to, S.reduceMotion ? 0.01 : 0.9, true); return true;
+}
+function standUp() { if (S.talking !== 'poker') return; S.talking = null; player.root.visible = true; rig.release(S.reduceMotion ? 0.01 : 0.8); S.yaw = club ? club.seatYaw + Math.PI : S.yaw; }
 function enterCar(): boolean {
   if (garage.driving || S.paused || rig.busy || S.talking) return false;
   const c = garage.near(player.root.position); if (!c) return false;
@@ -430,7 +453,14 @@ function loop(now: number) {
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
   carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
-  { const p = player.root.position; nearDoor = !office || garage.driving || S.talking ? null : !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9 ? 'enter' : indoors && Math.hypot(p.x - office.exitAt[0], p.z - office.exitAt[1]) < 1.7 ? 'exit' : null; }
+  {
+    const p = player.root.position, free = office && !garage.driving && !S.talking, exitAt = room === 'club' && club ? club.exitAt : office?.exitAt;
+    nearDoor = null;
+    if (free && !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9) { nearDoor = 'enter'; doorId = 'office'; }
+    else if (free && !indoors && club && Math.hypot(p.x - CLUB_DOOR.x, p.z - (CLUB_DOOR.z - 1.06)) < 1.9) { nearDoor = 'enter'; doorId = 'club'; }
+    else if (free && indoors && exitAt && Math.hypot(p.x - exitAt[0], p.z - exitAt[1]) < 1.7) { nearDoor = 'exit'; doorId = room ?? 'office'; }
+    nearTable = !!free && room === 'club' && !!club && Math.hypot(p.x - club.seatAt[0], p.z - club.seatAt[1]) < 1.8;
+  }
   audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
   if (garage.driving && !rig.busy) {
     // chase camera: swing in behind the car unless the player has looked around recently
@@ -537,7 +567,8 @@ function celebrate(caseId: string): Promise<void> {
 function setQuality(q: Quality) { S.quality = q; R.setQuality(q); }
 function teleport(d: any) {
   if (garage.driving) exitCar(true);
-  if (indoors) { indoors = false; rig.dist = outdoorDist; }
+  if (S.talking === 'poker') standUp();
+  if (indoors) { indoors = false; room = null; rig.dist = outdoorDist; }
   const [cx, cz] = CITIZEN_SPOTS[d.caseId] || [d.x, d.z]; const dx = d.x - cx, dz = d.z - cz, l = Math.hypot(dx, dz) || 1;
   const x = cx + (dx / l) * 3.5, z = cz + (dz / l) * 3.5; phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet);
   S.yaw = Math.atan2(x - cx, z - cz); // camera behind the player, facing the citizen
@@ -567,6 +598,10 @@ export const World = {
   get carSpots() { return garage?.spots() ?? []; },
   /** The Bureau office: is the player inside, is a door in reach ('enter' | 'exit'), and go through it. */
   get indoors() { return indoors; }, get nearDoor() { return nearDoor; }, useDoor,
+  /** Which door is in reach ('office' | 'club'), and the room the player is in. */
+  get doorId() { return doorId; }, get room() { return room; },
+  /** The Chance Club: is the main table's empty seat in reach, sit and stand, and the table's cards and chips. */
+  get nearTable() { return nearTable; }, sitAtTable, standUp, get pokerTable() { return club?.table ?? null; },
   /** Characters the player can choose, the current choice, and the swap. */
   playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, portrait,
   /** Debug: the vehicle meshes. */

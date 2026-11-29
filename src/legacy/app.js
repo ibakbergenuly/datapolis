@@ -4,6 +4,7 @@ import { DS } from './engine.js';
 import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock } from './uikit.js';
 import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
+import { initPoker } from './poker.js';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
 /* ===================== App: progress, HUD, case flow, journal, map ===================== */
 const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks'];
@@ -450,7 +451,8 @@ async function goThroughDoor() {
   const into = World.nearDoor === 'enter'; World.useDoor();
   if (slow) await new Promise((r) => setTimeout(r, 120));
   fade.classList.remove('on'); doorBusy = false;
-  if (into && !SAVE.office) { SAVE.office = true; persist(); toast('The analysts’ floor: desks, coffee and colleagues. More to do here soon.'); }
+  if (into && World.room === 'club' && !SAVE.club) { SAVE.club = true; persist(); toast('The Chance Club: walk up to the empty seat at the big table and press E to play. Virtual chips only.'); }
+  if (into && World.room === 'office' && !SAVE.office) { SAVE.office = true; persist(); toast('The analysts’ floor: desks, coffee and colleagues. More to do here soon.'); }
 }
 
 /* ---- Boot ---- */
@@ -467,8 +469,9 @@ async function boot() {
     const r = SAVE.cases[c.id]; $('#promptWho').textContent = `Talk to ${c.citizen}`; $('#promptWhat').textContent = `${c.title}${r ? ' · ' + '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + ' · replay' : ''}`; pr.hidden = false; if (coarse) { $('#talk').hidden = false; $('#talk').textContent = 'Talk'; }
   });
   const coarse = matchMedia('(pointer: coarse)').matches;
+  const poker = initPoker({ World, getSave: () => SAVE, persist, toast, $, h });
   if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
-  $('#talk').onclick = () => { if (World.field && World.field.near >= 0) World.fieldInteract(); else if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); };
+  $('#talk').onclick = () => { if (World.field && World.field.near >= 0) World.fieldInteract(); else if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); else if (World.nearTable) poker.start(); };
   // field work: its E prompt, the batch button and the way back to the case file
   $('#fieldBatch').onclick = () => { if (!World.fieldPlayBatch()) toast('Stand in front of the claw machine to play'); };
   $('#fieldCase').onclick = () => { if (RUN) { $('#fieldHud').hidden = true; renderCase(); } };
@@ -482,8 +485,13 @@ async function boot() {
   // the Bureau's door: fade out, step through, fade in
   const doorP = $('#doorPrompt'), doorWho = doorP.querySelector('.who'), doorWhat = doorP.querySelector('.what'); let lastDoor = null;
   World.frameHooks.push(() => {
-    const d = OV.hidden && !World.nearCase ? World.nearDoor : null; doorP.hidden = !d;
-    if (d !== lastDoor) { lastDoor = d; if (d) { doorWho.textContent = d === 'enter' ? 'Enter the Bureau' : 'Go outside'; doorWhat.textContent = d === 'enter' ? 'The analysts’ floor' : 'Back to Bureau Plaza'; } if (coarse && !World.nearCase) { $('#talk').hidden = !d; $('#talk').textContent = d === 'enter' ? 'Enter' : d === 'exit' ? 'Go out' : 'Talk'; } }
+    const d = OV.hidden && !World.nearCase ? (World.nearDoor ? World.nearDoor + ':' + World.doorId : World.nearTable && !poker.active() ? 'table' : null) : null; doorP.hidden = !d;
+    if (d !== lastDoor) {
+      lastDoor = d;
+      const [who, what] = { 'enter:office': ['Enter the Bureau', 'The analysts’ floor'], 'exit:office': ['Go outside', 'Back to Bureau Plaza'], 'enter:club': ['Enter the Chance Club', 'Poker Intelligence · virtual chips'], 'exit:club': ['Go outside', 'Back to Chance Market'], table: ['Sit at the table', 'Texas Hold’em against five bots'] }[d] || ['', ''];
+      if (d) { doorWho.textContent = who; doorWhat.textContent = what; }
+      if (coarse && !World.nearCase) { $('#talk').hidden = !d; $('#talk').textContent = d === 'table' ? 'Sit' : d?.startsWith('enter') ? 'Enter' : d ? 'Go out' : 'Talk'; }
+    }
   });
   // driving: F (or the Drive button on touch screens) to get in and out
   $('#drive').onclick = () => World.toggleCar?.();
@@ -506,6 +514,7 @@ async function boot() {
     if (e.code === 'KeyE' && World.field && World.field.near >= 0) World.fieldInteract();
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
+    else if (e.code === 'KeyE' && !e.repeat && World.nearTable && !World.S.talking && OV.hidden) poker.start();
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
@@ -518,7 +527,7 @@ async function boot() {
   updateHUD(); updateObjective();
   if (!SAVE.intro) showIntro();
   else if (SAVE.character && SAVE.character !== 'analyst') World.setPlayerCharacter?.(SAVE.character);
-  window.__dp = { openCase, talkTo, World, SAVE: () => SAVE, RUN: () => RUN, CASES, Analytics, DISTRICTS };
+  window.__dp = { poker, openCase, talkTo, World, SAVE: () => SAVE, RUN: () => RUN, CASES, Analytics, DISTRICTS };
 }
 
 export { boot, SAVE, toast, updateHUD, openCase, showJournal, showMap };
