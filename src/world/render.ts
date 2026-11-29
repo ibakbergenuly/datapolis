@@ -1,21 +1,87 @@
 // Renderer, sky, sun/moon, environment lighting, fog, quality presets.
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 export type Quality = 'high' | 'medium' | 'low';
 /** Draw distances (m): crowd members, vehicles, and street props and trees. Buildings are never hidden (skyline). */
-export const PRESETS: Record<Quality, { pr: number; shadow: number; crowd: number; aa: boolean; env: boolean; crowdDist: number; carDist: number; propDist: number }> = {
-  high: { pr: 1.5, shadow: 2048, crowd: 30, aa: true, env: true, crowdDist: 120, carDist: 240, propDist: 220 },
-  medium: { pr: 1.25, shadow: 1024, crowd: 20, aa: true, env: true, crowdDist: 90, carDist: 180, propDist: 160 },
-  low: { pr: 1, shadow: 0, crowd: 12, aa: false, env: false, crowdDist: 70, carDist: 140, propDist: 120 },
+/** `post`: the post-processing pass (see Post): 'full' = ambient occlusion + bloom + colour grade, 'grade' = bloom + grade, 'off' = direct render. */
+export const PRESETS: Record<Quality, { pr: number; shadow: number; crowd: number; aa: boolean; env: boolean; crowdDist: number; carDist: number; propDist: number; post: 'full' | 'grade' | 'off' }> = {
+  high: { pr: 1.5, shadow: 2048, crowd: 30, aa: true, env: true, crowdDist: 120, carDist: 240, propDist: 220, post: 'full' },
+  medium: { pr: 1.25, shadow: 1024, crowd: 20, aa: true, env: true, crowdDist: 90, carDist: 180, propDist: 160, post: 'grade' },
+  low: { pr: 1, shadow: 0, crowd: 12, aa: false, env: false, crowdDist: 70, carDist: 140, propDist: 120, post: 'off' },
 };
+
+/**
+ * Post-processing (prototype). The scene renders once into an HDR target with a depth texture.
+ * Ambient occlusion (three's GTAO) reads that depth at half resolution and rebuilds normals from it, so the scene
+ * is not drawn a second time. Bloom picks out bright lights (lamps, windows, the sun at dusk). One final pass
+ * applies the occlusion and bloom, tone maps, converts to sRGB and grades the colour by time of day.
+ */
+class Post {
+  rt: THREE.WebGLRenderTarget; ao: GTAOPass | null = null; bloom: UnrealBloomPass; quad: FullScreenQuad; mat: THREE.ShaderMaterial;
+  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, withAO: boolean, samples: number) {
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    this.rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(size.x, size.y) });
+    if (withAO) {
+      this.ao = new GTAOPass(scene, camera, Math.ceil(size.x / 2), Math.ceil(size.y / 2));
+      this.ao.setGBuffer(this.rt.depthTexture!);
+      this.ao.output = GTAOPass.OUTPUT.Off; // compute only; the final pass applies it
+      this.ao.updateGtaoMaterial({ radius: 2, distanceExponent: 1, thickness: 3, scale: 2.5, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+      this.ao.updatePdMaterial({ lumaPhi: 2, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 12 });
+    }
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.35, 0.55, 3.5);
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tScene: { value: this.rt.texture }, tAO: { value: this.ao ? this.ao.pdRenderTarget.texture : null }, uAO: { value: withAO ? 1 : 0 },
+        uWarm: { value: 0 }, uNight: { value: 0 }, uVignette: { value: 0.22 }, uDebug: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D tScene; uniform sampler2D tAO; uniform float uAO, uWarm, uNight, uVignette, uDebug; varying vec2 vUv;
+        void main() {
+          vec3 c = texture2D(tScene, vUv).rgb;
+          if (uAO > 0.5) { float ao = texture2D(tAO, vUv).r; c *= mix(1.0, ao, 0.85); }
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          // grade in display space: gentle S-curve, a touch more saturation by day, cool shadows, warm highlights at golden hour
+          vec3 g = gl_FragColor.rgb;
+          g = mix(g, g * g * (3.0 - 2.0 * g), 0.22);
+          float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+          g = mix(vec3(l), g, mix(1.1, 0.92, uNight));
+          vec3 shadowTint = mix(vec3(0.97, 0.99, 1.04), vec3(0.9, 0.96, 1.12), uNight);
+          vec3 lightTint = mix(vec3(1.0), vec3(1.07, 1.0, 0.9), uWarm);
+          g *= mix(shadowTint, lightTint, smoothstep(0.15, 0.75, l));
+          vec2 q = vUv - 0.5; g *= 1.0 - uVignette * dot(q, q) * 2.2;
+          gl_FragColor = vec4(clamp(g, 0.0, 1.0), 1.0);
+          if (uDebug > 0.5) gl_FragColor = vec4(vec3(texture2D(tAO, vUv).r), 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(this.mat);
+  }
+  set debug(v: number) { this.mat.uniforms.uDebug.value = v; }
+  setSize(w: number, h: number) { this.rt.setSize(w, h); this.ao?.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.bloom.setSize(w, h); }
+  render(warm: number, night: number, exposure: number) {
+    const r = this.r;
+    r.setRenderTarget(this.rt); r.render(this.scene, this.camera);
+    if (this.ao) this.ao.render(r, null as any, this.rt, 0, false);
+    // bloom threshold is in scene units before exposure: keep it on lights, not the bright daytime sky
+    this.bloom.threshold = THREE.MathUtils.lerp(3.4, 1.1, night) / exposure; this.bloom.strength = 0.05 + 0.5 * night + 0.12 * warm;
+    this.bloom.render(r, null as any, this.rt, 0, false);
+    this.mat.uniforms.uWarm.value = warm; this.mat.uniforms.uNight.value = night;
+    r.setRenderTarget(null); this.quad.render(r);
+  }
+  dispose() { this.rt.dispose(); this.ao?.dispose(); this.bloom.dispose(); this.mat.dispose(); this.quad.dispose(); }
+}
 
 export class Renderer {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6250, 0.6);
   sky = new Sky(); stars: THREE.Points; pmrem: THREE.PMREMGenerator; envRT: THREE.WebGLRenderTarget | null = null;
   envScene = new THREE.Scene(); envSky = new Sky();
-  sunDir = new THREE.Vector3(); night = 0; day = 1; t = 0.2; lastEnvAngle = -9; quality: Quality = 'high';
+  sunDir = new THREE.Vector3(); night = 0; day = 1; warm = 0; t = 0.2; post: Post | null = null; lastEnvAngle = -9; quality: Quality = 'high';
   private shadowSize = 36;
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality;
@@ -45,9 +111,10 @@ export class Renderer {
     this.renderer.shadowMap.enabled = p.shadow > 0; this.sun.castShadow = p.shadow > 0;
     if (p.shadow) { this.sun.shadow.mapSize.set(p.shadow, p.shadow); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; }
     this.scene.traverse((o: any) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: THREE.Material) => (m.needsUpdate = true)); });
+    this.post?.dispose(); this.post = p.post === 'off' ? null : new Post(this.renderer, this.scene, this.camera, p.post === 'full', p.aa ? 4 : 0);
     this.lastEnvAngle = -9; this.resize();
   }
-  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.post) { const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.post.setSize(s.x, s.y); } }
 
   /** Advance the day cycle. 72% of the cycle is daylight. */
   updateSky(dt: number, reduceMotion: boolean) {
@@ -62,7 +129,7 @@ export class Renderer {
     this.sky.material.uniforms.sunPosition.value.copy(skyDir);
     const dusk = Math.exp(-(((elev - 0.06) / 0.14) ** 2));
     // warm light from a low sun, from late afternoon (golden hour) to sunset
-    const warm = this.day * THREE.MathUtils.smoothstep(0.55 - elev, 0, 0.45);
+    const warm = this.day * THREE.MathUtils.smoothstep(0.55 - elev, 0, 0.45); this.warm = warm;
     // sun by day, cool moon by night (light comes from above either way)
     const moon = this.night > 0.5;
     const lightDir = moon ? new THREE.Vector3(-0.4, 0.8, 0.45).normalize() : new THREE.Vector3(this.sunDir.x, Math.max(0.12, this.sunDir.y), this.sunDir.z).normalize();
@@ -95,5 +162,5 @@ export class Renderer {
     p.x = Math.round(p.x / texel) * texel; p.y = Math.round(p.y / texel) * texel; p.applyMatrix4(m);
     this.sun.target.position.copy(p); this.sun.position.copy(p).addScaledVector(dir, 100); this.sun.target.updateMatrixWorld();
   }
-  render() { this.renderer.info.reset(); this.renderer.render(this.scene, this.camera); }
+  render() { this.renderer.info.reset(); if (this.post) this.post.render(this.warm, this.night, this.renderer.toneMappingExposure); else this.renderer.render(this.scene, this.camera); }
 }

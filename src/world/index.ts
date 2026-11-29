@@ -523,6 +523,8 @@ function info() { const i = R.renderer.info; return { calls: i.render.calls, tri
 export const World = {
   S, prepare, init, setQuality, applyConsequence, teleport, citizens, visited, listeners, frameHooks,
   get player() { return player.root; }, get nearCase() { return nearCase; },
+  /** debug: the renderer (post-processing settings, `R.post.debug = 1` shows the ambient occlusion buffer) */
+  get R() { return R; },
   markVisited: (id: string) => visited.add(id), info,
   focusTalk, endTalk, celebrate, worldToScreen, setCollected,
   setObjective: (id: string | null) => (objectiveId = id), setHealth: (h: Record<string, number>) => city.setHealth(h),
