@@ -82,6 +82,7 @@ export function initPoker({ World, getSave, persist, toast, $, h }) {
         sl.oninput = () => { amount = Math.min(L.maxTo, +sl.value); out.textContent = String(amount); };
         foot.append(h('label', { class: 'pslide' }, sl, out));
         foot.append(h('button', { class: 'btn primary', type: 'button', onclick: () => you({ type: kind, to: amount >= L.maxTo || amount < L.minTo ? L.maxTo : amount }) }, kind === 'bet' ? 'Bet' : 'Raise to'));
+        foot.append(h('button', { class: 'btn', type: 'button', onclick: () => you({ type: kind, to: L.maxTo }) }, `All-in ${L.maxTo}`));
       }
     } else kids.push(h('div', { class: 'pcoach' }, `${NAMES[v.toAct] ?? ''} is thinking…`));
     if (log.length) kids.push(h('div', { class: 'plog' }, ...log.map((l) => h('div', {}, l))));
