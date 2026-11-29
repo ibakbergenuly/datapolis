@@ -111,7 +111,9 @@ export class Fleet {
   private slots: { mesh: THREE.InstancedMesh; i: number }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private p = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   meshes: THREE.InstancedMesh[] = [];
+  private mats: Float32Array; private xz: Float32Array; private sph = new THREE.Sphere(new THREE.Vector3(), 9);
   constructor(scene: THREE.Scene, lib: VehicleLib, kinds: Kind[]) {
+    this.mats = new Float32Array(kinds.length * 16); this.xz = new Float32Array(kinds.length * 2).fill(1e6);
     for (const k of KINDS) {
       const n = kinds.filter((x) => x === k).length; if (!n) continue;
       const mesh = new THREE.InstancedMesh(lib[k].geo, lib[k].mat, n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'vehicle|' + k;
@@ -120,8 +122,18 @@ export class Fleet {
     }
   }
   set(slot: number, x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0) {
-    const s = this.slots[slot]; this.e.set(pitch, yaw, roll);
-    s.mesh.setMatrixAt(s.i, this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.one)); s.mesh.instanceMatrix.needsUpdate = true;
+    this.e.set(pitch, yaw, roll);
+    this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.one).toArray(this.mats, slot * 16); this.xz[slot * 2] = x; this.xz[slot * 2 + 1] = z;
+  }
+  /** Draw only vehicles in view and within `dist` of the camera, packed at the front of each mesh. */
+  cull(frustum: THREE.Frustum, cam: THREE.Vector3, dist: number) {
+    const n = new Map<THREE.InstancedMesh, number>(this.meshes.map((m) => [m, 0]));
+    this.slots.forEach((s, slot) => {
+      const x = this.xz[slot * 2], z = this.xz[slot * 2 + 1]; if (Math.hypot(x - cam.x, z - cam.z) > dist) return;
+      this.sph.center.set(x, 1.5, z); if (!frustum.intersectsSphere(this.sph)) return;
+      const j = n.get(s.mesh)!; n.set(s.mesh, j + 1); (s.mesh.instanceMatrix.array as Float32Array).set(this.mats.subarray(slot * 16, slot * 16 + 16), j * 16);
+    });
+    for (const [m, c] of n) { m.count = c; m.instanceMatrix.needsUpdate = true; }
   }
 }
 

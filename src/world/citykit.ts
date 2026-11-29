@@ -1,6 +1,6 @@
 // Kenney City Kit buildings (CC0, built into citykit.glb by scripts/build-city-kit.mjs).
-// Each model has up to six material slots (wall, border, door, roof, trim, window). Every placed building is
-// merged into one mesh per slot, with a per-building tint, so the whole kit costs six draw calls.
+// Each model has up to six material slots (wall, border, door, roof, trim, window). Placed buildings are merged
+// into one mesh per slot and 180 m chunk, with a per-building tint: few draw calls, and off-screen chunks are culled.
 // Windows glow at night; each building gets its own share of lit windows.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -45,7 +45,8 @@ export async function loadCityKit(base: string): Promise<CityKit> {
 
 /** Collects placed buildings, then builds the six merged meshes. */
 export class KitCity {
-  private pieces: Record<Slot, THREE.BufferGeometry[]> = { wall: [], border: [], door: [], roof: [], trim: [], window: [] };
+  /** Placed geometry by slot and 180 m chunk, merged per chunk so off-screen buildings are culled. */
+  private pieces = new Map<string, { slot: Slot; gs: THREE.BufferGeometry[] }>();
   windowMat: THREE.MeshStandardMaterial;
   constructor(private kit: CityKit) {
     this.windowMat = new THREE.MeshStandardMaterial({ color: 0x8fb4cf, roughness: 0.12, metalness: 0.4, envMapIntensity: 1.5, emissive: 0xffd9a0, emissiveIntensity: 0, vertexColors: true });
@@ -70,16 +71,17 @@ export class KitCity {
       for (let i = 0; i < n; i++) arr.set([col.r, col.g, col.b], i * 3);
       c.setAttribute('color', new THREE.BufferAttribute(arr, 3));
       if (slot === 'window') c.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(n).fill(lit), 1));
-      this.pieces[slot].push(c);
+      const key = slot + '|' + Math.floor(x / 180) + ',' + Math.floor(z / 180); let p = this.pieces.get(key); if (!p) this.pieces.set(key, (p = { slot, gs: [] })); p.gs.push(c);
     }
   }
   build(): THREE.Group {
     const out = new THREE.Group(); out.name = 'citykit';
     const mat = (slot: Slot) => slot === 'window' ? this.windowMat : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: slot === 'trim' ? 0.45 : 0.88, metalness: slot === 'trim' ? 0.5 : 0, envMapIntensity: 0.7 });
-    for (const slot of SLOTS) {
-      if (!this.pieces[slot].length) continue;
-      const g = mergeGeometries(this.pieces[slot]); if (!g) continue;
-      const mesh = new THREE.Mesh(g, mat(slot)); mesh.castShadow = slot !== 'window'; mesh.receiveShadow = true; mesh.name = 'kit|' + slot; out.add(mesh);
+    const mats = new Map<Slot, THREE.Material>();
+    for (const { slot, gs } of this.pieces.values()) {
+      const g = mergeGeometries(gs); if (!g) continue; g.computeBoundingSphere();
+      if (!mats.has(slot)) mats.set(slot, mat(slot));
+      const mesh = new THREE.Mesh(g, mats.get(slot)!); mesh.castShadow = slot !== 'window'; mesh.receiveShadow = true; mesh.name = 'kit|' + slot; out.add(mesh);
     }
     return out;
   }

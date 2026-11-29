@@ -555,6 +555,7 @@ function crowdMaterial(T: ReturnType<typeof bakeType>, uT: { value: number }) {
   return { m, d };
 }
 export type CrowdSpec = { clip: State; speed?: number };
+const LOOK_ATTRS = ['iA', 'iB', 'iC', 'iD'] as const;
 /** Stand-in for a crowd member placed by game code: position, facing and visibility are read every frame. */
 export class CrowdHandle {
   root = new THREE.Object3D(); state: State; constructor(public i: number, clip: State) { this.state = clip; }
@@ -563,6 +564,8 @@ export class CrowdHandle {
 }
 export class Crowd {
   meshes: THREE.InstancedMesh[] = []; slots: { type: number; idx: number; height: number }[] = []; uT = { value: 0 };
+  // per member: last placed matrix, feet position and visibility; per type: the members' looks (iA..iD) as built
+  private mats!: Float32Array; private xz!: Float32Array; private vis!: Uint8Array; private looks: Float32Array[][] = []; private sph = new THREE.Sphere();
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private Y = new THREE.Vector3(0, 1, 0);
   constructor(lib: PeopleLib, scene: THREE.Scene, specs: CrowdSpec[], r: () => number) {
     const count = specs.length, per = CROWD_TYPES.map(() => 0); for (let i = 0; i < count; i++) per[i % CROWD_TYPES.length]++;
@@ -588,11 +591,25 @@ export class Crowd {
       (geo.attributes.iD as THREE.InstancedBufferAttribute).setXYZW(idx, hc.r, hc.g, hc.b, ci * 10 + Math.min(9.9, rate));
       this.slots.push({ type: t, idx, height: look.height ?? 1 });
     }
+    this.mats = new Float32Array(count * 16); this.xz = new Float32Array(count * 2); this.vis = new Uint8Array(count);
+    this.meshes.forEach((im, t) => { if (im) { this.looks[t] = LOOK_ATTRS.map((a) => (im.geometry.attributes[a].array as Float32Array).slice()); im.count = 0; } });
   }
   /** Place member i (feet position and facing); hidden members are scaled to zero. */
   place(i: number, x: number, y: number, z: number, yaw: number, visible: boolean) {
     const s = this.slots[i], k = visible ? s.height : 0;
-    this.m4.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(this.Y, yaw), this.s.set(k, k, k)); this.meshes[s.type].setMatrixAt(s.idx, this.m4);
+    this.m4.compose(this.p.set(x, y, z), this.q.setFromAxisAngle(this.Y, yaw), this.s.set(k, k, k)); this.m4.toArray(this.mats, i * 16);
+    this.xz[i * 2] = x; this.xz[i * 2 + 1] = z; this.vis[i] = visible ? 1 : 0;
   }
-  update(dt: number) { this.uT.value += dt; for (const m of this.meshes) if (m) m.instanceMatrix.needsUpdate = true; }
+  update(dt: number) { this.uT.value += dt; }
+  /** Draw only visible members inside the view: they are packed at the front of each mesh, so hidden ones cost no vertex work. */
+  cull(frustum: THREE.Frustum) {
+    const n = this.meshes.map(() => 0);
+    this.slots.forEach((s, i) => {
+      if (!this.vis[i]) return; this.sph.center.set(this.xz[i * 2], 1, this.xz[i * 2 + 1]); this.sph.radius = 2.5;
+      if (!frustum.intersectsSphere(this.sph)) return;
+      const im = this.meshes[s.type], j = n[s.type]++; (im.instanceMatrix.array as Float32Array).set(this.mats.subarray(i * 16, i * 16 + 16), j * 16);
+      LOOK_ATTRS.forEach((a, k) => (im.geometry.attributes[a].array as Float32Array).set(this.looks[s.type][k].subarray(s.idx * 4, s.idx * 4 + 4), j * 4));
+    });
+    this.meshes.forEach((im, t) => { if (!im) return; im.count = n[t]; im.instanceMatrix.needsUpdate = true; for (const a of LOOK_ATTRS) (im.geometry.attributes[a] as THREE.InstancedBufferAttribute).needsUpdate = true; });
+  }
 }
