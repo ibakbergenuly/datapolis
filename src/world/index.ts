@@ -22,6 +22,7 @@ import { mergeParts, M } from './geom';
 import * as TX from './textures';
 import { FieldWork, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
+import { SurfPark, PORTAL } from './surf';
 
 export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS };
 let curHood: Hood | null = null;
@@ -55,7 +56,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null;
+let field: FieldWork | null = null; let race: Race | null = null; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
@@ -103,6 +104,7 @@ function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   buildCitizens(cases, r);
   buildCrowd(r);
   buildCars(r);
+  surf = new SurfPark(R.scene); surf.sfx = { ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare(), click: () => audio.click() };
   buildFx();
   bindInput(canvas);
   addEventListener('resize', () => R.resize());
@@ -309,7 +311,29 @@ function exitCar(force = false): boolean | 'blocked' {
   playerYaw = c.yaw; player.root.rotation.y = playerYaw; player.root.visible = true; rig.dist = walkDist; vel.set(0, 0);
   audio.engine(false, 0, 0); audio.siren(false); audio.carDoor(); listeners.car.forEach((f) => f('out')); return true;
 }
+/** The Surf Park (surf.ts): keys to the wish, the run at 100 ticks per second, the camera swinging round to the aim. */
+function stepSurf(dt: number) {
+  const k = S.keys, locked = S.paused || rig.busy, sp = surf!;
+  let f = 0, s = 0;
+  if (!locked) { if (k.KeyW || k.ArrowUp) f += 1; if (k.KeyS || k.ArrowDown) f -= 1; if (k.KeyA) s -= 1; if (k.KeyD) s += 1; s += S.joy[0]; f -= S.joy[1]; if (k.ArrowLeft) S.yaw += dt * 2.4; if (k.ArrowRight) S.yaw -= dt * 2.4; }
+  sp.tick(dt, { f: THREE.MathUtils.clamp(f, -1, 1), s: Math.abs(s) < 0.3 ? 0 : Math.sign(s), jump: !locked && !!k.Space }, S.yaw);
+  sp.feet(curFeet); prevFeet.copy(curFeet);
+  // the camera follows the aim unless you have just looked around yourself
+  if (sp.assist && !sp.s.grounded && clockT - lastLook > 0.5 && !rig.busy) { let d = sp.aimYaw - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * 5); S.pitch += (0.2 - S.pitch) * Math.min(1, dt * 2); }
+  audio.wind(S.paused ? 0 : sp.s.speed());
+}
+function surfVisual(dt: number) {
+  const sp = surf!; viewFeet.copy(curFeet); player.root.position.copy(viewFeet);
+  const v = sp.s.v, h = Math.hypot(v.x, v.z); vel.set(v.x, v.z);
+  if (h > 0.5) { const target = Math.atan2(v.x, v.z); let d = target - playerYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); playerYaw += d * Math.min(1, dt * 10); }
+  // lean into the ramp: tilt "up" part of the way towards the face's normal
+  const n = sp.s.onRamp ? sp.contactNormal : null; leanQ.setFromUnitVectors(upV, n ? tmpV.set(n.x, n.y, n.z).lerp(upV, 0.55).normalize() : upV);
+  yawQ.setFromAxisAngle(upV, playerYaw); player.root.quaternion.slerp(leanQ.multiply(yawQ), Math.min(1, dt * 8));
+  const st = sp.s.grounded && h > 0.3 ? (h < 3 ? 'walk' : 'run') : 'idle';
+  player.set(st as any, 0.22, st === 'run' ? THREE.MathUtils.clamp(h / 4.4, 0.9, 1.5) : 1); player.update(dt);
+}
 function updatePlayerVisual(dt: number, alpha: number) {
+  if (surf?.active) { surfVisual(dt); return; }
   if (garage.driving) { viewFeet.copy(garage.driving.view); player.root.position.copy(viewFeet); return; }
   viewFeet.lerpVectors(prevFeet, curFeet, alpha);
   player.root.position.copy(viewFeet);
@@ -433,7 +457,8 @@ function loop(now: number) {
   }
   acc += dt; let steps = 0;
   if (garage.driving) gatherObstacles();
-  while (acc >= FIXED && steps < 5) {
+  if (surf?.active) { stepSurf(dt); acc = 0; }
+  else while (acc >= FIXED && steps < 5) {
     prevFeet.copy(curFeet);
     if (garage.driving) { stepDrive(FIXED); curFeet.copy(garage.driving.pos); } else { stepPlayer(FIXED); phys.feet(curFeet); }
     acc -= FIXED; steps++;
@@ -452,7 +477,7 @@ function loop(now: number) {
     if (clockT - lastLook > 1.6 && Math.abs(c.v) > 0.6) { let d = c.viewYaw + Math.PI - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * (1.2 + Math.abs(c.v) * 0.12)); S.pitch += (0.26 - S.pitch) * Math.min(1, dt * 1.5); }
   }
   const night = R.updateSky(dt, S.reduceMotion);
-  city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position);
+  city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position); surf?.update(dt, clockT);
   field?.update(dt, player.root.position, !!garage.driving);
   updateCitizens(dt); updateCrowd(dt); updateCars(dt); updateFx(dt, night);
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
@@ -569,6 +594,15 @@ export const World = {
   focusTalk, endTalk, celebrate, worldToScreen, setCollected,
   setObjective: (id: string | null) => (objectiveId = id),
   startField, stopField, get field() { return field; },
+  /** The Surf Park (surf.ts): the course and run, whether the portal is in reach, and going in and out. */
+  get surf() { return surf; }, surfPortal: PORTAL,
+  get nearPortal() { return !!surf && !surf.active && !garage?.driving && !indoors && !S.talking && surf.portalDist(player.root.position.x, player.root.position.z) < 3.4; },
+  surfEnter: () => { if (!surf || garage?.driving || indoors) return false; surf.enter(); (R.scene.fog as THREE.FogExp2).density = 0.0032; S.yaw = surf.aimYaw; S.pitch = 0.24; rig.dist = Math.min(rig.dist, 8); return true; },
+  surfLeave: () => {
+    if (!surf?.active) return; surf.leave(); audio.wind(0); (R.scene.fog as THREE.FogExp2).density = 0.0062;
+    phys.teleport(PORTAL.x, PORTAL.z + 2.6); phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); vel.set(0, 0); S.yaw = 0; S.pitch = 0.3; player.root.quaternion.identity(); player.root.rotation.y = playerYaw = 0; // out of the portal, facing the camera
+  },
+  surfRespawn: () => surf?.active && surf.respawn(), surfRestart: () => surf?.active && surf.restart(),
   /** The Datapolis Grand Prix (race.ts): state, whether the driven vehicle is on the grid, start or restart a run. */
   get race() { return race; }, get raceCanStart() { return !!race && race.canStart(garage?.driving ?? null); },
   raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; race.start(c.kind); return true; },

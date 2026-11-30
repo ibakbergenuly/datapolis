@@ -1,3 +1,40 @@
+# Datapolis v0.14: the Surf Park
+
+30 Nov 2026. A Counter-Strike-style surf course floats in the sky north of Tech Park. It runs on a faithful port of the Quake/Source movement rules and teaches the maths behind them as you ride. Based on Healey Codes, ["The Math Behind Counter-Strike Surfing"](https://healeycodes.com/the-math-behind-counter-strike-surfing).
+
+- **Getting there:** walk into the glowing portal in Tech Park and press E. To leave, press X or use "Back to the city".
+- **The course:** three stages and five ramps, 600 m long, starting 184 m up. It takes about 18 seconds.
+  - **First ramp:** drop on to a long ramp, then glide on to a second one in line.
+  - **Switch sides:** the ramps sit under your line, so you may land on either face.
+  - **Booster:** a trigger_push box launches you on to the big final ramp.
+  - Checkpoint rings along the way. If you fall, you respawn at the last one (R); T restarts the run.
+- **Movement physics** (`src/world/surfphys.ts`), as in the Source engine at 100 ticks per second, converted from Hammer units to metres:
+  - Accelerate on the ground, and AirAccelerate with the 30 u/s cap on the wish speed (sv_airaccelerate 150).
+  - Friction and jumping on the ground only. A surface is ground only if its normal has n.y > 0.7.
+  - ClipVelocity on every contact: v ← v − n (v · n).
+  - sv_maxvelocity 3,500 u/s, clamped per axis, so a diagonal can go faster.
+  - Ramps are convex prisms with a sloped nose, so arriving low glances you up on to the face instead of stopping you dead.
+- **Assist** (on by default, G to toggle):
+  - The camera follows your velocity, and the screen shows the key that presses you into the ramp under you (or the one you are about to land on).
+  - While you hold that key, assist turns your aim outwards by up to asin(30 / v). That limits the push so you ride a few metres below the ridge, which is what a surfer does with the mouse.
+  - With assist off, you aim with the mouse or the arrow keys, as in the real game.
+- **Surf School:** six short lessons appear the first time each rule matters, using your own numbers:
+  - wish direction;
+  - the 0.7 rule, with this face's n.y;
+  - ClipVelocity, with the speed you kept on that landing;
+  - switching sides;
+  - the booster;
+  - the per-axis speed cap, the moment your x speed hits 3,500 while your total keeps climbing.
+- **Physics lens** (L): a live top-down view of your velocity, your wish direction and the ramp's normal, with |vx| and |vz| against the cap, and v · wish compared with the 30 u/s budget.
+- **Results card:**
+  - Your time with a medal (gold under 18 s, silver under 20.5 s, bronze under 25 s), and a speed plot with the 3,500 cap line and your largest axis.
+  - Split times against your best.
+  - "What the maths did on this run", with four cards built from your run: the 0.7 rule, the speed you kept on landing, the 30 u/s air budget, and the per-axis cap (L∞ against L2).
+- **Feel:** rushing wind rises with speed, and the fog thins while you surf. Your character leans into the ramp.
+- **Tests:**
+  - `test/unit/surf.test.ts` checks that the course can be finished with the taught controls from every checkpoint, even with a 0.7 s reaction time.
+  - It also checks that air acceleration caps v · wish but not speed, that the clamp is per axis (√2 × 3,500 on a diagonal), that every ramp face is surfable, and that a landing keeps |v − n (v · n)|.
+
 # Datapolis v0.13: Tech Park, the Stock Exchange and the Arena
 
 30 Nov 2026. The city grows north into a new Tech Park, Northgate gets a real Financial District, and Riverside gets a stadium.

@@ -234,7 +234,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     [-112, -125.5, -150, -140, ['North borough', 'Northgate']], [-128.5, 8.5, -150, 30, ['West borough', 'Westbrook']], [-139, -9.5, -150, -20, ['Westbrook', 'City Hospital']],
   ];
   // v0.13 landmarks: the Stock Exchange and its plaza, the AI Lab, the Data Centre, the Startup Hub
-  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], [-112, -166, -68, -122], [-50, -230, -10, -190], [74, -234, 136, -194], [-111, -219, -71, -187], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
+  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], [-112, -166, -68, -122], [-50, -230, -10, -190], [74, -234, 136, -194], [-111, -219, -71, -187], [163, -206, 187, -186], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
   const kept = (x0: number, x1: number, z0: number, z1: number) => keepOut.some(([a0, b0, a1, b1]) => x1 > a0 && x0 < a1 && z1 > b0 && z0 < b1);
   for (let gx = BOUNDS.x0 + 6; gx <= BOUNDS.x1 - 6; gx += 12) for (let gz = BOUNDS.z0 + 6; gz <= RIVER_Z - 6; gz += 12) {
     const hd = hoodAt(gx, gz); if (!hd || hd.kind === 'park' || hd.kind === 'hospital' || hd.kind === 'industrial' || hd.kind === 'riverside') continue;

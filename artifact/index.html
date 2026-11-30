@@ -50,16 +50,32 @@ button { font: inherit; color: inherit; }
 #fieldHud .fq { font-size: 13px; font-style: italic; border-left: 2px solid var(--line); padding-left: 8px; }
 #fieldHud .fb { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 640px) { #fieldHud { top: auto; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); } }
-#racePrompt { left: 50%; bottom: calc(168px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; border-left: 3px solid var(--signal); }
-#racePrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#raceHud { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 18px 9px; display: grid; justify-items: center; gap: 2px; min-width: 230px; border-top: 3px solid var(--signal); }
-#raceHud .rk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--signal); }
-#raceHud .rt { font-family: var(--f-display); font-weight: 700; font-size: 40px; line-height: 1.05; font-variant-numeric: tabular-nums; }
-#raceHud .rs { display: flex; gap: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#racePrompt, #surfPrompt { left: 50%; bottom: calc(168px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; border-left: 3px solid var(--signal); }
+#racePrompt .key, #surfPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
+#raceHud, #surfHud { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 18px 9px; display: grid; justify-items: center; gap: 2px; min-width: 230px; border-top: 3px solid var(--signal); }
+#raceHud .rk, #surfHud .rk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--signal); }
+#raceHud .rt, #surfHud .rt { font-family: var(--f-display); font-weight: 700; font-size: 40px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+#raceHud .rs, #surfHud .rs { display: flex; gap: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #raceHud .rs .up { color: #ff6f61; font-weight: 700; } #raceHud .rs .down { color: var(--go); font-weight: 700; }
-#raceHud .rh { font-size: 11px; color: var(--muted); }
+#raceHud .rh, #surfHud .rh { font-size: 11px; color: var(--muted); }
 #raceHud #racePos { color: var(--fg, #e8edf4); font-weight: 800; }
 .race-tbl tr.you td { color: var(--signal); font-weight: 700; }
+#surfHud { border-top-color: #2ec4b6; } #surfHud .rk { color: #2ec4b6; } #surfHud #surfSpeed { color: var(--fg, #e8edf4); font-weight: 800; } #surfHud #surfSpeed.capped { color: #ff9f43; }
+#surfPrompt { border-left-color: #2ec4b6; } #surfPrompt .key { background: #2ec4b6; color: #04201d; box-shadow: 0 2px 0 #1a8f84; }
+#surfKey { left: 50%; bottom: calc(128px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; background: rgba(14, 23, 38, .82); border-radius: 12px; color: #e8edf4; font-weight: 600; font-size: 14px; }
+#surfKey .k { font: 800 26px/1.2 var(--f-mono); background: #2ec4b6; color: #04201d; border-radius: 8px; padding: 2px 14px; box-shadow: 0 3px 0 #1a8f84; }
+#surfKey.idle .k { background: #4a5263; color: #c9d3e0; box-shadow: 0 3px 0 #2b3240; }
+#surfLens { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 8px 10px 10px; width: 244px; }
+#surfLens .lh { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #2ec4b6; display: flex; justify-content: space-between; margin-bottom: 6px; } #surfLens .lh span { color: var(--muted); }
+#surfLens canvas { width: 220px; height: 150px; display: block; margin: 0 auto; }
+#surfLens .ll { font: 11.5px/1.45 var(--f-mono); color: var(--muted); white-space: pre-line; margin-top: 4px; } #surfLens .ll b { color: #e8edf4; font-weight: 700; }
+#surfLesson { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(64px + env(safe-area-inset-bottom, 0px)); width: min(360px, calc(100vw - 290px)); padding: 12px 14px; border-left: 3px solid #2ec4b6; animation: rise .25s ease-out; }
+#surfLesson .lk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #2ec4b6; }
+#surfLesson .lt { font-weight: 700; font-size: 16px; margin: 4px 0; } #surfLesson .lb { font-size: 13px; line-height: 1.5; } #surfLesson .lb code { font-family: var(--f-mono); background: rgba(255, 255, 255, .08); padding: 0 4px; border-radius: 4px; }
+#surfBtns { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; }
+body.surfing #objective, body.surfing #keys, body.surfing #objMarker { display: none !important; } body.surfing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
+.surf-math { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 10px 0 4px; } .surf-math .card { padding: 10px 12px; } .surf-math h3 { font-size: 14px; margin: 0 0 4px; } .surf-math p { font-size: 13px; line-height: 1.5; margin: 0; } .surf-math code { font-family: var(--f-mono); font-size: 12px; }
+@media (max-width: 640px) { #surfLens { display: none !important; } #surfLesson { left: 12px; right: 12px; width: auto; bottom: calc(190px + env(safe-area-inset-bottom, 0px)); } #surfHud .rh { display: none; } #surfKey { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
 body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
@@ -86,9 +102,9 @@ body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
 #objText .d { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
 #prompt, #carPrompt, #doorPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
 #prompt .key, #carPrompt .key, #doorPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext, #racePrompt .ptext { display: grid; line-height: 1.2; }
-#prompt .who, #carPrompt .who, #doorPrompt .who, #racePrompt .who { font-weight: 700; }
-#prompt .what, #carPrompt .what, #doorPrompt .what, #racePrompt .what { color: var(--muted); font-size: 12.5px; }
+#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext, #racePrompt .ptext, #surfPrompt .ptext { display: grid; line-height: 1.2; }
+#prompt .who, #carPrompt .who, #doorPrompt .who, #racePrompt .who, #surfPrompt .who { font-weight: 700; }
+#prompt .what, #carPrompt .what, #doorPrompt .what, #racePrompt .what, #surfPrompt .what { color: var(--muted); font-size: 12.5px; }
 @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 #bar { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; }
 #bar .btns { display: flex; gap: 2px; padding: 4px; }
@@ -308,6 +324,12 @@ a { color: var(--info); }
   <div id="raceHud" class="hud sign" hidden aria-live="off"><span class="rk">Datapolis Grand Prix</span><span class="rt" id="raceTime">0:00.00</span><span class="rs"><b id="racePos">1st / 4</b><span id="raceCp">Checkpoint 0 / 10</span><span id="raceDelta"></span></span><span class="rh">R restart · F get out cancels the run</span></div>
   <div id="raceCount" class="hud" hidden aria-live="assertive"></div>
   <button id="raceBtn" class="hud btn" hidden>Race</button>
+  <div id="surfPrompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who">Enter the Surf Park</span><span class="what" id="surfWhat">Ride the ramps above Tech Park</span></span></div>
+  <div id="surfHud" class="hud sign" hidden aria-live="off"><span class="rk" id="surfStage">Surf Park</span><span class="rt" id="surfTime">0:00.00</span><span class="rs"><b id="surfSpeed">0 u/s</b><span id="surfBest"></span></span><span class="rh">R checkpoint · T restart · G assist · L lens · X leave</span></div>
+  <div id="surfKey" class="hud" hidden><span class="k" id="surfKeyK">D</span><span class="t" id="surfKeyT">Hold D</span></div>
+  <div id="surfLens" class="hud sign" hidden><div class="lh">Physics lens <span>L</span></div><canvas id="surfLensCv" width="440" height="300"></canvas><div class="ll" id="surfLensTxt"></div></div>
+  <div id="surfLesson" class="hud sign" hidden><div class="lk" id="surfLessonK"></div><div class="lt" id="surfLessonT"></div><div class="lb" id="surfLessonB"></div></div>
+  <div id="surfBtns" class="hud" hidden><button class="btn" type="button" id="surfCp">Checkpoint</button><button class="btn" type="button" id="surfOut">Leave</button></div>
   <div id="fade" aria-hidden="true"></div>
   <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span></div>
 

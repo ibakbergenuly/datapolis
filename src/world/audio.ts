@@ -38,6 +38,18 @@ export class Audio {
     const e = this.eng; e.o1.frequency.setTargetAtTime(f0, t, 0.05); e.o2.frequency.setTargetAtTime(f0 / 2, t, 0.05); e.f.frequency.setTargetAtTime(240 + rpm * 900 + Math.abs(throttle) * 300, t, 0.08);
     e.g.gain.setTargetAtTime(on && this.enabled ? 0.035 + 0.035 * Math.abs(throttle) + rpm * 0.02 : 0, t, on ? 0.08 : 0.25);
   }
+  private windN: { f: BiquadFilterNode; g: GainNode } | null = null;
+  /** Rushing air for the Surf Park: louder and brighter with speed (m/s); 0 fades it out. */
+  wind(speed: number) {
+    const c = this.ctx; if (!c) return;
+    if (!this.windN) {
+      if (speed <= 0) return;
+      const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = this.noise; src.loop = true;
+      f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; src.connect(f); f.connect(g).connect(this.master); src.start(); this.windN = { f, g };
+    }
+    const t = c.currentTime, k = Math.min(1, speed / 90);
+    this.windN.f.frequency.setTargetAtTime(260 + k * 1900, t, 0.1); this.windN.g.gain.setTargetAtTime(this.enabled && speed > 0 ? 0.015 + k * 0.11 : 0, t, 0.2);
+  }
   private sir: { o: OscillatorNode; lfo: OscillatorNode; g: GainNode } | null = null;
   /** Wailing siren, on or off. */
   siren(on: boolean) {
