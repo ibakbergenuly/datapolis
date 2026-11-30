@@ -6,6 +6,7 @@ export const DISTRICTS: District[] = [
   { id: 'bayes', name: 'Bayes Bay', borough: 'Uncertainty', topic: 'Bayesian inference', x: 60, z: -50, rx: 14, rz: 14, pal: [0x5fb3b3, 0x7ec7c1, 0x4b9ba7, 0x91d1c6], caseId: 'claw', tier: 'free' },
   { id: 'linear', name: 'Linear Lane', borough: 'Learning', topic: 'Linear algorithms', x: -60, z: 52, rx: 14, rz: 14, pal: [0xa99fcb, 0x9189b9, 0xbdb4dd, 0x8c82ad], caseId: 'rent', tier: 'free' },
   { id: 'cove', name: 'Cluster Cove', borough: 'Learning', topic: 'Unsupervised learning', x: 0, z: 57, rx: 24, rz: 15, pal: [0x80d0a8, 0x67bd94, 0x9bdfbd, 0x5aa883], caseId: 'docks', tier: 'pass' },
+  { id: 'exchange', name: 'Stock Exchange', borough: 'Learning', topic: 'Time series', x: -90, z: -129, rx: 15, rz: 5.5, pal: [0xd8b45a, 0xc9a24a, 0xe6c879, 0xb38f3e], caseId: 'market', tier: 'free' },
   { id: 'obs', name: 'Observatory Hill', borough: 'Learning', topic: 'Least squares', x: -270, z: 27, rx: 22, rz: 17, pal: [0x7b8fb8, 0x6a7fa8, 0x93a5cc, 0x5d6f96], caseId: 'gauss', tier: 'free' },
   { id: 'court', name: 'Courthouse', borough: 'Learning', topic: 'Model validation', x: 60, z: 52, rx: 14, rz: 14, pal: [0xd9cbab, 0xc8b693, 0xe7dbc0, 0xbfae8c], caseId: 'camera', tier: 'pass' },
 ];
@@ -78,5 +79,5 @@ export const CARD_SPOTS: [number, number][] = [
 
 /** Where each case's citizen stands: off the carriageway and pavements, next to their landmark. */
 export const CITIZEN_SPOTS: Record<string, [number, number]> = {
-  bank: [-50, -60], claw: [69, -34], boot: [-12.5, -68], rent: [-70, 61], camera: [50, 61], docks: [-12, 64], gauss: [-264.5, 40.5],
+  bank: [-50, -60], claw: [69, -34], boot: [-12.5, -68], rent: [-70, 61], camera: [50, 61], docks: [-12, 64], gauss: [-264.5, 40.5], market: [-83.5, -125.6],
 };

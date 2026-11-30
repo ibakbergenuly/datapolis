@@ -753,7 +753,122 @@ CASES.push({
   stronger: ['Plot the residuals after every fit: a pattern means the model is missing something.', 'Choose a model by how well it forecasts, not how well it fits: extrapolation is a forecast.', 'Report the uncertainty with the prediction, and plan the search to cover it.'],
 });
 
+/* ---------- 8. Is It a Random Walk? (Stock Exchange · time series) ---------- */
+const acf = (x, k) => { const n = x.length, m = x.reduce((a, b) => a + b, 0) / n; let num = 0, den = 0; for (let i = 0; i < n; i++) den += (x[i] - m) ** 2; for (let i = k; i < n; i++) num += (x[i] - m) * (x[i - k] - m); return num / den; };
+/** Variance ratio: the variance of q-day returns over q times the variance of 1-day returns (1 for a random walk). */
+const vratio = (x, q) => { const n = x.length, m = x.reduce((a, b) => a + b, 0) / n, v1 = x.reduce((a, r) => a + (r - m) ** 2, 0) / n; let vq = 0, c = 0; for (let i = 0; i + q <= n; i++) { let s = 0; for (let j = 0; j < q; j++) s += x[i + j]; vq += (s - q * m) ** 2; c++; } return vq / c / (q * v1); };
+const vrBand = (q, n) => 2 * Math.sqrt((2 * (2 * q - 1) * (q - 1)) / (3 * q * n));
+const MKT_LAGS = 10, BONF = 3.02; // |z| beyond 3.02 is 5% overall across 8 stocks × 10 lags
+CASES.push({
+  id: 'market', district: 'exchange', no: 'DB-0205', title: 'Is It a Random Walk?', citizen: 'Hana Sato', role: 'Head of Market Surveillance, Datapolis Stock Exchange', coat: 0x2a3a5a, skin: 0xe8c7a8, difficulty: 3, minutes: 12, tier: 'free', topic: 'Time series: autocorrelation and multiple testing', spot: [6, 3],
+  objectives: ['Test returns, not prices, for predictability', 'Read autocorrelation and lag plots', 'Correct for multiple testing before you accuse anyone'],
+  gen(r) {
+    const names = ['BAYES', 'CLAW', 'BAZR', 'LANE', 'COVE', 'HRBR', 'WHEEL', 'NGATE'], n = 250, m = r.int(0, 7), phi = -r.uniform(0.28, 0.36);
+    const stocks = names.map((name, i) => {
+      const sd = r.uniform(0.011, 0.022), mu = r.uniform(-0.0003, 0.0008); let prev = mu; const ret = [];
+      for (let t = 0; t < n; t++) { const x = i === m ? mu + phi * (prev - mu) + r.normal(0, sd) : mu + r.normal(0, sd); ret.push(+x.toFixed(5)); prev = x; }
+      let p = r.uniform(20, 400); const px = [+p.toFixed(2)]; for (const x of ret) { p *= Math.exp(x); px.push(+p.toFixed(2)); }
+      return { name, ret, px, rho: Array.from({ length: MKT_LAGS }, (_, k) => acf(ret, k + 1)) };
+    });
+    return { stocks, m, phi, n, rhoM: stocks[m].rho[0], mine: {} };
+  },
+  story: () => 'A trader came to us saying she can tell from yesterday’s move what one of our stocks will do today. If prices follow a random walk, that should be impossible, and she would just be lucky. But if one stock really is predictable, someone may be pushing its price around. Here is a year of daily data for eight stocks. Find out whether any of them is not a random walk, and be sure before we accuse anyone.',
+  stakes: 'Suspend the right stock and a manipulation scheme stops. Suspend the wrong one and an innocent company is punished in public.',
+  concept: {
+    id: 'rw', title: 'Random walks and autocorrelation',
+    text: 'In a random walk, each day’s price is yesterday’s plus an unpredictable step. Prices drift and seem to trend, but the returns (the daily changes) are independent of one another. The test, then, is on returns: autocorrelation at lag k is the correlation between today’s return and the return k days earlier. For pure noise, each one lands within ±1.96/√n about 95% of the time. Test 80 of them and about 4 will cross that line by chance; that is the multiple-testing trap. Bonferroni’s fix is to demand 5% across all the tests together (here |z| > 3.02). A variance ratio below 1 means moves tend to reverse; above 1, they tend to continue.',
+    demo: 'walk',
+    check: { q: 'You test 8 stocks at 10 lags each, at the 5% level per test. About how many false alarms should you expect if every stock is a random walk?', options: [{ t: 'About 4', ok: true, fb: '80 tests × 5% = 4 false alarms on average.' }, { t: 'None: 5% is strict', ok: false, fb: '5% per test adds up across 80 tests.' }, { t: 'About 40', ok: false, fb: 'That would be a 50% error rate per test.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What should we test?', prompt: 'Hana needs to know if any stock is predictable. What do you test?', key: 'frame',
+      options: [
+        { t: 'Whether each stock’s daily returns are correlated with its past returns', s: 1, fb: 'Right. Predictability lives in the returns, so that is where to test.' },
+        { t: 'Whether the price chart shows a trend', s: 0.1, fb: 'Random walks trend all the time by chance. Price charts fool the eye.' },
+        { t: 'Whether the price ended the year higher than it started', s: 0, fb: 'That says nothing about whether tomorrow can be predicted.' }],
+      hints: ['A random walk’s prices wander, so that is not the evidence.', 'Look at the changes, not the levels.', 'Correlation of returns with past returns.'] },
+    { label: 'Explore', type: 'widget', title: 'Look at the stocks', intro: 'Pick a stock. Top: its price over the year. Left: a lag plot of each day’s return against the previous day’s. Right: its autocorrelation at lags 1 to 10, with the ±1.96/√n band for pure noise. Look at at least three stocks.',
+      hints: ['A random walk’s lag plot is a round cloud with no tilt.', 'A tilted cloud means today’s move depends on yesterday’s.', 'Bars that only just poke outside the band can happen by chance.'],
+      render(el, ctx) {
+        const s = ctx.st, seen = new Set(); let cur = 0;
+        const btns = s.stocks.map((q, i) => { const b = h('button', { class: 'btn', type: 'button', id: 'tk-' + i }, q.name); b.onclick = () => { cur = i; draw(); }; return b; });
+        const top = h('div', { class: 'card' }), sp = h('div', { class: 'split' }), L = h('div', { class: 'card' }), R = h('div', { class: 'card' }); sp.append(L, R);
+        const fb = h('div'); el.append(h('div', { class: 'controls' }, ...btns), top, sp, fb);
+        const pp = Plot(top, { height: 150, x: [0, s.n], y: [0, 1], xlabel: 'Trading day', ylabel: 'Price', yfmt: (v) => v.toFixed(0) });
+        const lp = Plot(L, { height: 220, x: [-0.07, 0.07], y: [-0.07, 0.07], xlabel: 'Yesterday’s return', ylabel: 'Today’s return', xfmt: (v) => F.pct(v, 0), yfmt: (v) => F.pct(v, 0) });
+        const ap = Plot(R, { height: 220, x: [0.4, MKT_LAGS + 0.6], y: [-0.4, 0.4], xlabel: 'Lag (days)', ylabel: 'Autocorrelation', xfmt: (v) => (Number.isInteger(v) ? v : ''), yfmt: (v) => v.toFixed(1) });
+        const draw = () => {
+          const q = s.stocks[cur], band = 1.96 / Math.sqrt(s.n); seen.add(cur); btns.forEach((b, i) => b.classList.toggle('primary', i === cur));
+          pp.y = [Math.min(...q.px) * 0.95, Math.max(...q.px) * 1.05]; pp.draw((p) => p.line(q.px.map((_, i) => i), q.px, COL.c1, 1.8));
+          const pts = q.ret.slice(1).map((x, i) => [q.ret[i], x]), sl = q.rho[0];
+          lp.draw((p) => { p.dots(pts, COL.c1, 2.2); p.line([-0.07, 0.07], [-0.07 * sl, 0.07 * sl], COL.signal, 2); });
+          ap.draw((p, g) => { p.line([0.4, MKT_LAGS + 0.6], [0, 0], COL.muted, 1); p.line([0.4, MKT_LAGS + 0.6], [band, band], COL.c2, 1.2, [5, 4]); p.line([0.4, MKT_LAGS + 0.6], [-band, -band], COL.c2, 1.2, [5, 4]); q.rho.forEach((v, k) => { const X = p.sx(k + 1), Y0 = p.sy(0), Y = p.sy(DS.clamp(v, -0.4, 0.4)); g.fillStyle = Math.abs(v) > band ? COL.signal : COL.c1; g.fillRect(X - 7, Math.min(Y, Y0), 14, Math.abs(Y - Y0)); }); });
+          if (seen.size >= 3) { fb.replaceChildren(note('', `${seen.size} of 8 stocks looked at. Lag-1 autocorrelation of ${q.name}: ${q.rho[0].toFixed(3)}.`)); ctx.done(); }
+        };
+        draw();
+      } },
+    { label: 'Many tests', type: 'choice', title: 'So many bars', prompt: 'Across the eight stocks, a few bars poke just outside the dashed band, at random lags. What do you make of them?', key: 'mult',
+      options: [
+        { t: 'Mostly chance: 80 tests at 5% gives about 4 false alarms, so use a stricter threshold', s: 1, fb: 'Right. With many tests, some crossings are guaranteed. Bonferroni sets the bar at |z| > 3.02 for 5% across all 80.' },
+        { t: 'Each one is evidence of manipulation', s: 0, fb: 'That would accuse several innocent stocks: the multiple-testing trap.' },
+        { t: 'Ignore autocorrelation entirely: it is too noisy to use', s: 0.2, fb: 'One correction is better than throwing the tool away.' }],
+      hints: ['How many tests did we run?', '8 stocks × 10 lags = 80 tests.', 'Expect about 4 crossings by chance.'] },
+    { label: 'Test', type: 'widget', title: 'Flag what survives', intro: 'Every dot is one stock at one lag, plotted as z = ρ√n. The dashed lines mark 5% per test; the solid lines mark 5% across all 80 tests (Bonferroni). Tick the stocks you would refer to surveillance, then lock your flags.',
+      hints: ['Only trust dots beyond the solid lines.', 'A real effect should be large, and at lag 1 for day-to-day manipulation.', 'Usually one stock stands far out; the rest are noise.'],
+      render(el, ctx) {
+        const s = ctx.st, n = s.n, z = s.stocks.map((q) => q.rho.map((v) => v * Math.sqrt(n))), pal = [COL.c1, COL.c2, COL.c3, COL.signal, '#b48cff', '#7fe3d8', '#ff9fc0', '#c9d3e0'];
+        const box = h('div', { class: 'card' }); el.append(box);
+        const zp = Plot(box, { height: 240, x: [0.4, MKT_LAGS + 0.6], y: [-7, 7], xlabel: 'Lag (days)', ylabel: 'z = ρ√n', xfmt: (v) => (Number.isInteger(v) ? v : ''), yfmt: (v) => v.toFixed(0) });
+        zp.draw((p) => { for (const v of [1.96, -1.96]) p.line([0.4, MKT_LAGS + 0.6], [v, v], COL.muted, 1.2, [5, 4]); for (const v of [BONF, -BONF]) p.line([0.4, MKT_LAGS + 0.6], [v, v], COL.signal, 1.6); z.forEach((row, i) => p.dots(row.map((v, k) => [k + 1 + (i - 3.5) * 0.06, DS.clamp(v, -6.8, 6.8)]), pal[i], 3.6)); });
+        const flags = new Set(), lock = h('button', { class: 'btn primary', type: 'button', id: 'lockFlags' }, 'Lock my flags'), fb = h('div');
+        const rows = s.stocks.map((q, i) => { const cb = h('input', { type: 'checkbox', id: 'flag-' + i }); cb.onchange = () => (cb.checked ? flags.add(i) : flags.delete(i)); const worst = z[i].reduce((a, v) => (Math.abs(v) > Math.abs(a) ? v : a), 0); return h('tr', {}, h('td', {}, h('span', { style: `color:${pal[i]}` }, '● '), q.name), h('td', {}, q.rho[0].toFixed(3)), h('td', {}, (q.rho[0] * Math.sqrt(n)).toFixed(2)), h('td', {}, worst.toFixed(2)), h('td', {}, h('label', {}, cb, ' refer'))); });
+        el.append(h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Stock'), h('th', {}, 'Lag-1 ρ'), h('th', {}, 'Lag-1 z'), h('th', {}, 'Largest |z|, any lag'), h('th', {}, ''))), h('tbody', {}, rows)), h('div', { class: 'controls' }, lock), fb);
+        lock.onclick = () => {
+          lock.disabled = true; el.querySelectorAll('input[type=checkbox]').forEach((c) => (c.disabled = true));
+          const tp = flags.has(s.m), fp = [...flags].filter((i) => i !== s.m).length; s.mine.flags = [...flags];
+          // the stock to suspend: the flagged one with the largest lag-1 |z|
+          const pick = [...flags].sort((a, b) => Math.abs(z[b][0]) - Math.abs(z[a][0]))[0]; s.mine.suspend = pick != null ? s.stocks[pick].name : null;
+          ctx.outcome('flags', 'Stocks referred', tp ? Math.max(0, 1 - 0.35 * fp) : 0, 1.5);
+          if (fp >= 2) ctx.trap('multiple', 'Referred several stocks on crossings that multiple testing explains.');
+          fb.replaceChildren(note(tp && !fp ? 'ok' : 'warn', tp && !fp ? 'Clean: one stock referred, the one that clears the Bonferroni line.' : !tp ? 'The stock that clears the Bonferroni line by a long way is not on your list.' : `You referred ${fp} stock${fp > 1 ? 's' : ''} whose crossings are what chance produces across 80 tests.`));
+          ctx.done();
+        };
+      } },
+    { label: 'Confirm', type: 'widget', title: 'Confirm with variance ratios', intro: 'A second test on the same idea. If moves reverse, a 10-day move is smaller than ten 1-day moves would suggest, so the variance ratio falls below 1. The shaded band is where a random walk lands 95% of the time.',
+      hints: ['Below the band: moves reverse (mean reversion).', 'Above the band: moves continue (momentum).', 'Inside the band: consistent with a random walk.'],
+      render(el, ctx) {
+        const s = ctx.st, qs = Array.from({ length: 19 }, (_, i) => i + 2), sel = (s.mine.flags && s.mine.flags.length ? s.mine.flags[0] : 0); let cur = sel;
+        const vrs = s.stocks.map((q) => qs.map((k) => vratio(q.ret, k)));
+        const btns = s.stocks.map((q, i) => { const b = h('button', { class: 'btn', type: 'button', id: 'vr-' + i }, q.name); b.onclick = () => { cur = i; draw(); }; return b; });
+        const box = h('div', { class: 'card' }), read = h('div', { class: 'stats' }); el.append(h('div', { class: 'controls' }, ...btns), box, read);
+        const vp = Plot(box, { height: 230, x: [1.5, 20.5], y: [0.2, 1.8], xlabel: 'Horizon q (days)', ylabel: 'Variance ratio', xfmt: (v) => (Number.isInteger(v) ? v : ''), yfmt: (v) => v.toFixed(1) });
+        const draw = () => {
+          btns.forEach((b, i) => b.classList.toggle('primary', i === cur));
+          vp.draw((p, g) => { p.clip(() => { g.fillStyle = 'rgba(86,180,233,.14)'; g.beginPath(); qs.forEach((q, i) => { const X = p.sx(q), Y = p.sy(1 + vrBand(q, s.n)); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); [...qs].reverse().forEach((q) => g.lineTo(p.sx(q), p.sy(1 - vrBand(q, s.n)))); g.closePath(); g.fill(); }); p.line([1.5, 20.5], [1, 1], COL.muted, 1); vrs.forEach((v, i) => { if (i !== cur) p.line(qs, v, 'rgba(160,170,190,.35)', 1.2); }); p.line(qs, vrs[cur], COL.signal, 2.6); });
+          read.replaceChildren(stat(s.stocks[cur].name + ' · VR(10)', vrs[cur][8].toFixed(2)), stat('Random-walk band at 10 days', `${(1 - vrBand(10, s.n)).toFixed(2)} – ${(1 + vrBand(10, s.n)).toFixed(2)}`));
+        };
+        s.vr10 = vrs.map((v) => v[8]); draw(); ctx.done();
+      } },
+    { label: 'Decide', type: 'decide', title: 'Report to Hana', prompt: 'What does market surveillance do?',
+      numeric: { label: 'Lag-1 autocorrelation of the stock you refer (for example −0.25)', truth: (s) => s.rhoM, tol: 0.12, fmt: (v) => v.toFixed(2) },
+      options: [
+        { t: 'Refer the one stock that clears the Bonferroni line, citing its lag-1 autocorrelation and variance ratio; the rest look like random walks', s: (s) => (s.mine.flags && s.mine.flags.length === 1 && s.mine.flags[0] === s.m ? 1 : s.mine.flags && s.mine.flags.includes(s.m) ? 0.6 : 0.2), fb: 'One strong, confirmed finding, with the multiple testing accounted for.' },
+        { t: 'Refer every stock with a bar outside the 95% band', s: 0, fb: 'Across 80 tests, a few crossings are guaranteed by chance. This accuses innocent companies.' },
+        { t: 'Close the inquiry: markets are efficient, so nothing is predictable', s: 0, fb: 'Theory is not evidence. One stock clearly reverses day to day.' }],
+      keywords: ['autocorrel', 'return', 'lag', 'bonferroni', 'multiple', 'variance ratio', 'revers', 'random walk', 'chance', 'z'],
+      hints: ['Use the lag-1 ρ from the Test table for the stock you flagged.', 'It is negative: moves reverse.', 'Round to two decimals.'] },
+  ],
+  rows: (s) => [['Stocks you referred', s.mine.flags ? (s.mine.flags.map((i) => s.stocks[i].name).join(', ') || 'none') : '–', s.stocks[s.m].name + ' (the manipulated one)'], ['Its lag-1 autocorrelation', s.mine.numeric != null ? s.mine.numeric.toFixed(2) : '–', s.rhoM.toFixed(3) + ' (true φ ' + s.phi.toFixed(2) + ')'], ['Its variance ratio at 10 days', '', s.vr10 ? s.vr10[s.m].toFixed(2) : '']],
+  stronger: ['Test returns, not prices: a random walk’s prices trend by chance.', 'Count your tests, and correct for them before you call anything significant.', 'Confirm a finding with a second, different test (here the variance ratio) before acting on it.'],
+});
+
 const DEMOS = {
+  walk(el) {
+    let seed = 7; const plot = Plot(el, { height: 190, x: [0, 250], y: [60, 140], xlabel: 'Day', ylabel: 'Price', yfmt: (v) => v.toFixed(0) });
+    const draw = () => { const r = DS.rng(seed), pal = [COL.c1, COL.c2, COL.c3, COL.signal, '#b48cff']; const paths = pal.map(() => { let p = 100; return Array.from({ length: 251 }, (_, i) => (i ? (p *= Math.exp(r.normal(0, 0.012))) : p)); }); plot.y = [Math.min(...paths.flat()) - 2, Math.max(...paths.flat()) + 2]; plot.draw((p) => paths.forEach((ys, i) => p.line(ys.map((_, j) => j), ys, pal[i], 1.8))); };
+    const again = h('button', { class: 'btn', type: 'button', id: 'demoWalk' }, 'Five new random walks'); again.onclick = () => { seed++; draw(); };
+    el.append(h('p', { class: 'sub' }, 'Every line here is pure coin flips: independent daily returns. See how many look like trends.'), h('div', { class: 'controls' }, again)); draw();
+  },
   ls(el) {
     const pts = [[1, 2.1], [2, 2.9], [3, 3.2], [4, 4.6], [5, 4.9], [6, 6.1]]; let a = 1, b = 0.6;
     const plot = Plot(el, { height: 190, x: [0, 7], y: [0, 8], xlabel: 'x', ylabel: 'y' }), read = h('div', { class: 'stats' });

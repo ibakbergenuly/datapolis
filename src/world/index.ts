@@ -76,7 +76,7 @@ async function prepare() {
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
 /** The original Bureau analyst. */
 const PLAYER_LOOK = { gender: 'm' as const, skin: 0xd29f7c, hair: ['SimpleParted'], hairColor: 0x2b1d14, top: 'long' as const, topColor: 0x24365a, shirt: 0xf2f2f2, badge: true, bottom: 'trousers' as const, bottomColor: 0x2b3446, shoeColor: 0x1d1d1d, height: 1 };
-const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm', gauss: 'f' };
+const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm', gauss: 'f', market: 'f' };
 
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   R = new Renderer(canvas, S.quality);
@@ -532,6 +532,7 @@ function applyConsequence(caseId: string, st: any) {
     const track = st.nights.map((n: any) => { const d = skyDot('#cfe3ff', '', 3); d.position.copy(skyPoint(n.lam, n.beta, st.lamRef, o.x, o.z)); return d; });
     D.gaussSky = [at, aim, ...track]; D.gaussSky.forEach((x: THREE.Sprite) => R.scene.add(x)); D.domeAim = aim.position.clone();
   }
+  if (caseId === 'market') D.tickerSuspend?.(st?.suspend ?? st?.mine?.suspend ?? null);
   if (caseId === 'boot') { D.stalls.forEach((s: THREE.Group) => { s.userData.wantVisible = true; s.visible = !s.userData.lodHidden; }); D.lanterns.visible = true; }
   if (caseId === 'camera') (D.camLight.material as THREE.MeshBasicMaterial).color.set(0x3fd69a);
   if (caseId === 'rent' && !D.rentTags.length) {
