@@ -36,7 +36,7 @@ let toastT = null;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
 function updateHUD() {
   const st = totalStars(); let rank = RANKS[0][1]; RANKS.forEach(([n, r]) => { if (st >= n) rank = r; });
-  $('#rankName').textContent = rank; $('#starCount').textContent = st; $('#starMax').textContent = CASES.length * 3;
+  $('#rankName').textContent = rank; $('#starCount').textContent = st; $('#starMax').textContent = CASES.length * 3; $('#caseMax').textContent = CASES.length;
   $('#solvedCount').textContent = Object.keys(SAVE.cases).length; $('#streak').textContent = SAVE.streak.count;
   const nextR = RANKS.find(([n]) => n > st), prevR = [...RANKS].reverse().find(([n]) => n <= st);
   $('#rankFill').style.width = (nextR ? ((st - prevR[0]) / (nextR[0] - prevR[0])) * 100 : 100) + '%';

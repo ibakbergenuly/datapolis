@@ -37294,7 +37294,7 @@ function SC() {
 	let e = gC(), t = lC[0][1];
 	lC.forEach(([n, r]) => {
 		e >= n && (t = r);
-	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = QS.length * 3, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
+	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = QS.length * 3, J("#caseMax").textContent = QS.length, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
 	let n = lC.find(([t]) => t > e), r = [...lC].reverse().find(([t]) => t <= e);
 	J("#rankFill").style.width = (n ? (e - r[0]) / (n[0] - r[0]) * 100 : 100) + "%", J("#findCount").textContent = (Q.finds || []).length, q.setHealth?.(Object.fromEntries(kd.map((e) => [e.id, YC(e.id)])));
 }
