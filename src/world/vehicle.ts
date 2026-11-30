@@ -141,7 +141,7 @@ export class Fleet {
 }
 
 const SKIN = 0.02;
-const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -230, x1: 242, z0: -170, z1: 220 };
+const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -230, x1: 242, z0: -242, z1: 220 };
 export type DriveInput = { throttle: number; steer: number; handbrake: boolean };
 /** Things a vehicle must not pass through that are not in the physics world: traffic, and pedestrians (soft: just stop). */
 export type Obstacle = { x: number; z: number; r: number; soft?: boolean };
