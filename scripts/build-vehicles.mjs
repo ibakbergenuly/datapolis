@@ -1,4 +1,4 @@
-// Builds public/vehicles.glb from the ten vehicle models (one .glb per vehicle).
+// Builds public/vehicles.glb from the fifteen vehicle models (one .glb per vehicle; mint.gg free cars, CC0).
 // Usage: node scripts/build-vehicles.mjs <folder with the .glb files>
 //
 // The source models are single textured meshes about 1.9 units long, front towards +Z, centred on the origin.
@@ -6,7 +6,7 @@
 //  - scales it to real-world size (width, height, length in metres), sits it on the ground, centres it
 //  - simplifies it to about a quarter of its triangles (it is seen from a chase camera or across a street)
 //  - resizes the colour map to 512 px and the normal and metal/rough maps to 256-512 px, as WebP
-// then merges all ten into one file with nodes named by kind (sedan, taxi, bus…) and compresses the geometry.
+// then merges them all into one file with nodes named by kind (sedan, taxi, bus…) and compresses the geometry.
 import fs from 'node:fs';
 import path from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
@@ -30,6 +30,11 @@ const KINDS = {
   schoolbus: [/school-bus/, 2.45, 3.0, 10.2],
   bus: [/transit-bus/, 2.55, 3.2, 11.4],
   firetruck: [/fire-truck/, 2.5, 3.25, 9.6],
+  minivan: [/minivan/, 2.0, 1.75, 5.1],
+  wagon: [/station-wagon/, 1.9, 1.48, 4.85],
+  coupe: [/compact-coupe/, 1.8, 1.38, 4.35],
+  decker: [/double-decker/, 2.55, 4.4, 10.8],
+  semi: [/semi-truck/, 2.5, 3.9, 6.8],
 };
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;

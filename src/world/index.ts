@@ -163,8 +163,9 @@ function buildCrowd(r: any) {
 function buildCars(r: any) {
   const roads = [...ROADS_H.map((rd) => ({ h: 1, r: rd })), ...ROADS_V.map((rd) => ({ h: 0, r: rd }))];
   // traffic mix: mostly cars, a few buses and the odd emergency vehicle
-  const mix: Kind[] = ['sedan', 'taxi', 'suv', 'sedan', 'bus', 'pickup', 'taxi', 'sedan', 'suv', 'schoolbus', 'sports', 'taxi', 'sedan', 'police', 'suv', 'bus', 'pickup', 'ambulance', 'sedan', 'taxi', 'suv', 'sedan', 'pickup', 'sports', 'taxi', 'bus', 'sedan', 'suv'];
-  const kinds = mix.slice(0, S.quality === 'low' ? 14 : 28);
+  const mix: Kind[] = ['sedan', 'taxi', 'suv', 'wagon', 'bus', 'pickup', 'taxi', 'minivan', 'suv', 'schoolbus', 'sports', 'taxi', 'coupe', 'police', 'suv', 'decker', 'pickup', 'ambulance', 'sedan', 'taxi', 'semi', 'wagon', 'pickup', 'sports', 'minivan', 'bus', 'sedan', 'coupe', 'taxi', 'sedan', 'suv', 'semi', 'wagon', 'decker', 'sedan', 'minivan'];
+  // v0.18: more traffic for the bigger city
+  const kinds = mix.slice(0, S.quality === 'low' ? 16 : 36);
   kinds.forEach((kind, slot) => {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, sp = SPECS[kind], vmax = r.uniform(7, 10.5) * (sp.heavy ? 0.8 : 1), dir = r.pick([-1, 1]);
     carData.push({ kind, slot, rd, s: r.uniform(0, len), dir, v: vmax, vmax, len, w: sp.w, l: sp.l, off: rd.h ? -dir * 1.6 : dir * 1.6, x: 0, z: 0, fx: 0, fz: 0 });

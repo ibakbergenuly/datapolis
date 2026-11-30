@@ -20,7 +20,7 @@
 | Digital Audio | Kenney, kenney.nl | CC0 1.0 (public domain) | Source files in `assets-src/audio/Kenney_Digital_Audio.zip`; not yet used in the game |
 | Furniture Kit | Kenney, kenney.nl | CC0 1.0 (public domain) | Bureau office and café terraces: `public/furniture.glb` |
 | Mixamo characters: case citizens (Ch07, Ch17, Ch22) and player characters (Kate, the doctor, two students); Mixamo work and meeting animations | Adobe Mixamo | Mixamo terms: royalty-free for use in a game or other project; not to be redistributed as standalone files | Case citizens `public/citizens.glb` and player characters `public/characters/*.glb`, and animations `public/workanims.glb`, shipped only inside the game build and kept out of the public repository; the portraits in `public/portraits/` are renders from the game |
-| Ten vehicle models (saloon, sports car, SUV, taxi, police car, pickup, ambulance, school bus, city bus, fire engine) | Supplied by the project owner | Not recorded. Confirm the terms of the tool or source they came from before selling the game | `public/vehicles.glb` |
+| Fifteen vehicle models: saloon, sports car, SUV, taxi, police car, pickup, ambulance, school bus, city bus, fire engine, minivan, estate car, coupé, double-decker bus, lorry | Mint, mint.gg (free 3D models, cars category) | CC0 1.0 (public domain): commercial use, modification and redistribution allowed, no attribution required. Generic designs, not replicas of real brands | Source files in `assets-src/vehicles/`; built into `public/vehicles.glb` by `scripts/build-vehicles.mjs` |
 
 CC0 needs no attribution; the credit is given anyway.
 
