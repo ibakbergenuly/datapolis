@@ -12,13 +12,14 @@ export const DISTRICTS: District[] = [
 // The original city (CORE) is unchanged; the new streets continue its grid.
 // v0.12: east to Harbour Works (past the bay, through the old construction gate) and south over two bridges to Riverside.
 // v0.13: north to Tech Park (a new street at z = -176) and east along Riverside to the Arena.
-export const ROADS_H = [{ z: -50, x0: -224, x1: 82 }, { z: 0, x0: -224, x1: 236 }, { z: 50, x0: -224, x1: 236 }, { z: -116, x0: -224, x1: 236 }, { z: 172, x0: -150, x1: 48 }, { z: -176, x0: -224, x1: 236 }];
+// v0.15: every east–west street runs on west into Old Town and Observatory Hill (x down to −344)
+export const ROADS_H = [{ z: -50, x0: -344, x1: 82 }, { z: 0, x0: -344, x1: 236 }, { z: 50, x0: -344, x1: 236 }, { z: -116, x0: -344, x1: 236 }, { z: 172, x0: -150, x1: 48 }, { z: -176, x0: -344, x1: 236 }];
 export const ROADS_V = [{ x: -60, z0: -236, z1: 72 }, { x: 0, z0: -236, z1: 214 }, { x: 60, z0: -236, z1: 72 }, { x: -120, z0: -236, z1: 214 }, { x: -180, z0: -236, z1: 72 },
-  { x: 150, z0: -236, z1: -88 }, { x: 200, z0: -236, z1: 72 }];
+  { x: 150, z0: -236, z1: -88 }, { x: 200, z0: -236, z1: 72 }, { x: -240, z0: -236, z1: 72 }, { x: -300, z0: -236, z1: 72 }];
 export const ROAD_W = 9;
 export const SIDEWALK = 3.2;
 export const CORE = { x0: -104, x1: 104, z0: -104, z1: 71 };
-export const BOUNDS = { x0: -224, x1: 236, z0: -236, z1: 71 };
+export const BOUNDS = { x0: -344, x1: 236, z0: -236, z1: 71 };
 export const BAY = { x0: 82, x1: 130, z0: -80, z1: -22 };
 /** The water of the bay reaches further east than BAY (which places the pier and the arcade). */
 export const BAY_WATER = { x0: 82, x1: 170, z0: -80, z1: -22 };
@@ -44,7 +45,7 @@ export function nearestDistrict(x: number, z: number): [District, number] {
   return [b, bd];
 }
 /** Neighbourhoods of the new parts of the city (no cases yet). First match wins. */
-export type Hood = { id: string; name: string; kind: 'homes' | 'campus' | 'towers' | 'park' | 'hospital' | 'industrial' | 'riverside' | 'tech'; x0: number; x1: number; z0: number; z1: number; color: string };
+export type Hood = { id: string; name: string; kind: 'homes' | 'campus' | 'towers' | 'park' | 'hospital' | 'industrial' | 'riverside' | 'tech' | 'oldtown'; x0: number; x1: number; z0: number; z1: number; color: string };
 export const HOODS: Hood[] = [
   { id: 'harbour', name: 'Harbour Works', kind: 'industrial', x0: 104, x1: 236, z0: -164, z1: 72, color: '#8a7a66' },
   { id: 'riverside', name: 'Riverside', kind: 'riverside', x0: -150, x1: 150, z0: 134, z1: 214, color: '#d98c6a' },
@@ -54,6 +55,8 @@ export const HOODS: Hood[] = [
   { id: 'uni', name: 'University Quarter', kind: 'campus', x0: -64, x1: 60, z0: -164, z1: -104, color: '#b9a57e' },
   { id: 'north', name: 'Northgate · Financial District', kind: 'towers', x0: -224, x1: 104, z0: -164, z1: -104, color: '#6f7f95' },
   { id: 'west', name: 'Westbrook', kind: 'homes', x0: -224, x1: -104, z0: -104, z1: 72, color: '#c99a7a' },
+  { id: 'oldtown', name: 'Old Town', kind: 'oldtown', x0: -344, x1: -224, z0: -236, z1: -50, color: '#a8836a' },
+  { id: 'observatory', name: 'Observatory Hill', kind: 'homes', x0: -344, x1: -224, z0: -50, z1: 72, color: '#7b8fb8' },
 ];
 export const hoodAt = (x: number, z: number): Hood | undefined => HOODS.find((h) => x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1);
 /** Landmark buildings of the new neighbourhoods: [x0, z0, x1, z1]. */

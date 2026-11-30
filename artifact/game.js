@@ -14697,22 +14697,22 @@ var Od = class {
 ], Ad = [
 	{
 		z: -50,
-		x0: -224,
+		x0: -344,
 		x1: 82
 	},
 	{
 		z: 0,
-		x0: -224,
+		x0: -344,
 		x1: 236
 	},
 	{
 		z: 50,
-		x0: -224,
+		x0: -344,
 		x1: 236
 	},
 	{
 		z: -116,
-		x0: -224,
+		x0: -344,
 		x1: 236
 	},
 	{
@@ -14722,7 +14722,7 @@ var Od = class {
 	},
 	{
 		z: -176,
-		x0: -224,
+		x0: -344,
 		x1: 236
 	}
 ], jd = [
@@ -14760,6 +14760,16 @@ var Od = class {
 		x: 200,
 		z0: -236,
 		z1: 72
+	},
+	{
+		x: -240,
+		z0: -236,
+		z1: 72
+	},
+	{
+		x: -300,
+		z0: -236,
+		z1: 72
 	}
 ], Md = 3.2, Nd = {
 	x0: -104,
@@ -14767,7 +14777,7 @@ var Od = class {
 	z0: -104,
 	z1: 71
 }, Pd = {
-	x0: -224,
+	x0: -344,
 	x1: 236,
 	z0: -236,
 	z1: 71
@@ -14884,6 +14894,26 @@ var Hd = [
 		z0: -104,
 		z1: 72,
 		color: "#c99a7a"
+	},
+	{
+		id: "oldtown",
+		name: "Old Town",
+		kind: "oldtown",
+		x0: -344,
+		x1: -224,
+		z0: -236,
+		z1: -50,
+		color: "#a8836a"
+	},
+	{
+		id: "observatory",
+		name: "Observatory Hill",
+		kind: "homes",
+		x0: -344,
+		x1: -224,
+		z0: -50,
+		z1: 72,
+		color: "#7b8fb8"
 	}
 ], Ud = (e, t) => Hd.find((n) => e >= n.x0 && e <= n.x1 && t >= n.z0 && t <= n.z1), Wd = {
 	x0: -166,
@@ -25682,6 +25712,24 @@ function av(t, n, r = null, i = null, a = {}) {
 			187,
 			-186
 		],
+		[
+			-297,
+			-173,
+			-243,
+			-119
+		],
+		[
+			-297,
+			-113,
+			-243,
+			-53
+		],
+		[
+			-297,
+			3,
+			-243,
+			47
+		],
 		...Ae.map(([e, t]) => [
 			e - 3,
 			t - 3,
@@ -25714,7 +25762,7 @@ function av(t, n, r = null, i = null, a = {}) {
 					h: 4
 				});
 			}
-		} else r.kind === "homes" ? be(s, c, i, a, n.u() < .78 ? "terrace" : "mid", .45, .7) : r.kind === "campus" ? be(s, c, i, a, n.u() < .65 ? "stone" : "mid", .5, .4) : r.kind === "tech" ? be(s, c, i, a, n.u() < .45 ? "tower" : "mid", .4, .35) : be(s, c, i, a, n.u() < .8 ? "tower" : "mid", .8, .7);
+		} else r.kind === "homes" ? be(s, c, i, a, n.u() < .78 ? "terrace" : "mid", .45, .7) : r.kind === "campus" ? be(s, c, i, a, n.u() < .65 ? "stone" : "mid", .5, .4) : r.kind === "oldtown" ? be(s, c, i, a, n.u() < .55 ? "stone" : "terrace", .35, .55) : r.kind === "tech" ? be(s, c, i, a, n.u() < .45 ? "tower" : "mid", .4, .35) : be(s, c, i, a, n.u() < .8 ? "tower" : "mid", .8, .7);
 	}
 	if (he) {
 		let e = [];
@@ -26894,6 +26942,328 @@ function av(t, n, r = null, i = null, a = {}) {
 		]);
 	}
 	{
+		let e = -290, t = -250, n = -160, r = -130, i = -540 / 2, a = -290 / 2, d = u.get("f_stone", i, a), f = u.get("trim", i, a);
+		d.box(e, 0, n, t, 13, r, {
+			tile: [L_, R_],
+			top: !1,
+			ao: !0
+		}), u.get("roof", i, a).flat(e, n, t, r, 13.01, 16777215, 6), f.box(e - .4, 13, n - .4, -249.6, 14, -129.6, { color: 14208178 });
+		for (let e = 0; e < 3; e++) f.box(i - 12 - e * .4, 0, r, -258 + e * .4, .2 + e * .2, -125.4 - e * 1.2, { color: 15130576 }), o.push({
+			x0: i - 12 - e * .4,
+			x1: -258 + e * .4,
+			z0: r,
+			z1: -125.4 - e * 1.2,
+			h: .2 + e * .2
+		});
+		let p = [
+			-3.5,
+			-2.5,
+			-1.5,
+			-.5,
+			.5,
+			1.5,
+			2.5,
+			3.5
+		], m = new F(O_(p.map((e) => ({
+			g: new Yi(.5, .56, 9.6, 16),
+			c: 16315626,
+			m: k_.t(i + e * 3, 5.4, -127)
+		}))), h);
+		m.castShadow = !0, m.userData.keep = !0, g.add(m);
+		for (let e of p) o.push({
+			x0: i + e * 3 - .55,
+			x1: i + e * 3 + .55,
+			z0: -127.55,
+			z1: -126.45,
+			h: 10
+		});
+		f.box(i - 12.4, 10.2, r, -257.6, 11.4, -125.8, {
+			color: 15328474,
+			bottom: !0
+		});
+		let _ = new F(new po(new Oa([
+			new M(-13, 0),
+			new M(13, 0),
+			new M(0, 3)
+		]), {
+			depth: 4.6,
+			bevelEnabled: !1
+		}), new I({
+			color: 15328474,
+			roughness: .7
+		}));
+		_.position.set(i, 11.4, r - .2), _.castShadow = !0, g.add(_);
+		let v = new I({
+			color: 7317658,
+			roughness: .45,
+			metalness: .35
+		}), y = new I({
+			color: 15130576,
+			roughness: .8
+		}), b = new F(new Yi(9, 9, 4.5, 40), y);
+		b.position.set(i, 16.25, a - 1), b.castShadow = !0, g.add(b);
+		let x = new F(new xo(9.3, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), v);
+		x.position.set(i, 18.5, a - 1), x.castShadow = !0, x.userData.keep = !0, g.add(x);
+		for (let e = 0; e < 16; e++) {
+			let t = e / 16 * Math.PI * 2;
+			f.box(i + Math.cos(t) * 9.05 - .25, 14.6, a - 1 + Math.sin(t) * 9.05 - .25, i + Math.cos(t) * 9.05 + .25, 18, a - 1 + Math.sin(t) * 9.05 + .25, { color: 16315626 });
+		}
+		let S = new F(new Yi(1.4, 1.6, 3, 12), y);
+		S.position.set(i, 29, a - 1), g.add(S);
+		let C = new F(new xo(1.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), v);
+		C.position.set(i, 30.5, a - 1), g.add(C), o.push({
+			x0: e,
+			x1: t,
+			z0: n,
+			z1: r,
+			h: 29
+		}), l.push([
+			e,
+			n,
+			t,
+			r
+		]), s.push(ov(g, "swing", i, -129.86, 0, 3, 4.2, 3811870, !1));
+		let w = new F(new yo(10, 1.1), new I({
+			map: X_(["Datapolis Library", "Open data for all · 1831"], {
+				w: 1024,
+				h: 110,
+				bg: "#2a2418",
+				accent: "#6fa89a"
+			}),
+			roughness: .6
+		}));
+		w.position.set(i, 9.4, -125.75), g.add(w), u.get("pave", i, -123).flat(e - 2, -125.4, -248, -123.8, .04, 14077369, 3);
+		for (let e of [-289, t - 1]) Oe.push([e, -126]);
+		let T = -246, E = -270;
+		u.get("pave", E, -83).flat(-294, -110, T, -56, .04, 1322e4, 2.5), f.box(E - 7 / 2, 0, -83 - 7 / 2, -266.5, 30, -79.5, {
+			color: 13878438,
+			top: !1
+		});
+		for (let e = 0; e < 4; e++) {
+			let t = e * Math.PI / 2, n = Math.sin(t), r = Math.cos(t);
+			for (let e of [
+				5,
+				10,
+				15
+			]) {
+				let t = E + n * 3.53, i = -83 + r * 3.53;
+				f.box(t - (r ? .45 : .05), e, i - (n ? .45 : .05), t + (r ? .45 : .05), e + 2.4, i + (n ? .45 : .05), { color: 2765120 });
+			}
+		}
+		for (let [e, t] of [
+			[-1, -1],
+			[1, -1],
+			[-1, 1],
+			[1, 1]
+		]) f.box(E + e * 7 / 2 - .45, 0, -83 + t * 7 / 2 - .45, E + e * 7 / 2 + .45, 30, -83 + t * 7 / 2 + .45, { color: 12891026 });
+		f.box(E - 7 / 2 - .5, 0, -83 - 7 / 2 - .5, -266, 1.2, -79, { color: 14208178 }), f.box(E - 7 / 2 - .4, 20.5, -83 - 7 / 2 - .4, -266.1, 21, -79.1, { color: 14208178 }), f.box(E - 7 / 2 - .4, 30, -83 - 7 / 2 - .4, -266.1, 30.6, -79.1, { color: 14208178 });
+		let D = new F(new Xi(5.6, 9, 4), new I({
+			color: 6188934,
+			roughness: .6
+		}));
+		D.rotation.y = Math.PI / 4, D.position.set(E, 35.1, -83), D.castShadow = !0, g.add(D);
+		let ee = document.createElement("canvas");
+		ee.width = ee.height = 256;
+		let te = ee.getContext("2d");
+		te.fillStyle = "#f3ecd8", te.beginPath(), te.arc(128, 128, 124, 0, 7), te.fill(), te.lineWidth = 8, te.strokeStyle = "#2a2418", te.stroke(), te.fillStyle = "#2a2418", te.font = "700 30px Georgia, serif", te.textAlign = "center", te.textBaseline = "middle", [
+			"XII",
+			"I",
+			"II",
+			"III",
+			"IV",
+			"V",
+			"VI",
+			"VII",
+			"VIII",
+			"IX",
+			"X",
+			"XI"
+		].forEach((e, t) => {
+			let n = t / 12 * Math.PI * 2;
+			te.fillText(e, 128 + Math.sin(n) * 96, 128 - Math.cos(n) * 96);
+		});
+		let ne = new Hi(ee);
+		ne.colorSpace = ie;
+		let re = new I({
+			map: ne,
+			roughness: .6,
+			emissive: 16773832,
+			emissiveMap: ne,
+			emissiveIntensity: 0
+		}), O = new I({
+			color: 1776411,
+			roughness: .5
+		}), k = [];
+		for (let e = 0; e < 4; e++) {
+			let t = new Kt(), n = new F(new Ji(2.6, 40), re);
+			t.add(n);
+			let r = (e, n, r) => {
+				let i = new Kt(), a = new F(new Ki(n, e, .08), O);
+				return a.position.y = e / 2 - .25, i.add(a), i.position.z = r, t.add(i), i;
+			};
+			k.push({
+				h: r(1.5, .22, .06),
+				m: r(2.2, .14, .12)
+			}), t.rotation.y = e * Math.PI / 2;
+			let i = e * Math.PI / 2;
+			t.position.set(E + Math.sin(i) * 3.52, 25, -83 + Math.cos(i) * 3.52), g.add(t);
+		}
+		o.push({
+			x0: E - 7 / 2 - .5,
+			x1: -266,
+			z0: -83 - 7 / 2 - .5,
+			z1: -79,
+			h: 30
+		}), l.push([
+			E - 7 / 2,
+			-83 - 7 / 2,
+			-266.5,
+			-79.5
+		]), c.clock = {
+			hands: k,
+			faceMat: re
+		};
+		for (let [e, t, n] of [
+			[
+				E - 10,
+				-83,
+				Math.PI / 2
+			],
+			[
+				-260,
+				-83,
+				-Math.PI / 2
+			],
+			[
+				E,
+				-93,
+				0
+			],
+			[
+				E,
+				-73,
+				Math.PI
+			]
+		]) ke.push([
+			e,
+			t,
+			n
+		]);
+		for (let [e, t] of [
+			[-291, -107],
+			[T - 3, -107],
+			[-291, -59],
+			[T - 3, -59],
+			[-291, -83],
+			[T - 3, -83]
+		]) Oe.push([e, t]);
+		let ae = new F(new yo(5.6, 1), new I({
+			map: X_(["Old Town Square", "Clock Tower · 1888"], {
+				w: 1024,
+				h: 180,
+				bg: "#2a2418",
+				accent: "#d8ccb2"
+			}),
+			roughness: .6
+		}));
+		ae.position.set(E, 3.2, -79.44), g.add(ae), Ae.push([
+			-233.5,
+			-109.6,
+			-224,
+			-100,
+			["Old Town", "Library · Clock Tower"]
+		], [
+			-233.5,
+			-169.6,
+			-224,
+			-160,
+			["Old Town", "Datapolis Library"]
+		]);
+	}
+	{
+		let e = -245, t = -270;
+		u.get("grass", t, 27).flat(-295, 5, e, 45, .05, 16777215, 6), u.get("pave", t, 80 / 2).flat(t - 1.6, 34.5, -268.4, 47, .06, 14077369, 3);
+		let n = new I({
+			color: 15921902,
+			roughness: .55
+		}), r = new F(new Yi(8, 8.4, 7, 40), n);
+		r.position.set(t, 3.5, 27), r.castShadow = r.receiveShadow = !0, r.userData.keep = !0, g.add(r);
+		let i = new F(new So(8.1, .25, 8, 48), new I({
+			color: 12101242,
+			roughness: .5,
+			metalness: .4
+		}));
+		i.rotation.x = Math.PI / 2, i.position.set(t, 7, 27), g.add(i);
+		let a = new Kt();
+		a.position.set(t, 7, 27);
+		let d = new I({
+			color: 14673388,
+			roughness: .3,
+			metalness: .55,
+			side: 2
+		}), f = new F(new xo(8, 40, 16, .32, Math.PI * 2 - .64, 0, Math.PI / 2), d);
+		f.castShadow = !0, a.add(f);
+		let p = new F(new Yi(.75, .95, 9, 16), new I({
+			color: 2830912,
+			roughness: .4,
+			metalness: .6
+		}));
+		p.position.set(0, 3.2, 3.2), p.rotation.x = .75, p.castShadow = !0, a.add(p), g.add(a), c.dome = a, o.push({
+			x0: t - 8 * .72,
+			x1: -264.24,
+			z0: 19,
+			z1: 35,
+			h: 15
+		}, {
+			x0: t - 8,
+			x1: -262,
+			z0: 27 - 8 * .72,
+			z1: 32.76,
+			h: 15
+		}), l.push([
+			t - 8,
+			19,
+			-262,
+			35
+		]), s.push(ov(g, "swing", t, 35.12, 0, 2.6, 3.4, 2830912, !1));
+		let m = new F(new yo(8, 1.2), new I({
+			map: X_(["Gauss Observatory", "Least squares since 1801"], {
+				w: 1024,
+				h: 150,
+				bg: "#141c2e",
+				accent: "#7b8fb8"
+			}),
+			roughness: .6
+		}));
+		m.position.set(t, 4.9, 35.16), g.add(m);
+		for (let [t, n] of [
+			[-291, 9],
+			[e - 4, 9],
+			[-291, 41],
+			[e - 4, 41],
+			[-291, 27],
+			[e - 4, 27]
+		]) Oe.push([t, n]);
+		for (let e of [t - 6, -264]) ke.push([
+			e,
+			42.5,
+			Math.PI
+		]);
+		Ae.push([
+			-233.5,
+			6.4,
+			-224,
+			16,
+			["Observatory Hill", "Gauss Observatory"]
+		], [
+			-233.5,
+			-43.6,
+			-224,
+			-34,
+			["Observatory Hill", "Westbrook ›"]
+		]);
+	}
+	{
 		let t = -106, r = -158, i = -134, a = -292 / 2, d = u.get("f_stone", -90, a), f = u.get("trim", -90, a);
 		d.box(t, 0, r, -74, 16, i, {
 			tile: [L_, R_],
@@ -27431,7 +27801,7 @@ function av(t, n, r = null, i = null, a = {}) {
 			h: 4
 		});
 	}
-	for (let [e, t] of ce(-220, 236)) for (let n = e; n < t - .5; n += 10) u.get("metal", n, 74).box(n, .25, 73.45, Math.min(t, n + 10), 1.25, 73.55, {
+	for (let [e, t] of ce(-340, 236)) for (let n = e; n < t - .5; n += 10) u.get("metal", n, 74).box(n, .25, 73.45, Math.min(t, n + 10), 1.25, 73.55, {
 		color: 3818064,
 		top: !0
 	});
@@ -27568,7 +27938,7 @@ function av(t, n, r = null, i = null, a = {}) {
 		Math.abs(Math.sin(t * 2)) > .35 && Ge.push([Math.cos(t) * 18, Math.sin(t) * 18]);
 	}
 	Ge.push(...Oe), Ve.push(...ke);
-	for (let e = -208; e < 230; e += 16) Rd.some((t) => Math.abs(e - t) < se + 2) || Rd.some((t) => Math.abs(e + 8 - t) < se + 1) || (Ve.push([
+	for (let e = -328; e < 230; e += 16) Rd.some((t) => Math.abs(e - t) < se + 2) || Rd.some((t) => Math.abs(e + 8 - t) < se + 1) || (Ve.push([
 		e,
 		72,
 		Math.PI
@@ -27774,7 +28144,12 @@ function av(t, n, r = null, i = null, a = {}) {
 		}
 		if (k.offset.set(t * .012, t * .008), c.bars.forEach((t, n) => {
 			t.h += (t.target - t.h) * Math.min(1, e * 2), c.barMesh.setMatrixAt(n, new vt().compose(new N(t.x, .6, t.z), new Je(), new N(1, t.h, 1)));
-		}), c.barMesh.instanceMatrix.needsUpdate = !0, c.ticker?.(t), c.halo && (c.halo.rotation.z = t * .25), c.arena && (c.arena.lightMat.emissiveIntensity = .2 + n * 2.2), c.wheel) {
+		}), c.barMesh.instanceMatrix.needsUpdate = !0, c.dome && (c.dome.rotation.y = t * .04), c.clock) {
+			let e = /* @__PURE__ */ new Date(), t = e.getMinutes() + e.getSeconds() / 60, r = e.getHours() % 12 + t / 60;
+			for (let e of c.clock.hands) e.m.rotation.z = -(t / 60) * Math.PI * 2, e.h.rotation.z = -(r / 12) * Math.PI * 2;
+			c.clock.faceMat.emissiveIntensity = n * .9;
+		}
+		if (c.ticker?.(t), c.halo && (c.halo.rotation.z = t * .25), c.arena && (c.arena.lightMat.emissiveIntensity = .2 + n * 2.2), c.wheel) {
 			let e = c.wheel, r = t * .035;
 			e.wheel.rotation.z = r;
 			for (let t of e.cabins) t.rotation.z = -r;
@@ -30459,7 +30834,7 @@ var Wy = class {
 		for (let [e, t] of o) e.count = t, e.instanceMatrix.needsUpdate = !0;
 	}
 }, Gy = .02, Ky = 1.2, qy = .04, Jy = 20, Yy = {
-	x0: -230,
+	x0: -350,
 	x1: 242,
 	z0: -242,
 	z1: 220
@@ -35967,7 +36342,9 @@ function gC(e, t = {}) {
 			west: -190,
 			harbour: 186,
 			riverside: -60,
-			tech: -150
+			tech: -150,
+			oldtown: -320,
+			observatory: -320
 		}[e.id], r = {
 			park: -83,
 			hospital: -45,
@@ -35976,10 +36353,12 @@ function gC(e, t = {}) {
 			west: 28,
 			harbour: -140,
 			riverside: 196,
-			tech: -214
+			tech: -214,
+			oldtown: -200,
+			observatory: 62
 		}[e.id];
 		n.fillStyle = e.kind === "park" ? "#bfe3b0" : "#c9d3e0", n.fillText(e.name, d(t), f(r));
-	}), n.textAlign = "center", n.fillStyle = "#e8edf4", n.fillText("Bureau Plaza", d(0), f(0) + 4), n.fillStyle = "#7fe3d8", n.fillText("Surf Park", d(175), f(-206)), n.fillStyle = "#ffd1a0", n.fillText("Arena", d(101), f(178)), n.fillText("Stock Exchange", d(-90), f(-146)), n.fillText("AI Lab", d(-30), f(-208)));
+	}), n.textAlign = "center", n.fillStyle = "#e8edf4", n.fillText("Bureau Plaza", d(0), f(0) + 4), n.fillStyle = "#7fe3d8", n.fillText("Surf Park", d(175), f(-206)), n.fillStyle = "#ffd1a0", n.fillText("Library", d(-270), f(-150)), n.fillText("Clock Tower", d(-270), f(-90)), n.fillText("Observatory", d(-270), f(22)), n.fillStyle = "#ffd1a0", n.fillText("Arena", d(101), f(178)), n.fillText("Stock Exchange", d(-90), f(-146)), n.fillText("AI Lab", d(-30), f(-208)));
 	let p = q.player;
 	if (p) {
 		let e = d(p.position.x), t = f(p.position.z), r = -q.S.yaw;
