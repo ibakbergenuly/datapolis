@@ -30655,6 +30655,53 @@ var Fy = new N(0, 1, 0), Iy = class {
 		name: "fire engine",
 		siren: !0,
 		heavy: !0
+	},
+	minivan: {
+		w: 2,
+		h: 1.75,
+		l: 5.1,
+		vmax: 19,
+		acc: 8,
+		color: 3104680,
+		name: "minivan"
+	},
+	wagon: {
+		w: 1.9,
+		h: 1.48,
+		l: 4.85,
+		vmax: 21,
+		acc: 9,
+		color: 9080985,
+		name: "estate car"
+	},
+	coupe: {
+		w: 1.8,
+		h: 1.38,
+		l: 4.35,
+		vmax: 23,
+		acc: 10.5,
+		color: 15790318,
+		name: "coupé"
+	},
+	decker: {
+		w: 2.55,
+		h: 4.4,
+		l: 10.8,
+		vmax: 13,
+		acc: 4.5,
+		color: 13119531,
+		name: "double-decker bus",
+		heavy: !0
+	},
+	semi: {
+		w: 2.5,
+		h: 3.9,
+		l: 6.8,
+		vmax: 16,
+		acc: 5,
+		color: 10134445,
+		name: "lorry",
+		heavy: !0
 	}
 }, Ry = Object.keys(Ly), zy = (e) => 4.4 - Ly[e].w / 2, By = [
 	{
@@ -30728,6 +30775,36 @@ var Fy = new N(0, 1, 0), Iy = class {
 		x: -20,
 		z: -116 - zy("taxi"),
 		yaw: Math.PI / 2
+	},
+	{
+		kind: "coupe",
+		x: -322,
+		z: -116 - zy("coupe"),
+		yaw: Math.PI / 2
+	},
+	{
+		kind: "wagon",
+		x: -300 + zy("wagon"),
+		z: 22,
+		yaw: 0
+	},
+	{
+		kind: "minivan",
+		x: -180 - zy("minivan"),
+		z: 22,
+		yaw: Math.PI
+	},
+	{
+		kind: "decker",
+		x: -40,
+		z: 172 - zy("decker"),
+		yaw: Math.PI / 2
+	},
+	{
+		kind: "semi",
+		x: 200 - zy("semi"),
+		z: -60,
+		yaw: Math.PI
 	}
 ];
 async function Vy(e) {
@@ -32707,7 +32784,7 @@ function aS(e) {
 	})), ...jd.map((e) => ({
 		h: 0,
 		r: e
-	}))], n = (/* @__PURE__ */ "sedan.taxi.suv.sedan.bus.pickup.taxi.sedan.suv.schoolbus.sports.taxi.sedan.police.suv.bus.pickup.ambulance.sedan.taxi.suv.sedan.pickup.sports.taxi.bus.sedan.suv".split(".")).slice(0, K.quality === "low" ? 14 : 28);
+	}))], n = (/* @__PURE__ */ "sedan.taxi.suv.wagon.bus.pickup.taxi.minivan.suv.schoolbus.sports.taxi.coupe.police.suv.decker.pickup.ambulance.sedan.taxi.semi.wagon.pickup.sports.minivan.bus.sedan.coupe.taxi.sedan.suv.semi.wagon.decker.sedan.minivan".split(".")).slice(0, K.quality === "low" ? 16 : 36);
 	n.forEach((n, r) => {
 		let i = e.pick(t), a = i.h ? i.r.x1 - i.r.x0 : i.r.z1 - i.r.z0, o = Ly[n], s = e.uniform(7, 10.5) * (o.heavy ? .8 : 1), c = e.pick([-1, 1]);
 		dx.push({

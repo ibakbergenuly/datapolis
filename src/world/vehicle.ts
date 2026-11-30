@@ -10,7 +10,7 @@ import type { Physics } from './physics';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 
-export type Kind = 'sedan' | 'sports' | 'suv' | 'taxi' | 'police' | 'pickup' | 'ambulance' | 'schoolbus' | 'bus' | 'firetruck';
+export type Kind = 'sedan' | 'sports' | 'suv' | 'taxi' | 'police' | 'pickup' | 'ambulance' | 'schoolbus' | 'bus' | 'firetruck' | 'minivan' | 'wagon' | 'coupe' | 'decker' | 'semi';
 type Spec = { w: number; h: number; l: number; vmax: number; acc: number; color: number; name: string; siren?: boolean; heavy?: boolean };
 /** Real-world sizes in metres (the build script scales the models to these) and handling. */
 export const SPECS: Record<Kind, Spec> = {
@@ -24,6 +24,12 @@ export const SPECS: Record<Kind, Spec> = {
   schoolbus: { w: 2.45, h: 3.0, l: 10.2, vmax: 14, acc: 5, color: 0xf2b21c, name: 'school bus', heavy: true },
   bus: { w: 2.55, h: 3.2, l: 11.4, vmax: 14, acc: 5, color: 0x3a9ad9, name: 'bus', heavy: true },
   firetruck: { w: 2.5, h: 3.25, l: 9.6, vmax: 15, acc: 5.5, color: 0xc9302c, name: 'fire engine', siren: true, heavy: true },
+  // v0.18: five more from the same CC0 set (mint.gg)
+  minivan: { w: 2.0, h: 1.75, l: 5.1, vmax: 19, acc: 8, color: 0x2f5fa8, name: 'minivan' },
+  wagon: { w: 1.9, h: 1.48, l: 4.85, vmax: 21, acc: 9, color: 0x8a9099, name: 'estate car' },
+  coupe: { w: 1.8, h: 1.38, l: 4.35, vmax: 23, acc: 10.5, color: 0xf0f0ee, name: 'coupé' },
+  decker: { w: 2.55, h: 4.4, l: 10.8, vmax: 13, acc: 4.5, color: 0xc8302b, name: 'double-decker bus', heavy: true },
+  semi: { w: 2.5, h: 3.9, l: 6.8, vmax: 16, acc: 5, color: 0x9aa3ad, name: 'lorry', heavy: true },
 };
 export const KINDS = Object.keys(SPECS) as Kind[];
 
@@ -47,6 +53,12 @@ export const CAR_SPOTS: { kind: Kind; x: number; z: number; yaw: number }[] = [
   // v0.8: outside City Hospital, and a taxi by the university
   { kind: 'ambulance', x: -158, z: -kerb('ambulance'), yaw: Math.PI / 2 },
   { kind: 'taxi', x: -20, z: -116 - kerb('taxi'), yaw: Math.PI / 2 },
+  // v0.18: one of each new vehicle, out in the newer districts
+  { kind: 'coupe', x: -322, z: -116 - kerb('coupe'), yaw: Math.PI / 2 },
+  { kind: 'wagon', x: -300 + kerb('wagon'), z: 22, yaw: 0 },
+  { kind: 'minivan', x: -180 - kerb('minivan'), z: 22, yaw: Math.PI },
+  { kind: 'decker', x: -40, z: 172 - kerb('decker'), yaw: Math.PI / 2 },
+  { kind: 'semi', x: 200 - kerb('semi'), z: -60, yaw: Math.PI },
 ];
 
 export type VehicleLib = Record<Kind, { geo: THREE.BufferGeometry; mat: THREE.Material }>;

@@ -1,3 +1,12 @@
+# Datapolis v0.18: five more vehicles, and the vehicle licence on record
+
+30 Nov 2026.
+
+- **Licence:** the game's ten vehicles turned out to come from Mint's free car models (mint.gg), which are CC0 1.0 (public domain): commercial use, modification and redistribution are allowed with no attribution needed, and the designs are generic rather than real brands. `THIRD_PARTY_LICENSES.md` and `assets-src/README.md` now record this. It was the last asset whose terms were not written down.
+- **New vehicles from the same set:** a minivan, an estate car, a coupé, a red double-decker bus and a lorry (semi-truck tractor). Each is scaled to real-world size and handles to match: the bus and lorry are heavy and slow.
+- **Parked and drivable:** one of each, out in the newer districts. The coupé is in Old Town, the estate car on Observatory Hill, the minivan in Westbrook, the double-decker outside the Riverside Cinema, and the lorry in Harbour Works.
+- **More traffic for the bigger city:** 36 vehicles on High (was 28) and 16 on Low (was 14), using all fifteen models.
+
 # Datapolis v0.17: Case DB-0205, Is It a Random Walk?
 
 30 Nov 2026. An eighth case, set at the Stock Exchange in Northgate. It is about time series, autocorrelation and multiple testing.
