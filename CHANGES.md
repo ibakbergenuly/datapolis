@@ -1,3 +1,15 @@
+# Datapolis v0.15: Old Town and Observatory Hill
+
+30 Nov 2026. The city grows 120 m west, with two new districts on two new north–south avenues (x = −240 and x = −300). Every east–west street now runs through to the new western edge.
+
+- **Old Town**:
+  - Heritage stone buildings and terraces.
+  - The **Datapolis Library**: a columned stone hall with front steps and a green copper dome on a colonnaded drum.
+  - **Old Town Square**: cobbles, benches and trees around the **Clock Tower**. Its four faces keep real time (your computer's clock) and light up at night.
+- **Observatory Hill**:
+  - Houses around a lawn with the **Gauss Observatory**: a white dome that slowly turns, with its slit and telescope turning with it. (Gauss used least squares to predict where the lost asteroid Ceres would reappear, in 1801.)
+- **Signs and maps:** "Now entering" notices, district signs at the new entrances, and map labels for both districts and their landmarks. Cars can drive the new streets, and the quayside walk and railings continue west along the river.
+
 # Datapolis v0.14: the Surf Park
 
 30 Nov 2026. A Counter-Strike-style surf course floats in the sky north of Tech Park. It runs on a faithful port of the Quake/Source movement rules and teaches the maths behind them as you ride. Based on Healey Codes, ["The Math Behind Counter-Strike Surfing"](https://healeycodes.com/the-math-behind-counter-strike-surfing).

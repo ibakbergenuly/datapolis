@@ -234,7 +234,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     [-112, -125.5, -150, -140, ['North borough', 'Northgate']], [-128.5, 8.5, -150, 30, ['West borough', 'Westbrook']], [-139, -9.5, -150, -20, ['Westbrook', 'City Hospital']],
   ];
   // v0.13 landmarks: the Stock Exchange and its plaza, the AI Lab, the Data Centre, the Startup Hub
-  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], [-112, -166, -68, -122], [-50, -230, -10, -190], [74, -234, 136, -194], [-111, -219, -71, -187], [163, -206, 187, -186], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
+  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], [-112, -166, -68, -122], [-50, -230, -10, -190], [74, -234, 136, -194], [-111, -219, -71, -187], [163, -206, 187, -186], [-297, -173, -243, -119], [-297, -113, -243, -53], [-297, 3, -243, 47], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
   const kept = (x0: number, x1: number, z0: number, z1: number) => keepOut.some(([a0, b0, a1, b1]) => x1 > a0 && x0 < a1 && z1 > b0 && z0 < b1);
   for (let gx = BOUNDS.x0 + 6; gx <= BOUNDS.x1 - 6; gx += 12) for (let gz = BOUNDS.z0 + 6; gz <= RIVER_Z - 6; gz += 12) {
     const hd = hoodAt(gx, gz); if (!hd || hd.kind === 'park' || hd.kind === 'hospital' || hd.kind === 'industrial' || hd.kind === 'riverside') continue;
@@ -254,6 +254,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     }
     else if (hd.kind === 'homes') place(x, z, w, d, r.u() < 0.78 ? 'terrace' : 'mid', 0.45, 0.7);
     else if (hd.kind === 'campus') place(x, z, w, d, r.u() < 0.65 ? 'stone' : 'mid', 0.5, 0.4);
+    else if (hd.kind === 'oldtown') place(x, z, w, d, r.u() < 0.55 ? 'stone' : 'terrace', 0.35, 0.55);
     else if (hd.kind === 'tech') place(x, z, w, d, r.u() < 0.45 ? 'tower' : 'mid', 0.4, 0.35);
     else place(x, z, w, d, r.u() < 0.8 ? 'tower' : 'mid', 0.8, 0.7);
   }
@@ -536,6 +537,90 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     }
     hoodSigns.push([9.5, 140.2, 0, 120, ['South bank', 'Riverside']], [-110.5, 140.2, -120, 120, ['South bank', 'Riverside']]);
   }
+  /* ---------- v0.15: Old Town (west): the Datapolis Library and the Clock Tower on Old Town Square ---------- */
+  {
+    // the Library: a stone hall with a portico and a green copper dome
+    const x0 = -290, x1 = -250, z0 = -160, z1 = -130, x = (x0 + x1) / 2, z = (z0 + z1) / 2, H = 13, st = B.get('f_stone', x, z), t = B.get('trim', x, z);
+    st.box(x0, 0, z0, x1, H, z1, { tile: [TX.TILE_W, TX.TILE_H], top: false, ao: true }); B.get('roof', x, z).flat(x0, z0, x1, z1, H + 0.01, 0xffffff, 6);
+    t.box(x0 - 0.4, H, z0 - 0.4, x1 + 0.4, H + 1, z1 + 0.4, { color: 0xd8ccb2 });
+    for (let k = 0; k < 3; k++) { t.box(x - 12 - k * 0.4, 0, z1, x + 12 + k * 0.4, 0.2 + k * 0.2, z1 + 4.6 - k * 1.2, { color: 0xe6dfd0 }); colliders.push({ x0: x - 12 - k * 0.4, x1: x + 12 + k * 0.4, z0: z1, z1: z1 + 4.6 - k * 1.2, h: 0.2 + k * 0.2 }); }
+    const ks = [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5];
+    const cm = new THREE.Mesh(mergeParts(ks.map((k) => ({ g: new THREE.CylinderGeometry(0.5, 0.56, 9.6, 16), c: 0xf8f4ea, m: M.t(x + k * 3, 5.4, z1 + 3) }))), propMat); cm.castShadow = true; cm.userData.keep = true; city.add(cm);
+    for (const k of ks) colliders.push({ x0: x + k * 3 - 0.55, x1: x + k * 3 + 0.55, z0: z1 + 2.45, z1: z1 + 3.55, h: 10 });
+    t.box(x - 12.4, 10.2, z1, x + 12.4, 11.4, z1 + 4.2, { color: 0xe9e4da, bottom: true });
+    const tri = new THREE.Shape([new THREE.Vector2(-13, 0), new THREE.Vector2(13, 0), new THREE.Vector2(0, 3)]);
+    const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 4.6, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.7 })); ped.position.set(x, 11.4, z1 - 0.2); ped.castShadow = true; city.add(ped);
+    const copper = new THREE.MeshStandardMaterial({ color: 0x6fa89a, roughness: 0.45, metalness: 0.35 }), stone = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.8 });
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 4.5, 40), stone); drum.position.set(x, H + 1 + 2.25, z - 1); drum.castShadow = true; city.add(drum);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(9.3, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), copper); dome.position.set(x, H + 5.5, z - 1); dome.castShadow = true; dome.userData.keep = true; city.add(dome);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; t.box(x + Math.cos(a) * 9.05 - 0.25, H + 1.6, z - 1 + Math.sin(a) * 9.05 - 0.25, x + Math.cos(a) * 9.05 + 0.25, H + 5, z - 1 + Math.sin(a) * 9.05 + 0.25, { color: 0xf8f4ea }); }
+    const lan = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 3, 12), stone); lan.position.set(x, H + 5.5 + 9.3 + 1.2, z - 1); city.add(lan);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), copper); cap.position.set(x, H + 5.5 + 9.3 + 2.7, z - 1); city.add(cap);
+    colliders.push({ x0, x1, z0, z1, h: H + 16 }); footprints.push([x0, z0, x1, z1]);
+    doors.push(makeDoor(city, 'swing', x, z1 + 0.14, 0, 3, 4.2, 0x3a2a1e, false));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.1), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Library', 'Open data for all · 1831'], { w: 1024, h: 110, bg: '#2a2418', accent: '#6fa89a' }), roughness: 0.6 }));
+    sign.position.set(x, 9.4, z1 + 4.25); city.add(sign);
+    B.get('pave', x, z1 + 7).flat(x0 - 2, z1 + 4.6, x1 + 2, -123.8, 0.04, 0xd6cdb9, 3);
+    for (const tx of [x0 + 1, x1 - 1]) extraTrees.push([tx, -126]);
+
+    // Old Town Square: cobbles, the Clock Tower in the middle (its clocks keep real time), benches and trees around
+    const sx0 = -294, sx1 = -246, sz0 = -110, sz1 = -56, cx = -270, cz = -83;
+    B.get('pave', cx, cz).flat(sx0, sz0, sx1, sz1, 0.04, 0xc9b8a0, 2.5);
+    const T = 7, TH = 30;
+    t.box(cx - T / 2, 0, cz - T / 2, cx + T / 2, TH, cz + T / 2, { color: 0xd3c4a6, top: false });
+    // narrow arched windows up the shaft, and buttress lines at the corners
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, nx = Math.sin(a), nz = Math.cos(a); for (const y of [5, 10, 15]) { const wx = cx + nx * (T / 2 + 0.03), wz = cz + nz * (T / 2 + 0.03); t.box(wx - (nz ? 0.45 : 0.05), y, wz - (nx ? 0.45 : 0.05), wx + (nz ? 0.45 : 0.05), y + 2.4, wz + (nx ? 0.45 : 0.05), { color: 0x2a3140 }); } }
+    for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) t.box(cx + ax * T / 2 - 0.45, 0, cz + az * T / 2 - 0.45, cx + ax * T / 2 + 0.45, TH, cz + az * T / 2 + 0.45, { color: 0xc4b392 });
+    t.box(cx - T / 2 - 0.5, 0, cz - T / 2 - 0.5, cx + T / 2 + 0.5, 1.2, cz + T / 2 + 0.5, { color: 0xd8ccb2 });
+    t.box(cx - T / 2 - 0.4, 20.5, cz - T / 2 - 0.4, cx + T / 2 + 0.4, 21, cz + T / 2 + 0.4, { color: 0xd8ccb2 });
+    t.box(cx - T / 2 - 0.4, TH, cz - T / 2 - 0.4, cx + T / 2 + 0.4, TH + 0.6, cz + T / 2 + 0.4, { color: 0xd8ccb2 });
+    const roofT = new THREE.Mesh(new THREE.ConeGeometry(5.6, 9, 4), new THREE.MeshStandardMaterial({ color: 0x5e6f86, roughness: 0.6 })); roofT.rotation.y = Math.PI / 4; roofT.position.set(cx, TH + 0.6 + 4.5, cz); roofT.castShadow = true; city.add(roofT);
+    const fc = document.createElement('canvas'); fc.width = fc.height = 256; const fg = fc.getContext('2d')!;
+    fg.fillStyle = '#f3ecd8'; fg.beginPath(); fg.arc(128, 128, 124, 0, 7); fg.fill(); fg.lineWidth = 8; fg.strokeStyle = '#2a2418'; fg.stroke();
+    fg.fillStyle = '#2a2418'; fg.font = '700 30px Georgia, serif'; fg.textAlign = 'center'; fg.textBaseline = 'middle';
+    const RN = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']; RN.forEach((n, i) => { const a = (i / 12) * Math.PI * 2; fg.fillText(n, 128 + Math.sin(a) * 96, 128 - Math.cos(a) * 96); });
+    const ftex = new THREE.CanvasTexture(fc); ftex.colorSpace = THREE.SRGBColorSpace;
+    const faceMat = new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.6, emissive: 0xfff2c8, emissiveMap: ftex, emissiveIntensity: 0 }), handMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
+    const hands: { h: THREE.Object3D; m: THREE.Object3D }[] = [];
+    for (let k = 0; k < 4; k++) {
+      const g = new THREE.Group(), face = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), faceMat); g.add(face);
+      const mk = (len: number, w: number, zo: number) => { const p = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.08), handMat); b.position.y = len / 2 - 0.25; p.add(b); p.position.z = zo; g.add(p); return p; };
+      hands.push({ h: mk(1.5, 0.22, 0.06), m: mk(2.2, 0.14, 0.12) });
+      g.rotation.y = (k * Math.PI) / 2; const a = (k * Math.PI) / 2; g.position.set(cx + Math.sin(a) * (T / 2 + 0.02), 25, cz + Math.cos(a) * (T / 2 + 0.02)); city.add(g);
+    }
+    colliders.push({ x0: cx - T / 2 - 0.5, x1: cx + T / 2 + 0.5, z0: cz - T / 2 - 0.5, z1: cz + T / 2 + 0.5, h: TH }); footprints.push([cx - T / 2, cz - T / 2, cx + T / 2, cz + T / 2]);
+    dyn.clock = { hands, faceMat };
+    for (const [bx, bz, ry] of [[cx - 10, cz, Math.PI / 2], [cx + 10, cz, -Math.PI / 2], [cx, cz - 10, 0], [cx, cz + 10, Math.PI]] as [number, number, number][]) extraBenches.push([bx, bz, ry]);
+    for (const [tx, tz] of [[sx0 + 3, sz0 + 3], [sx1 - 3, sz0 + 3], [sx0 + 3, sz1 - 3], [sx1 - 3, sz1 - 3], [sx0 + 3, cz], [sx1 - 3, cz]]) extraTrees.push([tx, tz]);
+    const ss = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1), new THREE.MeshStandardMaterial({ map: TX.panel(['Old Town Square', 'Clock Tower · 1888'], { w: 1024, h: 180, bg: '#2a2418', accent: '#d8ccb2' }), roughness: 0.6 }));
+    ss.position.set(cx, 3.2, cz + T / 2 + 0.06); city.add(ss);
+    hoodSigns.push([-233.5, -109.6, -224, -100, ['Old Town', 'Library · Clock Tower']], [-233.5, -169.6, -224, -160, ['Old Town', 'Datapolis Library']]);
+  }
+
+  /* ---------- v0.15: Observatory Hill: the Gauss Observatory on its lawn ---------- */
+  {
+    const px0 = -295, px1 = -245, pz0 = 5, pz1 = 45, ox = -270, oz = 27;
+    B.get('grass', ox, oz).flat(px0, pz0, px1, pz1, 0.05, 0xffffff, 6);
+    B.get('pave', ox, (oz + 8 + pz1) / 2).flat(ox - 1.6, oz + 7.5, ox + 1.6, pz1 + 2, 0.06, 0xd6cdb9, 3);
+    const white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.55 }), Rb = 8;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(Rb, Rb + 0.4, 7, 40), white); base.position.set(ox, 3.5, oz); base.castShadow = base.receiveShadow = true; base.userData.keep = true; city.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(Rb + 0.1, 0.25, 8, 48), new THREE.MeshStandardMaterial({ color: 0xb8a67a, roughness: 0.5, metalness: 0.4 })); ring.rotation.x = Math.PI / 2; ring.position.set(ox, 7, oz); city.add(ring);
+    // the dome turns slowly; the slit and the telescope turn with it
+    const dg = new THREE.Group(); dg.position.set(ox, 7, oz);
+    const domeM = new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.3, metalness: 0.55, side: THREE.DoubleSide });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(Rb, 40, 16, 0.32, Math.PI * 2 - 0.64, 0, Math.PI / 2), domeM); dome.castShadow = true; dg.add(dome);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 9, 16), new THREE.MeshStandardMaterial({ color: 0x2b3240, roughness: 0.4, metalness: 0.6 }));
+    tube.position.set(0, 3.2, 3.2); tube.rotation.x = 0.75; tube.castShadow = true; dg.add(tube);
+    city.add(dg); dyn.dome = dg;
+    colliders.push({ x0: ox - Rb * 0.72, x1: ox + Rb * 0.72, z0: oz - Rb, z1: oz + Rb, h: 15 }, { x0: ox - Rb, x1: ox + Rb, z0: oz - Rb * 0.72, z1: oz + Rb * 0.72, h: 15 }); footprints.push([ox - Rb, oz - Rb, ox + Rb, oz + Rb]);
+    doors.push(makeDoor(city, 'swing', ox, oz + Rb + 0.12, 0, 2.6, 3.4, 0x2b3240, false));
+    const os = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshStandardMaterial({ map: TX.panel(['Gauss Observatory', 'Least squares since 1801'], { w: 1024, h: 150, bg: '#141c2e', accent: '#7b8fb8' }), roughness: 0.6 }));
+    os.position.set(ox, 4.9, oz + Rb + 0.16); city.add(os);
+    for (const [tx, tz] of [[px0 + 4, pz0 + 4], [px1 - 4, pz0 + 4], [px0 + 4, pz1 - 4], [px1 - 4, pz1 - 4], [px0 + 4, oz], [px1 - 4, oz]]) extraTrees.push([tx, tz]);
+    for (const bx of [ox - 6, ox + 6]) extraBenches.push([bx, pz1 - 2.5, Math.PI]);
+    hoodSigns.push([-233.5, 6.4, -224, 16, ['Observatory Hill', 'Gauss Observatory']], [-233.5, -43.6, -224, -34, ['Observatory Hill', 'Westbrook ›']]);
+  }
+
   /* ---------- v0.13: the Datapolis Stock Exchange (Northgate, the Financial District) ---------- */
   {
     const x0 = -106, x1 = -74, z0 = -158, z1 = -134, x = (x0 + x1) / 2, z = (z0 + z1) / 2, H = 16, s = B.get('f_stone', x, z), t = B.get('trim', x, z);
@@ -681,7 +766,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     colliders.push({ x0: sx - 0.2, x1: sx + 0.2, z0: sz - 0.2, z1: sz + 0.2, h: 4 });
   }
   // river promenade railing
-  for (const [a, b] of spans(-220, 236)) for (let x = a; x < b - 0.5; x += 10) B.get('metal', x, RIVER_Z).box(x, 0.25, RIVER_Z - 0.55, Math.min(b, x + 10), 1.25, RIVER_Z - 0.45, { color: 0x3a4250, top: true });
+  for (const [a, b] of spans(-340, 236)) for (let x = a; x < b - 0.5; x += 10) B.get('metal', x, RIVER_Z).box(x, 0.25, RIVER_Z - 0.55, Math.min(b, x + 10), 1.25, RIVER_Z - 0.45, { color: 0x3a4250, top: true });
   dyn.rentTags = []; dyn.docks = new THREE.Group(); city.add(dyn.docks);
 
   for (const [x, z] of [...Object.values(CITIZEN_SPOTS), ...CARD_SPOTS]) colliders.push({ x0: x - 1.2, x1: x + 1.2, z0: z - 1.2, z1: z + 1.2, y0: -5, h: 0.1 }); // keep furniture clear (collider sits below ground)
@@ -711,7 +796,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
   for (let a = 0; a < 12; a++) { const ang = (a / 12) * Math.PI * 2 + 0.26; lamps.push([Math.cos(ang) * 20.6, Math.sin(ang) * 20.6, -ang + Math.PI / 2 + Math.PI]); if (a % 3 === 1) benches.push([Math.cos(ang) * 13, Math.sin(ang) * 13, -ang - Math.PI / 2]); }
   for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; if (Math.abs(Math.sin(ang * 2)) > 0.35) trees.push([Math.cos(ang) * 18, Math.sin(ang) * 18]); }
   trees.push(...extraTrees); benches.push(...extraBenches);
-  for (let x = -208; x < 230; x += 16) { if (BRIDGES.some((bx) => Math.abs(x - bx) < BW + 2) || BRIDGES.some((bx) => Math.abs(x + 8 - bx) < BW + 1)) continue; benches.push([x, RIVER_Z - 2, Math.PI]); lamps.push([x + 8, RIVER_Z - 1.2, Math.PI]); }
+  for (let x = -328; x < 230; x += 16) { if (BRIDGES.some((bx) => Math.abs(x - bx) < BW + 2) || BRIDGES.some((bx) => Math.abs(x + 8 - bx) < BW + 1)) continue; benches.push([x, RIVER_Z - 2, Math.PI]); lamps.push([x + 8, RIVER_Z - 1.2, Math.PI]); }
   lamps.push(...extraLamps);
   for (const [ix, iz] of intersections()) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = ix + sx * (HALF + 0.6), pz = iz + sz * (HALF + 0.6); if (onRoadAt(px, pz)) continue; tls.push([px, pz, Math.atan2(-sx, -sz)]); bollards.push([ix + sx * (HALF + 0.5), iz + sz * (SW_OUT + 0.4)], [ix + sx * (SW_OUT + 0.4), iz + sz * (HALF + 0.5)]); }
   function onRoadAt(x: number, z: number) { return x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || (z > 72 && !(z > RIVER_S && x > SOUTH.x0 && x < SOUTH.x1 && z < SOUTH.z1)) || (x > BWX.x0 - 1 && z > BWX.z0 && z < BWX.z1); }
@@ -781,6 +866,8 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     if (cam) for (const o of details) { const p = o.position; const far = Math.hypot(p.x - cam.x, p.z - cam.z) > 95; if (o.userData.lodHidden !== far) { o.userData.lodHidden = far; o.visible = !far && o.userData.wantVisible !== false; } }
     wn.offset.set(t * 0.012, t * 0.008);
     dyn.bars.forEach((b: any, i: number) => { b.h += (b.target - b.h) * Math.min(1, dt * 2); dyn.barMesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.6, b.z), new THREE.Quaternion(), new THREE.Vector3(1, b.h, 1))); }); dyn.barMesh.instanceMatrix.needsUpdate = true;
+    if (dyn.dome) dyn.dome.rotation.y = t * 0.04;
+    if (dyn.clock) { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60, h = (d.getHours() % 12) + m / 60; for (const q of dyn.clock.hands) { q.m.rotation.z = -(m / 60) * Math.PI * 2; q.h.rotation.z = -(h / 12) * Math.PI * 2; } dyn.clock.faceMat.emissiveIntensity = night * 0.9; }
     dyn.ticker?.(t); if (dyn.halo) dyn.halo.rotation.z = t * 0.25; if (dyn.arena) dyn.arena.lightMat.emissiveIntensity = 0.2 + night * 2.2;
     if (dyn.wheel) { const w = dyn.wheel, ang = t * 0.035; w.wheel.rotation.z = ang; for (const c of w.cabins) c.rotation.z = -ang; w.cabinMat.emissiveIntensity = night * 0.9; }
     if (dyn.cinemaSign) (dyn.cinemaSign.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35 + night * 1.2;
