@@ -76,7 +76,7 @@ function drawMap(cv, opts = {}) {
     const cz = World.citizens[c.id]; if (cz) { g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[c.difficulty]; g.beginPath(); g.arc(mx(cz.pos[0]), mz(cz.pos[1]), opts.big ? 7 : 5.5, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 2; g.stroke(); }
     if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
   });
-  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190, harbour: 186, riverside: -60, tech: -150 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28, harbour: -140, riverside: 196, tech: -214 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); });  g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); g.fillStyle = '#ffd1a0'; g.fillText('Arena', mx(101), mz(178)); g.fillText('Stock Exchange', mx(-90), mz(-146)); g.fillText('AI Lab', mx(-30), mz(-208)); }
+  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190, harbour: 186, riverside: -60, tech: -150 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28, harbour: -140, riverside: 196, tech: -214 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); });  g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); g.fillStyle = '#7fe3d8'; g.fillText('Surf Park', mx(175), mz(-206)); g.fillStyle = '#ffd1a0'; g.fillText('Arena', mx(101), mz(178)); g.fillText('Stock Exchange', mx(-90), mz(-146)); g.fillText('AI Lab', mx(-30), mz(-208)); }
   const p = World.player; if (p) { const X = mx(p.position.x), Y = mz(p.position.z), a = -World.S.yaw; g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); }
   return { ix: (px) => X0 + (px - ox) / s, iz: (py) => Z0 + (py - oz) / s };
 }
@@ -501,6 +501,112 @@ function showRaceResult(r, isBest, prev) {
   plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.signal}` }), 'this lap'), B ? h('span', {}, h('i', { style: `background:${COL.muted}` }), isBest ? 'your previous best' : 'your best lap') : ''));
 }
 
+/* ---- Surf Park (World.surf, src/world/surf.ts and surfphys.ts) ---- */
+const fmtU = (v) => Math.round(v).toLocaleString('en-GB');
+const SURF_MEDALS = [['Gold', 18], ['Silver', 20.5], ['Bronze', 25]];
+const surfMedal = (t) => (SURF_MEDALS.find(([, lim]) => t <= lim) || [null])[0];
+const SURF_LESSONS = {
+  start: () => ({ k: 'Surf School · 1 of 6', t: 'Wish direction', b: 'W, A, S and D choose a <b>wish direction</b> relative to where you look; the engine then pushes you towards it. Walk off the platform. The key at the bottom of the screen is the one that presses you into the ramp below you: <b>hold it before you land</b>. Assist (G) aims the camera for you; turn it off to aim with the mouse, as in Counter-Strike.' }),
+  ramp: (l) => ({ k: 'Surf School · 2 of 6', t: 'The 0.7 rule', b: `This face is ${l.deg.toFixed(0)}° steep: its normal has height <code>n.y = ${l.ny.toFixed(2)}</code>. The engine only calls a surface ground if <code>n.y &gt; 0.7</code> (flatter than 45.6°). So on a surf ramp you are, physically, <b>in the air</b>: no friction and no jumping, and gravity slides you along the face. Holding the key into the face is an air push that stops you sliding off.` }),
+  clip: (l) => ({ k: 'Surf School · 3 of 6', t: 'Landing: ClipVelocity', b: `You touched down at ${fmtU(l.before)} u/s and kept ${fmtU(l.after)} u/s (${Math.round((l.after / l.before) * 100)}%). Hitting a surface removes only the part of your velocity that points into it: <code>v ← v − n (v · n)</code>. A glancing landing, lined up with the ramp, keeps almost everything; that is why surfers land as smoothly as they can.` }),
+  switch: (l) => ({ k: 'Surf School · 4 of 6', t: 'Switch sides', b: `The ramp under you now faces the other way, so the key flipped to <b>${l.key}</b>. Pressing into a face is a 30 u/s air push (AirAccelerate caps the wish speed at 30 in the air), and only the key towards the ramp does it.` }),
+  booster: () => ({ k: 'Surf School · 5 of 6', t: 'Booster: trigger_push', b: 'Inside the orange box the map adds velocity every tick you are in it: forward up to 2,830 u/s and a lift upwards. Maps use boosters to launch a stage at speed. Ride the big ramp below you to the finish.' }),
+  cap: (l) => ({ k: 'Surf School · 6 of 6', t: 'sv_maxvelocity is per axis', b: `Your speed along the x axis just hit the limit of 3,500 u/s, yet you are doing <b>${fmtU(l.total)} u/s</b>. The engine clamps <i>each axis</i> separately, so moving diagonally lets the total pass the limit: up to √2 × 3,500 ≈ 4,950 u/s on the flat, and √3 × 3,500 ≈ 6,060 u/s if you are falling too.` }),
+};
+function setupSurf(coarse) {
+  const sp = World.surf; if (!sp) return;
+  SAVE.surf = SAVE.surf || { best: null, runs: [], lessons: [], lens: true }; if (SAVE.surf.best) sp.best = SAVE.surf.best;
+  const hud = $('#surfHud'), pr = $('#surfPrompt'), key = $('#surfKey'), lens = $('#surfLens'), les = $('#surfLesson'), btns = $('#surfBtns'), cv = $('#surfLensCv'), g = cv.getContext('2d');
+  let lessonT = 0, lensAcc = 0;
+  sp.onLesson = (l) => {
+    if (SAVE.surf.lessons.includes(l.id) && l.id !== 'start') return;
+    const c = SURF_LESSONS[l.id](l); $('#surfLessonK').textContent = c.k; $('#surfLessonT').textContent = c.t; $('#surfLessonB').innerHTML = c.b;
+    les.hidden = false; les.style.animation = 'none'; void les.offsetWidth; les.style.animation = ''; lessonT = l.id === 'start' ? 16 : 13;
+    if (!SAVE.surf.lessons.includes(l.id)) { SAVE.surf.lessons.push(l.id); persist(); }
+  };
+  sp.onFinish = (r, isBest, prev) => {
+    SAVE.surf.runs = [...(SAVE.surf.runs || []), { t: r.time, d: todayKey(), a: r.assist }].slice(-40); if (isBest) SAVE.surf.best = r; persist();
+    setTimeout(() => showSurfResult(r, isBest, prev), 700);
+  };
+  World.frameHooks.push((dt) => {
+    const on = OV.hidden, act = sp.active; document.body.classList.toggle('surfing', act);
+    pr.hidden = !(on && World.nearPortal); if (coarse && !pr.hidden) { $('#talk').hidden = false; $('#talk').textContent = 'Surf'; }
+    if (!pr.hidden) $('#surfWhat').textContent = sp.best ? `Ride the ramps above Tech Park · your best ${fmtLap(sp.best.time)}` : 'Ride the ramps above Tech Park · 3 stages';
+    hud.hidden = !(on && act); key.hidden = hud.hidden || sp.state === 'done'; lens.hidden = hud.hidden || !SAVE.surf.lens; btns.hidden = !(coarse && act && on);
+    if (lessonT > 0) { lessonT -= dt; if (lessonT <= 0 || !act) les.hidden = true; } if (!act) les.hidden = true;
+    if (!act || !on) return;
+    const st = sp.state, names = sp.course.stages;
+    $('#surfStage').textContent = st === 'done' ? 'Surf Park · finished' : `Surf Park · stage ${Math.min(sp.stage + 1, 3)} of 3 · ${names[Math.min(sp.stage, 2)]}${sp.assist ? '' : ' · assist off'}`;
+    $('#surfTime').textContent = fmtLap(sp.t);
+    const u = sp.speedU, sv = $('#surfSpeed'); sv.textContent = fmtU(u) + ' u/s'; sv.classList.toggle('capped', sp.s.clamped[0] || sp.s.clamped[2]);
+    $('#surfBest').textContent = sp.best ? 'best ' + fmtLap(sp.best.time) : `${(u * 0.0254 * 3.6).toFixed(0)} km/h`;
+    const k = sp.key; key.classList.toggle('idle', !k);
+    $('#surfKeyK').textContent = k || (sp.s.grounded ? 'W' : '–');
+    $('#surfKeyT').textContent = k ? `Hold ${k}: press into the ramp` : sp.s.grounded ? (st === 'ready' ? 'Walk off the edge' : 'Walk') : sp.s.boosting ? 'Boosting…' : 'Let go: you are flying';
+    if (sp.message) { toast(sp.message); sp.message = ''; }
+    if ((lensAcc += dt) > 0.08 && !lens.hidden) { lensAcc = 0; drawSurfLens(g, cv, sp); }
+  });
+  $('#surfCp').onclick = () => World.surfRespawn(); $('#surfOut').onclick = () => leaveSurf();
+}
+async function enterSurf() {
+  const fade = $('#fade'), slow = !World.S.reduceMotion; fade.classList.add('on'); if (slow) await new Promise((r) => setTimeout(r, 350));
+  World.surfEnter(); if (slow) await new Promise((r) => setTimeout(r, 150)); fade.classList.remove('on');
+}
+async function leaveSurf() {
+  const fade = $('#fade'), slow = !World.S.reduceMotion; fade.classList.add('on'); if (slow) await new Promise((r) => setTimeout(r, 300));
+  World.surfLeave(); if (slow) await new Promise((r) => setTimeout(r, 120)); fade.classList.remove('on'); toast('Back in Tech Park');
+}
+/** The physics lens: your velocity and wish direction seen from above (the view's forward is up), and the numbers behind them. */
+function drawSurfLens(g, cv, sp) {
+  const s = sp.s, U = 0.0254, W = cv.width, H = cv.height, cx = W * 0.3, cy = H * 0.55, yaw = sp.aimYaw;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const scr = (x, z) => [x * rx + z * rz, -(x * fx + z * fz)];
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 110, 0, 7); g.stroke(); g.beginPath(); g.moveTo(cx, cy - 120); g.lineTo(cx, cy + 120); g.moveTo(cx - 120, cy); g.lineTo(cx + 120, cy); g.stroke();
+  const arrow = (dx, dy, col, w) => { const l = Math.hypot(dx, dy); if (l < 2) return; g.strokeStyle = g.fillStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + dx, cy + dy); g.stroke(); const a = Math.atan2(dy, dx); g.beginPath(); g.moveTo(cx + dx, cy + dy); g.lineTo(cx + dx - 16 * Math.cos(a - 0.45), cy + dy - 16 * Math.sin(a - 0.45)); g.lineTo(cx + dx - 16 * Math.cos(a + 0.45), cy + dy - 16 * Math.sin(a + 0.45)); g.closePath(); g.fill(); };
+  const hv = Math.hypot(s.v.x, s.v.z), vl = Math.min(110, (hv / U) / 32);
+  if (s.contact && s.onRamp) { const n = s.contact.n, [a, b] = scr(n.x, n.z), l = Math.hypot(a, b) || 1; arrow((a / l) * 60, (b / l) * 60, '#2ec4b6', 3); }
+  if (hv > 0.05) { const [a, b] = scr(s.v.x / hv, s.v.z / hv); arrow(a * vl, b * vl, '#56b4e9', 6); }
+  const wl = Math.hypot(s.wish.x, s.wish.z); if (wl > 0.1) { const [a, b] = scr(s.wish.x, s.wish.z); arrow(a * 70, b * 70, '#ffc531', 5); }
+  // per-axis bars against the 3,500 u/s cap
+  const bx = W * 0.66, bw = W * 0.3, bar = (y, v, lab) => { g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(bx, y, bw, 22); g.fillStyle = v >= 3499 ? '#ff9f43' : '#56b4e9'; g.fillRect(bx, y, bw * Math.min(1, v / 3500), 22); g.fillStyle = '#c9d3e0'; g.font = '600 20px ui-monospace, monospace'; g.fillText(lab, bx, y - 6); };
+  bar(70, Math.abs(s.v.x) / U, '|vx|'); bar(140, Math.abs(s.v.z) / U, '|vz|'); g.fillStyle = '#8a94a6'; g.font = '18px ui-monospace, monospace'; g.fillText('cap 3,500', bx, 196);
+  const vw = (s.v.x * s.wish.x + s.v.z * s.wish.z) / U, surf = s.contact ? s.contact.n.y : null;
+  $('#surfLensTxt').innerHTML = `<span style="color:#56b4e9">■</span> velocity <b>${fmtU(s.speed() / U)}</b> u/s\n<span style="color:#ffc531">■</span> wish · v · wish = <b>${wl > 0.1 ? fmtU(vw) : '–'}</b>${wl > 0.1 ? (vw >= 30 ? ' ≥ 30: no push' : ' < 30: push') : ''}\n<span style="color:#2ec4b6">■</span> ${surf == null ? 'in the air' : surf > 0.7 ? `ground: n.y ${surf.toFixed(2)} > 0.7` : `ramp: n.y ${surf.toFixed(2)} < 0.7 → air`}`;
+}
+function showSurfResult(r, isBest, prev) {
+  const runs = (SAVE.surf.runs || []).map((x) => x.t), n = runs.length, best = SAVE.surf.best, ref = isBest ? prev : best, medal = surfMedal(r.time);
+  const kept = r.landings.filter((l) => l.before > 300).map((l) => l.after / l.before), avgKept = kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 1, worst = kept.length ? Math.min(...kept) : 1;
+  const names = ['Checkpoint 1', 'Checkpoint 2', 'Finish'], rows = r.splits.map((t, i) => { const b = ref ? ref.splits[i] : null, d = b != null ? t - b : null; return h('tr', {}, h('td', {}, names[i] || ''), h('td', {}, fmtLap(t)), h('td', {}, b != null ? fmtLap(b) : '–'), h('td', { class: d == null ? '' : d > 0 ? 'up' : 'down' }, d == null ? '' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2))); });
+  const faces = World.surf.course.solids.filter((q) => q.kind === 'ramp').flatMap((q) => q.planes.slice(0, 2).map((pl) => pl.n.y)), nyLo = Math.min(...faces), nyHi = Math.max(...faces);
+  const plotBox = h('div', { class: 'card' });
+  const card = (t, html) => h('div', { class: 'card' }, h('h3', {}, t), h('p', { html }));
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'surfT' },
+    h('div', { class: 'case-no' }, `SURF PARK · RUN ${n}${r.assist ? '' : ' · NO ASSIST'}`),
+    h('h1', { id: 'surfT' }, fmtLap(r.time), ' ', medal ? h('span', { class: 'pill free' }, medal) : '', ' ', isBest ? h('span', { class: 'pill free' }, n > 1 ? 'New personal best' : 'First run') : h('span', { class: 'pill soon' }, `+${(r.time - best.time).toFixed(2)} s on your best`)),
+    h('div', { class: 'race-grid' }, stat('Top speed', fmtU(r.top) + ' u/s'), stat('In km/h', Math.round(r.top * 0.0254 * 3.6)), stat('Speed kept on landing', Math.round(avgKept * 100) + '%'), stat('Respawns', r.respawns)),
+    h('div', { class: 'eyebrow' }, 'Speed through the run'), plotBox,
+    h('div', { class: 'eyebrow' }, 'What the maths did on this run'),
+    h('div', { class: 'surf-math' },
+      card('The 0.7 rule', `Every ramp face here has a normal with <code>n.y</code> between ${nyLo.toFixed(2)} and ${nyHi.toFixed(2)}, below the 0.7 that counts as ground. So you rode the whole course <b>in the air</b>: no friction ever slowed you, and only gravity and your air pushes changed your speed.`),
+      card('ClipVelocity', `You touched a ramp ${kept.length} time${kept.length === 1 ? '' : 's'} at speed and kept <b>${Math.round(avgKept * 100)}%</b> of your speed on average (worst ${Math.round(worst * 100)}%). Each touch removes the component into the surface, <code>v · n</code>: line up with the ramp and you lose almost nothing.`),
+      card('The 30 u/s air budget', `AirAccelerate only adds speed while <code>v · wish &lt; 30</code> u/s. Holding the key into a ramp keeps that dot product low, so the push never stops and holds you on the face. ${r.airGain > 30 ? `In open air you also gained ${fmtU(r.airGain)} u/s by strafing.` : 'With assist off, turning the mouse as you strafe in open air builds speed the same way.'}`),
+      card('sv_maxvelocity, per axis', `Your speed along one axis peaked at <b>${fmtU(r.axisTop)}</b> u/s (the cap is 3,500), but your top speed was <b>${fmtU(r.top)}</b> u/s. The clamp works on x, y and z separately, so a diagonal can reach √2 × 3,500 ≈ 4,950 u/s. It is the gap between the L∞ norm (the biggest component) and the L2 norm (the length).`)),
+    h('div', { class: 'eyebrow' }, 'Split times'), h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This run'), h('th', {}, isBest ? 'Previous best' : 'Best'), h('th', {}, 'Δ'))), h('tbody', {}, rows)),
+    note('', `Medals: gold under ${SURF_MEDALS[0][1]} s, silver under ${SURF_MEDALS[1][1]} s, bronze under ${SURF_MEDALS[2][1]} s. ${r.assist ? 'Try it with assist off (G) to aim with the mouse yourself.' : 'You did this without assist. Respect.'}`),
+    h('div', { class: 'controls' }, h('button', { class: 'btn primary', type: 'button', id: 'surfAgain', onclick: () => { closeOverlay(); World.surfRestart(); } }, 'Surf again'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', id: 'surfStay', onclick: closeOverlay }, 'Look around'), h('button', { class: 'btn', type: 'button', id: 'surfHome', onclick: () => { closeOverlay(); leaveSurf(); } }, 'Back to the city')));
+  openOverlay(m, true);
+  const S = r.samples, maxT = Math.max(r.time, ref ? ref.time : 0), maxV = Math.max(4000, ...S.map((q) => q[1]));
+  const plot = Plot(plotBox, { height: 200, x: [0, Math.ceil(maxT)], y: [0, Math.ceil(maxV / 500) * 500], xlabel: 'Time into the run (s)', ylabel: 'Speed (u/s)', xfmt: (v) => Math.round(v), yfmt: (v) => fmtU(v) });
+  plot.draw((p) => {
+    p.line([0, maxT], [3500, 3500], '#ff9f43', 1.4, [6, 4]); p.text('sv_maxvelocity 3,500 (per axis)', p.sx(0.4), p.sy(3500) - 9, '#ff9f43', 'left', '600 11px "Public Sans", sans-serif');
+    r.splits.slice(0, -1).forEach((t) => p.vline(t, COL.muted, ''));
+    if (ref) p.line(ref.samples.map((q) => q[0]), ref.samples.map((q) => q[1]), COL.muted, 1.6, [5, 4]);
+    p.line(S.map((q) => q[0]), S.map((q) => Math.max(q[2], q[3])), '#56b4e9', 1.6); p.line(S.map((q) => q[0]), S.map((q) => q[1]), '#2ec4b6', 2.6);
+  });
+  plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#2ec4b6' }), 'speed'), h('span', {}, h('i', { style: 'background:#56b4e9' }), 'largest axis, max(|vx|, |vz|)'), ref ? h('span', {}, h('i', { style: `background:${COL.muted}` }), isBest ? 'previous best' : 'your best') : ''));
+}
+
 /* ---- Doors ---- */
 let doorBusy = false;
 async function goThroughDoor() {
@@ -528,7 +634,7 @@ async function boot() {
   });
   const coarse = matchMedia('(pointer: coarse)').matches;
   if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
-  $('#talk').onclick = () => { if (World.field && World.field.near >= 0) World.fieldInteract(); else if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); };
+  $('#talk').onclick = () => { if (World.field && World.field.near >= 0) World.fieldInteract(); else if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); else if (World.nearPortal) enterSurf(); };
   // field work: its E prompt, the batch button and the way back to the case file
   $('#fieldBatch').onclick = () => { if (!World.fieldPlayBatch()) toast('Stand in front of the claw machine to play'); };
   $('#fieldCase').onclick = () => { if (RUN) { $('#fieldHud').hidden = true; renderCase(); } };
@@ -566,6 +672,8 @@ async function boot() {
     if (e.code === 'KeyE' && World.field && World.field.near >= 0) World.fieldInteract();
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
+    else if (e.code === 'KeyE' && !e.repeat && World.nearPortal) enterSurf();
+    if (World.surf?.active && !e.repeat) { if (e.code === 'KeyR') World.surfRespawn(); if (e.code === 'KeyT') World.surfRestart(); if (e.code === 'KeyX') leaveSurf(); if (e.code === 'KeyL') { SAVE.surf.lens = !SAVE.surf.lens; persist(); } if (e.code === 'KeyG') { World.surf.assist = !World.surf.assist; toast(World.surf.assist ? 'Assist on: the camera aims for you' : 'Assist off: aim with the mouse (or ← →)'); } }
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
@@ -573,7 +681,7 @@ async function boot() {
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse);
+  setupRace(coarse); setupSurf(coarse);
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
