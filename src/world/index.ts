@@ -527,9 +527,9 @@ function applyConsequence(caseId: string, st: any) {
     // the telescope points where the player predicted; the asteroid shows up where it really is
     const o = D.domeAt, pred = st.mine?.numeric ?? st.pred ?? st.truthT, miss = Math.abs(pred - st.truthT), found = miss <= st.fov;
     D.gaussSky?.forEach((x: THREE.Sprite) => { x.material.map?.dispose(); x.removeFromParent(); });
-    const at = skyDot('#3fd69a', found ? 'Found: Datapolis-1' : `Datapolis-1 · missed by ${miss.toFixed(1)}°`, 3); at.position.copy(skyPoint(st.truthT, st.betaT, st.lamRef, o.x, o.z));
-    const aim = skyDot('#ffc531', 'Your prediction', 2.6); aim.position.copy(skyPoint(pred, st.betaT, st.lamRef, o.x, o.z)).add(new THREE.Vector3(0, -2.5, 0));
-    const track = st.nights.map((n: any) => { const d = skyDot('#cfe3ff', '', 1.6); d.position.copy(skyPoint(n.lam, n.beta, st.lamRef, o.x, o.z)); return d; });
+    const at = skyDot('#3fd69a', found ? 'Found: Datapolis-1' : `Datapolis-1 · missed by ${miss.toFixed(1)}°`, 6.5); at.position.copy(skyPoint(st.truthT, st.betaT, st.lamRef, o.x, o.z));
+    const aim = skyDot('#ffc531', 'Your prediction', 5.5); aim.position.copy(skyPoint(pred, st.betaT, st.lamRef, o.x, o.z)).add(new THREE.Vector3(0, -5, 0));
+    const track = st.nights.map((n: any) => { const d = skyDot('#cfe3ff', '', 3); d.position.copy(skyPoint(n.lam, n.beta, st.lamRef, o.x, o.z)); return d; });
     D.gaussSky = [at, aim, ...track]; D.gaussSky.forEach((x: THREE.Sprite) => R.scene.add(x)); D.domeAim = aim.position.clone();
   }
   if (caseId === 'boot') { D.stalls.forEach((s: THREE.Group) => { s.userData.wantVisible = true; s.visible = !s.userData.lodHidden; }); D.lanterns.visible = true; }

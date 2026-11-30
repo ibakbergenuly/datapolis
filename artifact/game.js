@@ -31312,7 +31312,7 @@ var ib = class {
 			t.aim(tb(e.lam, e.beta, this.st.lamRef, t.x, t.z)), this.goT = 0, this.host.sfx.click();
 		}
 		if (this.goT < 0 || (this.goT += e, this.goT < n)) return;
-		let r = this.st.nights[this.count], i = nb("#cfe3ff", `day ${r.t}`);
+		let r = this.st.nights[this.count], i = nb("#cfe3ff", `day ${r.t}`, 4);
 		i.position.copy(tb(r.lam, r.beta, this.st.lamRef, t.x, t.z)), this.host.scene.add(i), this.stars.push(i), this.goT = -1, this.queue = Math.max(0, this.queue - 1), this.count++, this.host.sfx.collect(), this.on.progress({
 			count: this.count,
 			total: this.total,
@@ -33170,14 +33170,14 @@ function PS(e, t) {
 		r.gaussSky?.forEach((e) => {
 			e.material.map?.dispose(), e.removeFromParent();
 		});
-		let o = nb("#3fd69a", a ? "Found: Datapolis-1" : `Datapolis-1 · missed by ${i.toFixed(1)}°`, 3);
+		let o = nb("#3fd69a", a ? "Found: Datapolis-1" : `Datapolis-1 · missed by ${i.toFixed(1)}°`, 6.5);
 		o.position.copy(tb(t.truthT, t.betaT, t.lamRef, e.x, e.z));
-		let s = nb("#ffc531", "Your prediction", 2.6);
-		s.position.copy(tb(n, t.betaT, t.lamRef, e.x, e.z)).add(new N(0, -2.5, 0)), r.gaussSky = [
+		let s = nb("#ffc531", "Your prediction", 5.5);
+		s.position.copy(tb(n, t.betaT, t.lamRef, e.x, e.z)).add(new N(0, -5, 0)), r.gaussSky = [
 			o,
 			s,
 			...t.nights.map((n) => {
-				let r = nb("#cfe3ff", "", 1.6);
+				let r = nb("#cfe3ff", "", 3);
 				return r.position.copy(tb(n.lam, n.beta, t.lamRef, e.x, e.z)), r;
 			})
 		], r.gaussSky.forEach((e) => Bb.scene.add(e)), r.domeAim = s.position.clone();
@@ -36040,7 +36040,7 @@ QS.push({
 		"Choose a model by forecasting, then say where to point the telescope"
 	],
 	gen(e) {
-		let t = e.uniform(38, 58), n = e.uniform(.2, .3), r = -e.uniform(.003, .006), i = e.uniform(1e-5, 2e-5) * (e.uniform() < .5 ? 1 : -1), a = .02, o = e.uniform(2.2, 3.8), s = -e.uniform(.01, .03), c = (e) => t + n * e + .5 * r * e * e + i * e ** 3 / 6, l = (e) => o + s * e, u = [0, 21], d = Array.from({ length: 20 }, (e, t) => t + 1);
+		let t = e.uniform(38, 58), n = e.uniform(.2, .3), r = -e.uniform(.003, .006), i = e.uniform(1e-5, 2e-5) * (e.uniform() < .5 ? 1 : -1), a = .015, o = e.uniform(2.2, 3.8), s = -e.uniform(.01, .03), c = (e) => t + n * e + .5 * r * e * e + i * e ** 3 / 6, l = (e) => o + s * e, u = [0, 21], d = Array.from({ length: 20 }, (e, t) => t + 1);
 		for (; u.length < 10;) u.push(d.splice(e.int(0, d.length - 1), 1)[0]);
 		u.sort((e, t) => e - t);
 		let f = u.map((t) => ({
@@ -36149,32 +36149,32 @@ QS.push({
 					yfmt: (e) => e.toFixed(1)
 				}), s = Y("div", {});
 				e.append(s);
-				let c = KS(s, {
+				let c = Math.max(.06, ...a.res.map(Math.abs)) * 1.35, l = KS(s, {
 					height: 140,
 					x: [-1, 22],
-					y: [-.25, .25],
+					y: [-c, c],
 					xlabel: "Day",
 					ylabel: "Residual (°)",
 					yfmt: (e) => e.toFixed(2)
-				}), l = !1, u = Y("button", {
+				}), u = !1, d = Y("button", {
 					class: "btn primary",
 					type: "button",
 					id: "fitLine"
-				}, "Fit a straight line"), d = Y("div", { class: "stats" }), f = () => {
+				}, "Fit a straight line"), f = Y("div", { class: "stats" }), p = () => {
 					o.draw((e) => {
-						e.dots(r.map((e, t) => [e, i[t]]), Z.c1, 4), l && e.line([-1, 22], [a.f(-1), a.f(22)], Z.signal, 2);
-					}), c.draw((e, t) => {
-						e.line([-1, 22], [0, 0], Z.muted, 1), l && (r.forEach((n, r) => {
+						e.dots(r.map((e, t) => [e, i[t]]), Z.c1, 4), u && e.line([-1, 22], [a.f(-1), a.f(22)], Z.signal, 2);
+					}), l.draw((e, t) => {
+						e.line([-1, 22], [0, 0], Z.muted, 1), u && (r.forEach((n, r) => {
 							t.strokeStyle = Z.c2, t.lineWidth = 2, t.beginPath(), t.moveTo(e.sx(n), e.sy(0)), t.lineTo(e.sx(n), e.sy(a.res[r])), t.stroke();
 						}), e.dots(r.map((e, t) => [e, a.res[t]]), Z.c2, 4));
 					});
 				};
-				u.onclick = () => {
-					l = !0, u.disabled = !0, n.lin = {
+				d.onclick = () => {
+					u = !0, d.disabled = !0, n.lin = {
 						b: a.b,
 						s: a.s
-					}, f(), d.replaceChildren(XS("Speed", (a.b[1] / 10.5).toFixed(3) + "°/day"), XS("Typical residual", eC(a.s)), XS("Sum of squares", a.sse.toFixed(3))), t.done();
-				}, e.prepend(Y("div", { class: "controls" }, u), d), f();
+					}, p(), f.replaceChildren(XS("Speed", (a.b[1] / 10.5).toFixed(3) + "°/day"), XS("Typical residual", eC(a.s)), XS("Sum of squares", a.sse.toFixed(3))), t.done();
+				}, e.prepend(Y("div", { class: "controls" }, d), f), p();
 			}
 		},
 		{

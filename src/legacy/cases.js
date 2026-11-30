@@ -646,7 +646,7 @@ CASES.push({
   id: 'gauss', district: 'obs', no: 'DB-0204', title: 'The Lost Asteroid', citizen: 'Dr Leah Brandt', role: 'Director, Gauss Observatory', coat: 0x4a5a8a, skin: 0xd9b08c, difficulty: 2, minutes: 12, tier: 'free', topic: 'Least squares and extrapolation', spot: [5, 13],
   objectives: ['Record the asteroid on ten clear nights with the telescope', 'Fit its track by least squares and read the residuals', 'Choose a model by forecasting, then say where to point the telescope'],
   gen(r) {
-    const l0 = r.uniform(38, 58), v = r.uniform(0.2, 0.3), a = -r.uniform(0.003, 0.006), j = r.uniform(0.00001, 0.00002) * (r.uniform() < 0.5 ? 1 : -1), sd = 0.02, b0 = r.uniform(2.2, 3.8), w = -r.uniform(0.01, 0.03), T = 50;
+    const l0 = r.uniform(38, 58), v = r.uniform(0.2, 0.3), a = -r.uniform(0.003, 0.006), j = r.uniform(0.00001, 0.00002) * (r.uniform() < 0.5 ? 1 : -1), sd = 0.015, b0 = r.uniform(2.2, 3.8), w = -r.uniform(0.01, 0.03), T = 50;
     const lam = (t) => l0 + v * t + 0.5 * a * t * t + (j * t ** 3) / 6, bet = (t) => b0 + w * t;
     const days = [0, 21], pool = Array.from({ length: 20 }, (_, i) => i + 1); while (days.length < 10) days.push(pool.splice(r.int(0, pool.length - 1), 1)[0]); days.sort((x, y) => x - y);
     const nights = days.map((t) => ({ t, lam: +(lam(t) + r.normal(0, sd)).toFixed(3), beta: +(bet(t) + r.normal(0, sd)).toFixed(3) }));
@@ -675,7 +675,7 @@ CASES.push({
         const s = ctx.st, ts = s.nights.map((n) => n.t), ys = s.nights.map((n) => n.lam), L = lsq(ts, ys, 1);
         const lo = Math.min(...ys) - 0.4, hi = Math.max(...ys) + 0.4;
         const top = Plot(el, { height: 210, x: [-1, 22], y: [lo, hi], xlabel: 'Day', ylabel: 'Longitude (°)', yfmt: (v) => v.toFixed(1) });
-        const rb = h('div', {}); el.append(rb); const res = Plot(rb, { height: 140, x: [-1, 22], y: [-0.25, 0.25], xlabel: 'Day', ylabel: 'Residual (°)', yfmt: (v) => v.toFixed(2) });
+        const rb = h('div', {}); el.append(rb); const rmax = Math.max(0.06, ...L.res.map(Math.abs)) * 1.35; const res = Plot(rb, { height: 140, x: [-1, 22], y: [-rmax, rmax], xlabel: 'Day', ylabel: 'Residual (°)', yfmt: (v) => v.toFixed(2) });
         let shown = false; const btn = h('button', { class: 'btn primary', type: 'button', id: 'fitLine' }, 'Fit a straight line'), read = h('div', { class: 'stats' });
         const draw = () => {
           top.draw((p) => { p.dots(ts.map((t, i) => [t, ys[i]]), COL.c1, 4); if (shown) p.line([-1, 22], [L.f(-1), L.f(22)], COL.signal, 2); });

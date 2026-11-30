@@ -148,7 +148,7 @@ export class FieldWork {
     if (this.goT < 0 && this.queue > 0 && !this.finished) { const n = this.st.nights[this.count]; o.aim(skyPoint(n.lam, n.beta, this.st.lamRef, o.x, o.z)); this.goT = 0; this.host.sfx.click(); }
     if (this.goT < 0) return;
     this.goT += dt; if (this.goT < D) return;
-    const n = this.st.nights[this.count], dot = skyDot('#cfe3ff', `day ${n.t}`); dot.position.copy(skyPoint(n.lam, n.beta, this.st.lamRef, o.x, o.z)); this.host.scene.add(dot); this.stars.push(dot);
+    const n = this.st.nights[this.count], dot = skyDot('#cfe3ff', `day ${n.t}`, 4); dot.position.copy(skyPoint(n.lam, n.beta, this.st.lamRef, o.x, o.z)); this.host.scene.add(dot); this.stars.push(dot);
     this.goT = -1; this.queue = Math.max(0, this.queue - 1); this.count++; this.host.sfx.collect();
     this.on.progress({ count: this.count, total: this.total, value: n.lam, text: `Day ${n.t}: longitude ${n.lam.toFixed(2)}°` });
     if (this.finished) { this.queue = 0; setTimeout(() => this.on.done(), 900); }
