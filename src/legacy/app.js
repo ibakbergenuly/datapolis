@@ -61,22 +61,22 @@ function updateObjective() {
 
 /* ---- Map drawing (minimap + big map) ---- */
 function drawMap(cv, opts = {}) {
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height; const X0 = BOUNDS.x0 - 8, X1 = 112, Z0 = BOUNDS.z0 - 8, Z1 = 96; const s = Math.min(W / (X1 - X0), H / (Z1 - Z0)); const ox = (W - (X1 - X0) * s) / 2, oz = (H - (Z1 - Z0) * s) / 2;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; const X0 = BOUNDS.x0 - 8, X1 = BOUNDS.x1 + 10, Z0 = BOUNDS.z0 - 8, Z1 = 222; const s = Math.min(W / (X1 - X0), H / (Z1 - Z0)); const ox = (W - (X1 - X0) * s) / 2, oz = (H - (Z1 - Z0) * s) / 2;
   const mx = (x) => ox + (x - X0) * s, mz = (z) => oz + (z - Z0) * s;
   g.fillStyle = '#16233a'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#9aa58f'; g.globalAlpha = 0.25; g.fillRect(mx(BOUNDS.x0), mz(BOUNDS.z0), (BOUNDS.x1 - BOUNDS.x0) * s, (BOUNDS.z1 - BOUNDS.z0) * s); g.globalAlpha = 1;
-  g.fillStyle = '#2f6d96'; g.fillRect(mx(X0), mz(74), (X1 - X0) * s, (Z1 - 74) * s); g.fillRect(mx(BAY.x0), mz(BAY.z0), (X1 - BAY.x0) * s, (BAY.z1 - BAY.z0) * s);
+  g.fillStyle = '#2f6d96'; g.fillRect(mx(X0), mz(74), (X1 - X0) * s, 60 * s); g.fillRect(mx(BAY.x0), mz(BAY.z0), 88 * s, (BAY.z1 - BAY.z0) * s);
   HOODS.forEach((hd) => { if (hd.kind !== 'park' && hd.kind !== 'hospital') return; g.fillStyle = hd.color; g.globalAlpha = 0.8; g.fillRect(mx(hd.x0), mz(hd.z0), (hd.x1 - hd.x0) * s, (hd.z1 - hd.z0) * s); g.globalAlpha = 1; if (hd.kind === 'hospital') { g.fillStyle = '#d8312a'; const cx = mx((hd.x0 + hd.x1) / 2), cy = mz((hd.z0 + hd.z1) / 2), k = Math.max(3, 4 * s); g.fillRect(cx - 3 * k, cy - k, 6 * k, 2 * k); g.fillRect(cx - k, cy - 3 * k, 2 * k, 6 * k); } });
   g.fillStyle = '#56627a'; ROADS_H.forEach((r) => g.fillRect(mx(r.x0), mz(r.z - ROAD_W / 2), (r.x1 - r.x0) * s, ROAD_W * s)); ROADS_V.forEach((r) => g.fillRect(mx(r.x - ROAD_W / 2), mz(r.z0), ROAD_W * s, (r.z1 - r.z0) * s));
   g.fillStyle = '#d9d2c2'; g.beginPath(); g.arc(mx(0), mz(0), 21 * s, 0, 7); g.fill();
-  g.fillStyle = '#ff8a3d'; [101].forEach((x) => g.fillRect(mx(x) - 2, mz(-6), 4, 12 * s));
+
   DISTRICTS.forEach((d) => {
     const c = caseById(d.caseId), solved = SAVE.cases[d.caseId]; g.fillStyle = '#' + new THREE.Color(d.pal[0]).getHexString(); g.globalAlpha = 0.9;
     g.fillRect(mx(d.x - d.rx), mz(d.z - d.rz), d.rx * 2 * s, d.rz * 2 * s); g.globalAlpha = 1;
     const cz = World.citizens[c.id]; if (cz) { g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[c.difficulty]; g.beginPath(); g.arc(mx(cz.pos[0]), mz(cz.pos[1]), opts.big ? 7 : 5.5, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 2; g.stroke(); }
     if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
   });
-  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); }); g.fillStyle = '#ffb27a'; g.textAlign = 'right'; g.fillText('Scale & Ship · next build', mx(104), mz(-12)); g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); }
+  if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190, harbour: 186, riverside: -60 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28, harbour: -140, riverside: 196 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); });  g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); }
   const p = World.player; if (p) { const X = mx(p.position.x), Y = mz(p.position.z), a = -World.S.yaw; g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); }
   return { ix: (px) => X0 + (px - ox) / s, iz: (py) => Z0 + (py - oz) / s };
 }
@@ -419,7 +419,7 @@ function drawMinimap(cv) {
   g.fillStyle = '#1a2638'; g.fillRect(0, 0, W, W);
   g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-p.position.x, -p.position.z);
   g.fillStyle = '#2a3a50'; g.fillRect(BOUNDS.x0, BOUNDS.z0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0);
-  g.fillStyle = '#2f6d96'; g.fillRect(-440, 74, 740, 80); g.fillRect(BAY.x0, BAY.z0, 60, BAY.z1 - BAY.z0);
+  g.fillStyle = '#2f6d96'; g.fillRect(-440, 74, 800, 60); g.fillRect(82, -80, 88, 58); g.fillRect(BAY.x0, BAY.z0, 60, BAY.z1 - BAY.z0);
   HOODS.forEach((hd) => { if (hd.kind === 'park') { g.fillStyle = hd.color; g.fillRect(hd.x0, hd.z0, hd.x1 - hd.x0, hd.z1 - hd.z0); } });
   g.fillStyle = '#56627a'; ROADS_H.forEach((r) => g.fillRect(r.x0, r.z - ROAD_W / 2 - 3, r.x1 - r.x0, ROAD_W + 6)); ROADS_V.forEach((r) => g.fillRect(r.x - ROAD_W / 2 - 3, r.z0, ROAD_W + 6, r.z1 - r.z0));
   g.fillStyle = '#6b7891'; ROADS_H.forEach((r) => g.fillRect(r.x0, r.z - ROAD_W / 2, r.x1 - r.x0, ROAD_W)); ROADS_V.forEach((r) => g.fillRect(r.x - ROAD_W / 2, r.z0, ROAD_W, r.z1 - r.z0));

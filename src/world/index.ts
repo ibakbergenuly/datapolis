@@ -13,6 +13,7 @@ import { loadPeople, loadWorkAnims, Person, Crowd, CrowdHandle, randomPersonLook
 import { Audio } from './audio';
 import { loadCityKit, type CityKit } from './citykit';
 import { loadNature, type NatureKit } from './nature';
+import { loadTexKit, type TexKit } from './kits';
 import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
 import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -49,6 +50,7 @@ let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: num
 let takenModel = '', playerChoice = 'analyst';
 /** Furniture: the Bureau office (walk-in) and the plaza's café terraces. */
 let furnKit: FurnitureKit | null = null, office: Interior | null = null, indoors = false, nearDoor: 'enter' | 'exit' | null = null, outdoorDist = 10; const extraSeats: any[][] = [], extraStand: [number, number, number, State][] = [];
+let texKits: { suburban?: TexKit | null; industrial?: TexKit | null; roads?: TexKit | null } = {};
 let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null, natureKit: NatureKit | null = null, citizenLib: CitizenLib | null = null;
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
@@ -65,7 +67,9 @@ async function prepare() {
   const kit = loadCityKit(document.baseURI).then((k) => { citykit = k; }).catch((e) => console.warn('citykit.glb did not load; using code-built buildings only.', e));
   const furn = loadFurniture(document.baseURI).then((k) => { furnKit = k; }).catch((e) => console.warn('furniture.glb did not load; no office interior or terraces.', e));
   const nat = loadNature(document.baseURI).then((k) => { natureKit = k; }).catch((e) => console.warn('nature.glb did not load; using code-built trees.', e));
-  await Promise.all([Physics.load(), people, vehicles, kit, furn, nat]);
+  // v0.12: textured Kenney kits for Westbrook's houses, Harbour Works and street props (each optional)
+  const tk = Promise.all((['suburban', 'industrial', 'roadkit'] as const).map((n) => loadTexKit(document.baseURI, n).then((k) => { texKits[n === 'roadkit' ? 'roads' : n] = k; }).catch((e) => console.warn(n + '.glb did not load.', e))));
+  await Promise.all([Physics.load(), people, vehicles, kit, furn, nat, tk]);
 }
 /** Random passer-by: the real model when available. */
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
@@ -76,7 +80,7 @@ const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f'
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   R = new Renderer(canvas, S.quality);
   const r = DS.rng(20261128);
-  city = buildCity(R.scene, r, citykit, natureKit);
+  city = buildCity(R.scene, r, citykit, natureKit, texKits);
   phys = new Physics(); phys.addGround(); phys.addBoxes(city.colliders);
   phys.addPlayer(-4, 14);
   rig = new CameraRig(R.camera, phys);

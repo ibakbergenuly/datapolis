@@ -10,14 +10,22 @@ export const DISTRICTS: District[] = [
 ];
 // v0.8: the city grows west (Westbrook, the park, the hospital) and north (the university and Northgate).
 // The original city (CORE) is unchanged; the new streets continue its grid.
-export const ROADS_H = [{ z: -50, x0: -224, x1: 82 }, { z: 0, x0: -224, x1: 104 }, { z: 50, x0: -224, x1: 104 }, { z: -116, x0: -224, x1: 104 }];
-export const ROADS_V = [{ x: -60, z0: -164, z1: 72 }, { x: 0, z0: -164, z1: 72 }, { x: 60, z0: -164, z1: 72 }, { x: -120, z0: -164, z1: 72 }, { x: -180, z0: -164, z1: 72 }];
+// v0.12: east to Harbour Works (past the bay, through the old construction gate) and south over two bridges to Riverside.
+export const ROADS_H = [{ z: -50, x0: -224, x1: 82 }, { z: 0, x0: -224, x1: 236 }, { z: 50, x0: -224, x1: 236 }, { z: -116, x0: -224, x1: 236 }, { z: 172, x0: -150, x1: 40 }];
+export const ROADS_V = [{ x: -60, z0: -164, z1: 72 }, { x: 0, z0: -164, z1: 214 }, { x: 60, z0: -164, z1: 72 }, { x: -120, z0: -164, z1: 214 }, { x: -180, z0: -164, z1: 72 },
+  { x: 150, z0: -164, z1: -88 }, { x: 200, z0: -164, z1: 72 }];
 export const ROAD_W = 9;
 export const SIDEWALK = 3.2;
 export const CORE = { x0: -104, x1: 104, z0: -104, z1: 71 };
-export const BOUNDS = { x0: -224, x1: 104, z0: -164, z1: 71 };
+export const BOUNDS = { x0: -224, x1: 236, z0: -164, z1: 71 };
 export const BAY = { x0: 82, x1: 130, z0: -80, z1: -22 };
+/** The water of the bay reaches further east than BAY (which places the pier and the arcade). */
+export const BAY_WATER = { x0: 82, x1: 170, z0: -80, z1: -22 };
 export const RIVER_Z = 74;
+/** The river runs from RIVER_Z to RIVER_S; Riverside is the new south bank beyond it, reached by two bridges. */
+export const RIVER_S = 134;
+export const SOUTH = { x0: -150, x1: 40, z0: 136, z1: 214 };
+export const BRIDGES = [0, -120];
 
 /** Is a rectangle on a road or its pavement (with margin m)? */
 export function onRoad(x0: number, x1: number, z0: number, z1: number, m = 1.5): boolean {
@@ -35,8 +43,10 @@ export function nearestDistrict(x: number, z: number): [District, number] {
   return [b, bd];
 }
 /** Neighbourhoods of the new parts of the city (no cases yet). First match wins. */
-export type Hood = { id: string; name: string; kind: 'homes' | 'campus' | 'towers' | 'park' | 'hospital'; x0: number; x1: number; z0: number; z1: number; color: string };
+export type Hood = { id: string; name: string; kind: 'homes' | 'campus' | 'towers' | 'park' | 'hospital' | 'industrial' | 'riverside'; x0: number; x1: number; z0: number; z1: number; color: string };
 export const HOODS: Hood[] = [
+  { id: 'harbour', name: 'Harbour Works', kind: 'industrial', x0: 104, x1: 236, z0: -164, z1: 72, color: '#8a7a66' },
+  { id: 'riverside', name: 'Riverside', kind: 'riverside', x0: -150, x1: 40, z0: 134, z1: 214, color: '#d98c6a' },
   { id: 'park', name: 'Westfield Park', kind: 'park', x0: -172.3, x1: -127.7, z0: -108.3, z1: -57.7, color: '#4f8a4a' },
   { id: 'hospital', name: 'City Hospital', kind: 'hospital', x0: -172.3, x1: -127.7, z0: -42.3, z1: -7.7, color: '#d9dde3' },
   { id: 'uni', name: 'University Quarter', kind: 'campus', x0: -104, x1: 60, z0: -164, z1: -104, color: '#b9a57e' },

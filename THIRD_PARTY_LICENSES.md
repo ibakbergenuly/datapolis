@@ -14,7 +14,7 @@
 | Universal Base Characters (Standard, free) | Quaternius, quaternius.com | CC0 1.0 (public domain) | Man and woman models, six hairstyles, eyebrows, eyes, textures: `public/people.glb` |
 | Universal Animation Library (Standard, free) | Quaternius, quaternius.com | CC0 1.0 (public domain) | Animation clips in `public/people.glb` |
 | City Kit (Commercial) | Kenney, kenney.nl | CC0 1.0 (public domain) | Buildings: `public/citykit.glb` |
-| City Kit (Suburban), City Kit (Industrial), City Kit (Roads) | Kenney, kenney.nl | CC0 1.0 (public domain) | Source files in `assets-src/city/`; not yet used in the game |
+| City Kit (Suburban), City Kit (Industrial), City Kit (Roads) | Kenney, kenney.nl | CC0 1.0 (public domain) | Source files in `assets-src/city/`; built into `public/suburban.glb`, `industrial.glb` and `roadkit.glb` (Westbrook houses, Harbour Works, street props) |
 | Nature Kit | Kenney, kenney.nl | CC0 1.0 (public domain) | Source files in `assets-src/nature/`; 23 trees and plants are built into `public/nature.glb` by `scripts/build-nature-kit.mjs` (street and park trees) |
 | Essentials Series (selected sounds) | NOX Sound | CC0 1.0 (public domain), per the series README | Source files in `assets-src/audio/Datapolis_Sounds_NOX.zip`; not yet used in the game |
 | Digital Audio | Kenney, kenney.nl | CC0 1.0 (public domain) | Source files in `assets-src/audio/Kenney_Digital_Audio.zip`; not yet used in the game |
