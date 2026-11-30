@@ -608,10 +608,10 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     // the dome turns slowly; the slit and the telescope turn with it
     const dg = new THREE.Group(); dg.position.set(ox, 7, oz);
     const domeM = new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.3, metalness: 0.55, side: THREE.DoubleSide });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(Rb, 40, 16, 0.32, Math.PI * 2 - 0.64, 0, Math.PI / 2), domeM); dome.castShadow = true; dg.add(dome);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(Rb, 40, 16, 0.32, Math.PI * 2 - 0.64, 0, Math.PI / 2), domeM); dome.rotation.y = Math.PI / 2; dome.castShadow = true; dg.add(dome); // slit faces +z, like the telescope
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 9, 16), new THREE.MeshStandardMaterial({ color: 0x2b3240, roughness: 0.4, metalness: 0.6 }));
     tube.position.set(0, 3.2, 3.2); tube.rotation.x = 0.75; tube.castShadow = true; dg.add(tube);
-    city.add(dg); dyn.dome = dg;
+    city.add(dg); dyn.dome = dg; dyn.domeTube = tube; dyn.domeAt = new THREE.Vector3(ox, 7, oz); dyn.domeAim = null;
     colliders.push({ x0: ox - Rb * 0.72, x1: ox + Rb * 0.72, z0: oz - Rb, z1: oz + Rb, h: 15 }, { x0: ox - Rb, x1: ox + Rb, z0: oz - Rb * 0.72, z1: oz + Rb * 0.72, h: 15 }); footprints.push([ox - Rb, oz - Rb, ox + Rb, oz + Rb]);
     doors.push(makeDoor(city, 'swing', ox, oz + Rb + 0.12, 0, 2.6, 3.4, 0x2b3240, false));
     const os = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshStandardMaterial({ map: TX.panel(['Gauss Observatory', 'Least squares since 1801'], { w: 1024, h: 150, bg: '#141c2e', accent: '#7b8fb8' }), roughness: 0.6 }));
@@ -752,7 +752,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     colliders.push({ x0: sx - 0.2, x1: sx + 0.2, z0: sz - 0.2, z1: sz + 0.2, h: 4 });
   }
   // notice boards (environmental storytelling)
-  const notices: Record<string, string[]> = { chance: ['Harbour Savings notice', 'A flag is not a verdict'], boot: ['Traders’ council', 'Ask more than ten people'], bayes: ['Quay arcade', '1 in 4 wins!* (*citation needed)'], linear: ['Tenants’ Union', 'Tuesdays 7pm. Bring data.'], cove: ['Cycle scheme', 'New docks soon. Where? Data.'], court: ['Road Safety Panel', 'Accuracy is not a defence'] };
+  const notices: Record<string, string[]> = { obs: ['Observatory notice', 'Clear skies forecast tonight'], chance: ['Harbour Savings notice', 'A flag is not a verdict'], boot: ['Traders’ council', 'Ask more than ten people'], bayes: ['Quay arcade', '1 in 4 wins!* (*citation needed)'], linear: ['Tenants’ Union', 'Tuesdays 7pm. Bring data.'], cove: ['Cycle scheme', 'New docks soon. Where? Data.'], court: ['Road Safety Panel', 'Accuracy is not a defence'] };
   for (const d of DISTRICTS) {
     const bx = d.x + d.rx - 3.5, bz = d.z + (d.z < 0 ? d.rz - 2.5 : -d.rz + 2.5), face = d.z < 0 ? -1 : 1;
     B.get('wood', bx, bz).box(bx - 1.6, 0, bz - 0.1, bx + 1.6, 2.4, bz + 0.1, { color: 0x5a4632 }); colliders.push({ x0: bx - 1.6, x1: bx + 1.6, z0: bz - 0.2, z1: bz + 0.2, h: 2.4 });
@@ -866,7 +866,12 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     if (cam) for (const o of details) { const p = o.position; const far = Math.hypot(p.x - cam.x, p.z - cam.z) > 95; if (o.userData.lodHidden !== far) { o.userData.lodHidden = far; o.visible = !far && o.userData.wantVisible !== false; } }
     wn.offset.set(t * 0.012, t * 0.008);
     dyn.bars.forEach((b: any, i: number) => { b.h += (b.target - b.h) * Math.min(1, dt * 2); dyn.barMesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.6, b.z), new THREE.Quaternion(), new THREE.Vector3(1, b.h, 1))); }); dyn.barMesh.instanceMatrix.needsUpdate = true;
-    if (dyn.dome) dyn.dome.rotation.y = t * 0.04;
+    if (dyn.dome) {
+      // the dome drifts round on its own; when the case points it at something it swings there and the telescope tilts up to it
+      const aim: THREE.Vector3 | null = dyn.domeAim, k = Math.min(1, dt * 1.8);
+      if (aim) { const d = aim.clone().sub(dyn.domeAt), want = Math.atan2(d.x, d.z), alt = Math.atan2(d.y, Math.hypot(d.x, d.z)); let dy = want - dyn.dome.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); dyn.dome.rotation.y += dy * k; dyn.domeTube.rotation.x += (Math.PI / 2 - alt - dyn.domeTube.rotation.x) * k; }
+      else { dyn.dome.rotation.y += dt * 0.04; dyn.domeTube.rotation.x += (0.75 - dyn.domeTube.rotation.x) * k; }
+    }
     if (dyn.clock) { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60, h = (d.getHours() % 12) + m / 60; for (const q of dyn.clock.hands) { q.m.rotation.z = -(m / 60) * Math.PI * 2; q.h.rotation.z = -(h / 12) * Math.PI * 2; } dyn.clock.faceMat.emissiveIntensity = night * 0.9; }
     dyn.ticker?.(t); if (dyn.halo) dyn.halo.rotation.z = t * 0.25; if (dyn.arena) dyn.arena.lightMat.emissiveIntensity = 0.2 + night * 2.2;
     if (dyn.wheel) { const w = dyn.wheel, ang = t * 0.035; w.wheel.rotation.z = ang; for (const c of w.cabins) c.rotation.z = -ang; w.cabinMat.emissiveIntensity = night * 0.9; }

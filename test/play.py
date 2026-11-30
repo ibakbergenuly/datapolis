@@ -62,6 +62,17 @@ async def main():
       await pg.wait_for_function("!document.querySelector('#overlay').hidden", timeout=60000); await pg.wait_for_timeout(300)
       ok = await ev('(()=>{const r=__dp.RUN(); return r.field.log.length === 10 && r.field.log.map(x=>x.value).sort().join() === [...r.st.s10].sort().join()})()')
       print('survey field: 10 shoppers asked, answers match the case data:', ok); assert ok
+    async def field_sky():
+      await pg.click('#fieldGo'); await pg.wait_for_timeout(300); await ev('__dp.World.S.reduceMotion = true')
+      await ev('__dp.World.warp(-270, 36.9, 0)'); await pg.wait_for_timeout(600)
+      assert await ev('__dp.World.field.near') == 0, 'not in reach of the telescope'
+      await pg.keyboard.press('KeyE'); await pg.wait_for_function('__dp.World.field && __dp.World.field.count >= 1', timeout=60000)
+      await pg.click('#fieldBatch'); await pg.wait_for_function('!__dp.World.field || __dp.World.field.count >= 10', timeout=120000)
+      await ev('__dp.World.shot([-262, 12, 52], [-270, 40, -60])'); await pg.wait_for_timeout(1200); await pg.screenshot(path=OUT+'/18a-gauss-field.png'); await ev('__dp.World.endShot()')
+      await pg.wait_for_function("!document.querySelector('#overlay').hidden", timeout=60000); await pg.wait_for_timeout(300)
+      ok = await ev('(()=>{const r=__dp.RUN(); return r.field.log.length === 10 && r.field.log.every((x,i)=>x.value === r.st.nights[i].lam)})()')
+      print('sky field: 10 nights recorded, matching the case data:', ok); assert ok
+      await ev('__dp.World.S.reduceMotion = false')
     async def finish(name):
       await pg.screenshot(path=OUT+f'/{name}-debrief.png'); sc=await ev("document.querySelector('h2.step').textContent"); print(name,'score',sc); await pg.click('#toCity'); await pg.wait_for_timeout(300)
     # BANK
@@ -104,6 +115,12 @@ async def main():
     xy=await ev(f"(()=>{{const c=document.querySelector('#caseMain canvas.plot'); const r=c.getBoundingClientRect(); return [r.left+54+(({K}-0.5)/9)*(r.width-68), r.top+100]}})()")
     await pg.mouse.click(xy[0], xy[1]); await pg.wait_for_timeout(100); await pg.screenshot(path=OUT+'/17-docks-elbow.png'); await nxt()
     await pg.click('#kmPP'); await pg.click('#kmRun'); await pg.screenshot(path=OUT+'/18-docks-km.png'); await pg.click('#kmLock'); await nxt(); await decide(0); await finish('docks')
+    # GAUSS
+    await ev("__dp.openCase('gauss')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await field_sky(); await nxt()
+    await pg.click('#fitLine'); await pg.screenshot(path=OUT+'/18b-gauss-line.png'); await nxt(); await pg.click('#opt-pattern-0'); await nxt()
+    await pg.click('#deg-2'); await pg.click('#lockDeg'); await pg.screenshot(path=OUT+'/18c-gauss-val.png'); await nxt(); await pg.screenshot(path=OUT+'/18d-gauss-pred.png'); await nxt()
+    pr=await ev("__dp.RUN().st.pred"); await decide(0, round(pr, 2)); await finish('gauss')
+    await ev('__dp.World.shot([-262, 12, 52], [-270, 40, -60])'); await pg.wait_for_timeout(1800); await pg.screenshot(path=OUT+'/18e-gauss-consequence.png'); await ev('__dp.World.endShot()')
     await ev("__dp.World.teleport(__dp.DISTRICTS.find(d=>d.id==='cove'))"); await pg.wait_for_timeout(600); await pg.screenshot(path=OUT+'/19-cove.png')
     await pg.keyboard.press('KeyJ'); await pg.wait_for_timeout(200); await pg.screenshot(path=OUT+'/20-journal.png'); await pg.keyboard.press('Escape')
     await pg.keyboard.press('KeyM'); await pg.wait_for_timeout(200); await pg.screenshot(path=OUT+'/21-map.png'); await pg.keyboard.press('Escape')

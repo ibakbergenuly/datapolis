@@ -2,12 +2,13 @@
 // gathers its values by doing the investigation (playing the claw machine, asking shoppers), then the case resumes.
 import * as THREE from 'three';
 
-export type FieldKind = 'claw' | 'survey';
+export type FieldKind = 'claw' | 'survey' | 'sky';
 type Char = { root: THREE.Object3D; set(s: any, fade?: number, speed?: number): void; update(dt: number, every?: number): void; setLOD?(far: boolean): void; lookAt?(t: THREE.Vector3 | null, dt: number): void };
 export type FieldEvent = { count: number; total: number; text?: string; value?: number; win?: boolean };
 export interface FieldHost {
   scene: THREE.Scene;
   clawMachine: THREE.Group | null; // the arcade's claw machine (city.dyn.claw)
+  observatory?: { x: number; z: number; aim(p: THREE.Vector3 | null): void }; // the Gauss Observatory: where it stands, and pointing its telescope
   makeShopper(i: number): Char;
   sfx: { click(): void; collect(): void; talk(): void };
   reduceMotion(): boolean;
@@ -24,6 +25,22 @@ const SHOPPERS: [number, number, number][] = [
 const LINES = ['£{v}. Mostly fruit and veg.', 'About £{v}, I think. Let me check… yes, £{v}.', '£{v}! It’s my sister’s birthday.', 'Just £{v}. I only came for bread.',
   '£{v} so far, and I’m not done yet.', 'Er, £{v}. Don’t tell my partner.', '£{v}. The cheese stall got me again.', '£{v} on spices and a plant.', 'Only £{v}. Just browsing, really.', '£{v}. Weekly shop.'];
 
+/** Where a sky position (ecliptic longitude and latitude, degrees) appears above the observatory at (ox, oz): a point on a
+ *  110 m dome of sky to the north, so the asteroid's track draws an arc you can see from the lawn. `ref` is the first sighting. */
+export function skyPoint(lam: number, beta: number, ref: number, ox: number, oz: number) {
+  const az = Math.PI - 0.32 + (lam - ref) * 0.05, alt = 0.42 + (beta - 3) * 0.1, R = 110;
+  return new THREE.Vector3(ox + Math.sin(az) * R * Math.cos(alt), 7 + R * Math.sin(alt), oz + Math.cos(az) * R * Math.cos(alt));
+}
+/** A glowing dot for the sky (drawn over fog), with an optional label under it. */
+export function skyDot(color: string, label = '', size = 2.4) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d')!;
+  const grd = g.createRadialGradient(128, 96, 2, 128, 96, 60); grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.25, color); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.beginPath(); g.arc(128, 96, 60, 0, 7); g.fill();
+  if (label) { g.font = '700 34px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(10,16,28,.85)'; g.strokeText(label, 128, 200); g.fillStyle = '#ffffff'; g.fillText(label, 128, 200); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false, transparent: true })); s.scale.set(size * 2.2, size * 2.2, 1); s.renderOrder = 7; return s;
+}
+
 function badge(text: string, bg: string, fg = '#141b28'): THREE.Sprite {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
   g.fillStyle = bg; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.fill(); g.lineWidth = 8; g.strokeStyle = 'rgba(20,27,40,.85)'; g.stroke();
@@ -35,7 +52,7 @@ function badge(text: string, bg: string, fg = '#141b28'): THREE.Sprite {
 export class FieldWork {
   near = -1; count = 0; total: number; private spots: Spot[] = []; private t = 0;
   // claw machine animation
-  private queue = 0; private goT = -1; private head?: THREE.Group; private prize?: THREE.Mesh; private win = false;
+  private queue = 0; private goT = -1; private head?: THREE.Group; private prize?: THREE.Mesh; private win = false; private stars: THREE.Sprite[] = [];
   constructor(public kind: FieldKind, private st: any, private host: FieldHost, private on: { progress(e: FieldEvent): void; done(): void }) {
     if (kind === 'claw') {
       this.total = st.plays.length;
@@ -49,6 +66,10 @@ export class FieldWork {
         head.position.set(0, 2.95, 0); m.add(head); this.head = head;
         const prize = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), new THREE.MeshStandardMaterial({ color: 0x3fd69a, emissive: 0x3fd69a, emissiveIntensity: 0.35, roughness: 0.5 })); prize.visible = false; m.add(prize); this.prize = prize;
       }
+    } else if (kind === 'sky') {
+      // the telescope: stand at the observatory door; each go records one clear night's position of the asteroid
+      this.total = st.nights.length; const o = host.observatory ?? { x: -270, z: 27, aim: () => {} };
+      this.spots = [{ x: o.x, z: o.z + 9.7, ry: Math.PI, done: false }];
     } else {
       this.total = st.s10.length;
       this.spots = SHOPPERS.slice(0, this.total).map(([x, z, ry], i) => {
@@ -68,12 +89,13 @@ export class FieldWork {
   /** The E prompt, when the player is in reach of something to do. */
   prompt(): { who: string; what: string } | null {
     if (this.near < 0 || this.finished) return null;
+    if (this.kind === 'sky') return { who: 'Use the telescope', what: `${this.count} of ${this.total} nights recorded${this.queue ? ' · observing…' : ' · E for the next night'}` };
     return this.kind === 'claw' ? { who: 'Play a test go', what: `${this.count} of ${this.total} recorded${this.queue ? ' · playing…' : ' · hold E or Play next 10'}` } : { who: 'Ask this shopper', what: `How much did you spend today? · ${this.count} of ${this.total} asked` };
   }
   update(dt: number, p: THREE.Vector3, driving: boolean) {
     this.t += dt; this.near = -1;
     if (!driving) { let bd = REACH; this.spots.forEach((s, i) => { if (this.kind === 'survey' && s.done) return; const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; this.near = i; } }); }
-    if (this.kind === 'claw') this.updateClaw(dt);
+    if (this.kind === 'claw') this.updateClaw(dt); else if (this.kind === 'sky') this.updateSky(dt);
     for (const s of this.spots) {
       if (!s.ch) continue;
       const d = Math.hypot(s.x - p.x, s.z - p.z);
@@ -89,7 +111,7 @@ export class FieldWork {
   /** E pressed: one claw go, or ask the shopper in reach. */
   interact(): boolean {
     if (this.near < 0 || this.finished) return false;
-    if (this.kind === 'claw') { if (this.count + this.queue < this.total) this.queue++; return true; }
+    if (this.kind === 'claw' || this.kind === 'sky') { if (this.count + this.queue < this.total) this.queue++; return true; }
     const s = this.spots[this.near]; if (s.done) return false;
     s.done = true; const v: number = this.st.s10[this.near]; this.st.asked = (this.st.asked || []).concat(this.near);
     s.ch!.set('talk', 0.3, 1); s.talkT = 2.6; this.host.sfx.talk();
@@ -100,7 +122,7 @@ export class FieldWork {
     return true;
   }
   /** The claw: queue goes up to the next multiple of ten (the case records plays ten at a time). */
-  playBatch(): boolean { if (this.kind !== 'claw' || this.near < 0 || this.finished) return false; const upTo = Math.min(this.total, (Math.floor((this.count + this.queue) / 10) + 1) * 10); this.queue = upTo - this.count; return true; }
+  playBatch(): boolean { if (this.kind === 'sky' && this.near >= 0 && !this.finished) { this.queue = this.total - this.count; return true; } if (this.kind !== 'claw' || this.near < 0 || this.finished) return false; const upTo = Math.min(this.total, (Math.floor((this.count + this.queue) / 10) + 1) * 10); this.queue = upTo - this.count; return true; }
   private updateClaw(dt: number) {
     // the first ten goes play slowly enough to watch the claw; after that, quicker
     const fast = this.host.reduceMotion(), D = fast ? 0.35 : this.count < 10 ? 0.95 : 0.55;
@@ -119,7 +141,20 @@ export class FieldWork {
       if (this.finished) { this.queue = 0; setTimeout(() => this.on.done(), 900); }
     }
   }
+  /** One night: swing the dome round to the asteroid, then mark where it was. */
+  private updateSky(dt: number) {
+    const o = this.host.observatory; if (!o) return;
+    const D = this.host.reduceMotion() ? 0.3 : 1.3;
+    if (this.goT < 0 && this.queue > 0 && !this.finished) { const n = this.st.nights[this.count]; o.aim(skyPoint(n.lam, n.beta, this.st.lamRef, o.x, o.z)); this.goT = 0; this.host.sfx.click(); }
+    if (this.goT < 0) return;
+    this.goT += dt; if (this.goT < D) return;
+    const n = this.st.nights[this.count], dot = skyDot('#cfe3ff', `day ${n.t}`, 4); dot.position.copy(skyPoint(n.lam, n.beta, this.st.lamRef, o.x, o.z)); this.host.scene.add(dot); this.stars.push(dot);
+    this.goT = -1; this.queue = Math.max(0, this.queue - 1); this.count++; this.host.sfx.collect();
+    this.on.progress({ count: this.count, total: this.total, value: n.lam, text: `Day ${n.t}: longitude ${n.lam.toFixed(2)}°` });
+    if (this.finished) { this.queue = 0; setTimeout(() => this.on.done(), 900); }
+  }
   dispose() {
+    for (const s of this.stars) { s.material.map?.dispose(); s.material.dispose(); s.removeFromParent(); } this.stars = []; this.host.observatory?.aim(null);
     this.head?.removeFromParent(); this.prize?.removeFromParent();
     for (const s of this.spots) { if (s.ch) s.ch.root.removeFromParent(); if (s.mark) { s.mark.material.map?.dispose(); s.mark.material.dispose(); s.mark.removeFromParent(); } }
     this.spots = [];
