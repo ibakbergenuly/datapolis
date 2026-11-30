@@ -6,7 +6,7 @@ import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
 /* ===================== App: progress, HUD, case flow, journal, map ===================== */
-const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks'];
+const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks', 'gauss'];
 const RANKS = [[0, 'Intern'], [3, 'Junior Analyst'], [7, 'Analyst'], [11, 'Senior Analyst'], [15, 'Chief Data Officer']];
 const UPCOMING = [
   ['Foundations', 'Workshop Alley', 'Git & best practice', 'The Broken Update'], ['Foundations', 'Records Office', 'SQL', 'The Double-Paid Suppliers'],
@@ -236,6 +236,7 @@ function renderField(el, step, ctx) {
 }
 function fieldSummary(step) {
   const F_ = fieldState();
+  if (step.task === 'sky') return h('div', {}, h('p', { class: 'sub' }, `Recorded ${F_.log.length} of ${RUN.st.nights.length} nights`), h('div', { class: 'chips' }, F_.log.map((x, i) => h('span', { class: 'chip' }, `day ${RUN.st.nights[i].t} · ${x.value.toFixed(2)}°`))));
   if (step.task === 'claw') { const w = F_.log.filter((x) => x.win).length; return h('div', {}, h('p', { class: 'sub' }, `Recorded ${F_.log.length} of ${RUN.st.plays.length} plays · ${w} wins`), h('div', { class: 'chips' }, F_.log.map((x) => h('span', { class: 'chip ' + (x.win ? 'w' : 'l') }, x.win ? 'WIN' : 'lose')))); }
   return h('div', {}, h('p', { class: 'sub' }, `Asked ${F_.log.length} of ${RUN.st.s10.length} shoppers`), h('div', { class: 'chips' }, F_.log.map((x) => h('span', { class: 'chip' }, '£' + x.value.toFixed(2)))));
 }
@@ -248,15 +249,16 @@ function startFieldWork(step) {
   F_.started = true; RUN.fieldStep = step; closeOverlay(); drawFieldHud(step); $('#fieldHud').hidden = false;
 }
 function drawFieldHud(step) {
-  if (!RUN) return; const F_ = fieldState(), claw = step.task === 'claw', total = claw ? RUN.st.plays.length : RUN.st.s10.length;
+  if (!RUN) return; const F_ = fieldState(), claw = step.task === 'claw', sky = step.task === 'sky', total = claw ? RUN.st.plays.length : sky ? RUN.st.nights.length : RUN.st.s10.length;
   $('#fieldK').textContent = `Field work · Case ${RUN.c.no}`; $('#fieldT').textContent = step.title;
   const wins = F_.log.filter((x) => x.win).length;
-  $('#fieldS').textContent = F_.done ? 'All recorded. Opening the case file…' : claw ? `Plays ${F_.log.length} / ${total} · wins ${wins}` : `Asked ${F_.log.length} / ${total} shoppers`;
+  $('#fieldS').textContent = F_.done ? 'All recorded. Opening the case file…' : claw ? `Plays ${F_.log.length} / ${total} · wins ${wins}` : sky ? `Nights ${F_.log.length} / ${total}` : `Asked ${F_.log.length} / ${total} shoppers`;
   const log = $('#fieldLog'); log.className = 'fl' + (claw ? '' : ' list');
   if (claw) log.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < F_.log.length ? (F_.log[i].win ? 'w' : 'l') : '', title: i < F_.log.length ? (F_.log[i].win ? 'win' : 'lose') : '' })));
+  else if (sky) log.replaceChildren(...F_.log.map((x, i) => h('span', { class: 'e' }, `day ${RUN.st.nights[i].t} `, h('b', {}, x.value.toFixed(2) + '°'))));
   else log.replaceChildren(...F_.log.map((x, i) => h('span', { class: 'e' }, `#${i + 1} `, h('b', {}, '£' + x.value.toFixed(2)))));
-  const q = $('#fieldQ'); q.hidden = claw || !F_.quote; q.textContent = F_.quote;
-  $('#fieldBatch').hidden = !claw || F_.done;
+  const q = $('#fieldQ'); q.hidden = claw || sky || !F_.quote; q.textContent = F_.quote;
+  const fb = $('#fieldBatch'); fb.hidden = !(claw || sky) || F_.done; fb.textContent = sky ? 'Record all nights' : 'Play next 10';
 }
 function endFieldWork() { World.stopField?.(); const fh = $('#fieldHud'); if (fh) fh.hidden = true; }
 function renderDecide(el, step, ctx) {
@@ -298,7 +300,7 @@ function renderDebrief(main, foot) {
   if (!RUN.saved) {
     RUN.saved = true;
     const rec = prev || { best: 0, stars: 0, plays: 0 }; rec.plays++; rec.best = Math.max(rec.best, sc.total); rec.stars = Math.max(rec.stars, sc.stars); rec.lastStars = sc.stars;
-    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'claw') rec.cons = { decision: st.mine?.decision ?? 0 }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
+    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'claw') rec.cons = { decision: st.mine?.decision ?? 0 }; if (c.id === 'gauss') rec.cons = { nights: st.nights, lamRef: st.lamRef, truthT: st.truthT, betaT: st.betaT, fov: st.fov, pred: st.mine?.numeric ?? st.pred }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
     SAVE.cases[c.id] = rec;
     if (RUN.daily) { const k = todayKey(); if (SAVE.streak.last !== k) { const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10); SAVE.streak.count = SAVE.streak.last === y ? SAVE.streak.count + 1 : 1; SAVE.streak.last = k; } }
     persist(); updateHUD(); Analytics.track('case_completed', { case: c.id, score: sc.total, stars: sc.stars });
@@ -317,7 +319,7 @@ function renderDebrief(main, foot) {
 }
 function finishToCity() {
   const { c, st } = RUN; const d = distById(c.district); const stars = (SAVE.cases[c.id] || {}).lastStars || (SAVE.cases[c.id] || {}).stars || 1; RUN = null; endFieldWork(); closeOverlay(); updateObjective();
-  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: ['The arcade lights up: “Fair Play Certified”', 'Trading Standards put the claw machine out of order pending review', 'The arcade agrees to 50 more supervised test plays'][st.mine?.decision ?? 0], boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin' };
+  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: ['The arcade lights up: “Fair Play Certified”', 'Trading Standards put the claw machine out of order pending review', 'The arcade agrees to 50 more supervised test plays'][st.mine?.decision ?? 0], boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin', gauss: Math.abs((st.mine?.numeric ?? 0) - st.truthT) <= st.fov ? 'The telescope finds Datapolis-1 right where you said' : 'The telescope looks where you said, and sees empty sky' };
   World.applyConsequence(c.id, st); World.S.paused = true;
   showBanner(c, stars);
   const done = () => { if (OV.hidden) World.S.paused = false; $('#banner').hidden = true; notify({ kicker: `${d.name} · health ${districtHealth(d.id)}%`, title: msgs[c.id], icon: '✓' }); const n = nextCase(); if (n) setTimeout(() => notify({ kicker: 'New case', title: `${n.citizen} needs you at ${distById(n.district).name}`, icon: '!' }), 1600); };
@@ -636,12 +638,12 @@ async function boot() {
   if (coarse) { $('#joy').hidden = false; $('#keys').textContent = 'Joystick to walk · drag to look'; }
   $('#talk').onclick = () => { if (World.field && World.field.near >= 0) World.fieldInteract(); else if (World.nearCase) talkTo(World.nearCase.id); else if (World.nearDoor) goThroughDoor(); else if (World.nearPortal) enterSurf(); };
   // field work: its E prompt, the batch button and the way back to the case file
-  $('#fieldBatch').onclick = () => { if (!World.fieldPlayBatch()) toast('Stand in front of the claw machine to play'); };
+  $('#fieldBatch').onclick = () => { if (!World.fieldPlayBatch()) toast(World.field?.kind === 'sky' ? 'Stand at the observatory door to use the telescope' : 'Stand in front of the claw machine to play'); };
   $('#fieldCase').onclick = () => { if (RUN) { $('#fieldHud').hidden = true; renderCase(); } };
   let fieldPromptOn = false;
   World.frameHooks.push(() => {
     const fp = OV.hidden && World.field ? World.field.prompt() : null, pr = $('#prompt');
-    if (fp) { $('#promptWho').textContent = fp.who; $('#promptWhat').textContent = fp.what; pr.hidden = false; fieldPromptOn = true; if (coarse) { $('#talk').hidden = false; $('#talk').textContent = World.field.kind === 'claw' ? 'Play' : 'Ask'; } }
+    if (fp) { $('#promptWho').textContent = fp.who; $('#promptWhat').textContent = fp.what; pr.hidden = false; fieldPromptOn = true; if (coarse) { $('#talk').hidden = false; $('#talk').textContent = World.field.kind === 'claw' ? 'Play' : World.field.kind === 'sky' ? 'Observe' : 'Ask'; } }
     else if (fieldPromptOn) { fieldPromptOn = false; if (!World.nearCase) { pr.hidden = true; $('#talk').hidden = true; } }
     if (RUN && RUN.field && RUN.field.started && OV.hidden && World.field) $('#fieldBatch').disabled = World.field.near < 0;
   });

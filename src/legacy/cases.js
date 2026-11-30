@@ -622,7 +622,147 @@ CASES.push({
 });
 
 /* ---------- Concept-card demos (60-second interactive) ---------- */
+/* ---------- 7. The Lost Asteroid (Observatory Hill · least squares) ---------- */
+/** Least squares for a polynomial in t (centred and scaled), with the standard error of the fitted curve at any t. */
+function lsq(ts, ys, deg, c = 10.5, k = 10.5) {
+  const p = deg + 1, X = ts.map((t) => Array.from({ length: p }, (_, j) => ((t - c) / k) ** j));
+  const A = Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => X.reduce((q, r) => q + r[i] * r[j], 0)));
+  // invert XᵀX by Gauss–Jordan elimination
+  const M = A.map((row, i) => row.concat(Array.from({ length: p }, (_, j) => (i === j ? 1 : 0))));
+  for (let i = 0; i < p; i++) {
+    let piv = i; for (let r = i + 1; r < p; r++) if (Math.abs(M[r][i]) > Math.abs(M[piv][i])) piv = r; [M[i], M[piv]] = [M[piv], M[i]];
+    const d = M[i][i] || 1e-12; for (let j = 0; j < 2 * p; j++) M[i][j] /= d;
+    for (let r = 0; r < p; r++) if (r !== i) { const f = M[r][i]; for (let j = 0; j < 2 * p; j++) M[r][j] -= f * M[i][j]; }
+  }
+  const inv = M.map((row) => row.slice(p)), Xty = Array.from({ length: p }, (_, j) => X.reduce((q, r, n) => q + r[j] * ys[n], 0));
+  const b = inv.map((row) => row.reduce((q, v, j) => q + v * Xty[j], 0));
+  const f = (t) => { const tt = (t - c) / k; let v = 0; for (let j = 0; j < p; j++) v += b[j] * tt ** j; return v; };
+  const res = ys.map((y, i) => y - f(ts[i])), s2 = res.reduce((a, r) => a + r * r, 0) / Math.max(1, ys.length - p);
+  const se = (t) => { const tt = (t - c) / k, x = Array.from({ length: p }, (_, j) => tt ** j); let q = 0; for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) q += x[i] * inv[i][j] * x[j]; return Math.sqrt(s2 * Math.max(0, q)); };
+  return { b, f, res, s: Math.sqrt(s2), se, sse: res.reduce((a, r) => a + r * r, 0) };
+}
+const deg = (v) => v.toFixed(2) + '°';
+CASES.push({
+  id: 'gauss', district: 'obs', no: 'DB-0204', title: 'The Lost Asteroid', citizen: 'Dr Leah Brandt', role: 'Director, Gauss Observatory', coat: 0x4a5a8a, skin: 0xd9b08c, difficulty: 2, minutes: 12, tier: 'free', topic: 'Least squares and extrapolation', spot: [5, 13],
+  objectives: ['Record the asteroid on ten clear nights with the telescope', 'Fit its track by least squares and read the residuals', 'Choose a model by forecasting, then say where to point the telescope'],
+  gen(r) {
+    const l0 = r.uniform(38, 58), v = r.uniform(0.2, 0.3), a = -r.uniform(0.003, 0.006), j = r.uniform(0.00001, 0.00002) * (r.uniform() < 0.5 ? 1 : -1), sd = 0.02, b0 = r.uniform(2.2, 3.8), w = -r.uniform(0.01, 0.03), T = 50;
+    const lam = (t) => l0 + v * t + 0.5 * a * t * t + (j * t ** 3) / 6, bet = (t) => b0 + w * t;
+    const days = [0, 21], pool = Array.from({ length: 20 }, (_, i) => i + 1); while (days.length < 10) days.push(pool.splice(r.int(0, pool.length - 1), 1)[0]); days.sort((x, y) => x - y);
+    const nights = days.map((t) => ({ t, lam: +(lam(t) + r.normal(0, sd)).toFixed(3), beta: +(bet(t) + r.normal(0, sd)).toFixed(3) }));
+    return { nights, T, truthT: lam(T), betaT: bet(T), lamRef: nights[0].lam, fov: 0.75, sd, mine: {} };
+  },
+  story: () => 'Three weeks ago we found a new asteroid. We call it Datapolis-1. We caught it on ten clear nights, and now it is slipping into the Sun’s glare. On day 50 it comes out on the other side. Our telescope sees a patch of sky 1.5° across. Point it in the wrong place and we lose the asteroid for years, as astronomers lost Ceres in 1801, until Gauss worked out where to look.',
+  stakes: 'Point the telescope right and Datapolis-1 is ours to name. Point it wrong and it disappears for years.',
+  concept: {
+    id: 'ls', title: 'Least squares',
+    text: 'To fit a curve through noisy points, choose the parameters that make the sum of squared residuals as small as possible. A residual is the vertical gap between a point and the curve. If the model is linear in its parameters, as y = a + bt + ct² is, the best fit solves the normal equations XᵀX β = Xᵀy exactly, with no iteration. Gauss invented the method to find Ceres. The residuals tell you whether to trust the fit: if they curve or drift in a pattern, the model is missing something; if they look like random noise, it is not. Predicting far beyond your data magnifies every error, and flexible models magnify it most.',
+    demo: 'ls',
+    check: { q: 'You fit a straight line and the residuals form a smooth U shape. What does that tell you?', options: [{ t: 'The model is missing curvature', ok: true, fb: 'A pattern in the residuals is structure the model failed to capture.' }, { t: 'The measurements are too noisy', ok: false, fb: 'Noise scatters at random; it does not line up in a smooth U.' }, { t: 'You need more data points', ok: false, fb: 'More points would show the same U more clearly.' }] },
+  },
+  steps: [
+    { label: 'Frame', type: 'choice', title: 'What is the job?', prompt: 'Dr Brandt needs one number: where Datapolis-1 will be on day 50. Which framing fits?', key: 'frame',
+      options: [
+        { t: 'Fit a trend to its positions over time, then extrapolate it to day 50', s: 1, fb: 'Regression on time, then a prediction outside the data. The hard part is the extrapolation.' },
+        { t: 'Average the ten positions and point there', s: 0, fb: 'The asteroid is moving; the average is where it was in the middle of the three weeks.' },
+        { t: 'Use the last position: it is the most recent', s: 0.1, fb: 'It has moved on for 29 days since then.' }],
+      hints: ['The asteroid moves steadily across the sky.', 'You need a model of position against time.', 'Fit, then extrapolate.'] },
+    { label: 'Record', type: 'field', task: 'sky', title: 'Record ten nights', intro: 'Go to the Gauss Observatory and use the telescope. Each go replays one of the ten clear nights: the dome swings round, and the asteroid’s position goes into the log. Watch its track draw itself across the sky.',
+      where: 'The telescope at the door of the Gauss Observatory, Observatory Hill (far west). Dr Brandt is on the lawn.', go: 'Go to the telescope', objective: 'Use the telescope at the observatory door.', doneTitle: 'Ten nights recorded. Back to the case file', doneText: 'All ten sightings are in the log. Next, fit a line to them.' },
+    { label: 'Line', type: 'widget', title: 'Fit a straight line', intro: 'Each dot is a night’s position (ecliptic longitude, in degrees). Fit a straight line by least squares, then read its residuals underneath.',
+      hints: ['Press the button to fit the line.', 'Look at the lower chart: are the residuals scattered at random, or do they follow a shape?', 'A smooth arch means the line misses curvature.'],
+      render(el, ctx) {
+        const s = ctx.st, ts = s.nights.map((n) => n.t), ys = s.nights.map((n) => n.lam), L = lsq(ts, ys, 1);
+        const lo = Math.min(...ys) - 0.4, hi = Math.max(...ys) + 0.4;
+        const top = Plot(el, { height: 210, x: [-1, 22], y: [lo, hi], xlabel: 'Day', ylabel: 'Longitude (°)', yfmt: (v) => v.toFixed(1) });
+        const rb = h('div', {}); el.append(rb); const res = Plot(rb, { height: 140, x: [-1, 22], y: [-0.25, 0.25], xlabel: 'Day', ylabel: 'Residual (°)', yfmt: (v) => v.toFixed(2) });
+        let shown = false; const btn = h('button', { class: 'btn primary', type: 'button', id: 'fitLine' }, 'Fit a straight line'), read = h('div', { class: 'stats' });
+        const draw = () => {
+          top.draw((p) => { p.dots(ts.map((t, i) => [t, ys[i]]), COL.c1, 4); if (shown) p.line([-1, 22], [L.f(-1), L.f(22)], COL.signal, 2); });
+          res.draw((p, g) => { p.line([-1, 22], [0, 0], COL.muted, 1); if (!shown) return; ts.forEach((t, i) => { g.strokeStyle = COL.c2; g.lineWidth = 2; g.beginPath(); g.moveTo(p.sx(t), p.sy(0)); g.lineTo(p.sx(t), p.sy(L.res[i])); g.stroke(); }); p.dots(ts.map((t, i) => [t, L.res[i]]), COL.c2, 4); });
+        };
+        btn.onclick = () => { shown = true; btn.disabled = true; s.lin = { b: L.b, s: L.s }; draw(); read.replaceChildren(stat('Speed', (L.b[1] / 10.5).toFixed(3) + '°/day'), stat('Typical residual', deg(L.s)), stat('Sum of squares', L.sse.toFixed(3))); ctx.done(); };
+        el.prepend(h('div', { class: 'controls' }, btn), read); draw();
+      } },
+    { label: 'Residuals', type: 'choice', title: 'Read the residuals', prompt: 'The straight line’s residuals rise and fall in a smooth arch. What does that mean?', key: 'pattern',
+      options: [
+        { t: 'The asteroid is slowing down: a straight line misses the curvature', s: 1, fb: 'Right. The track curves, and a quadratic term can capture it.' },
+        { t: 'The telescope is noisy on some nights', s: 0, fb: 'Noise would scatter at random, not form a smooth arch.' },
+        { t: 'One bad night is pulling the line', s: 0.2, fb: 'All the residuals follow the same shape, not just one.' }],
+      hints: ['Random noise has no shape.', 'An arch is structure.', 'The model needs a curve.'] },
+    { label: 'Validate', type: 'widget', title: 'Choose a model by forecasting', intro: 'Fit each model to the first seven nights only, then see how well it forecasts the last three. That is the job it has to do on day 50, only much further out.',
+      hints: ['In-sample error always falls as the degree rises.', 'Forecast error is what matters for extrapolation.', 'The simplest model with a small forecast error wins.'],
+      render(el, ctx) {
+        const s = ctx.st, ts = s.nights.map((n) => n.t), ys = s.nights.map((n) => n.lam), tr = 7, degs = [1, 2, 3, 5];
+        const fits = degs.map((d) => { const m = lsq(ts.slice(0, tr), ys.slice(0, tr), d), all = lsq(ts, ys, d); return { d, m, inS: all.s, fc: Math.sqrt(ts.slice(tr).reduce((a, t, i) => a + (ys[tr + i] - m.f(t)) ** 2, 0) / (ts.length - tr)) }; });
+        let pick = 2; const lo = Math.min(...ys) - 0.6, hi = Math.max(...ys) + 0.6;
+        const sp = h('div', { class: 'split' }), A = h('div', { class: 'card' }), B = h('div', { class: 'card' }); sp.append(A, B);
+        const pl = Plot(A, { height: 220, x: [-1, 22], y: [lo, hi], xlabel: 'Day', ylabel: 'Longitude (°)', yfmt: (v) => v.toFixed(1) });
+        const er = Plot(B, { height: 220, x: [0.5, 5.5], y: [0, 0.4], xlabel: 'Polynomial degree', ylabel: 'Error (°)', xfmt: (v) => (degs.includes(v) ? v : ''), yfmt: (v) => v.toFixed(2) });
+        const read = h('div', { class: 'stats' }), fb = h('div'), lock = h('button', { class: 'btn primary', type: 'button', id: 'lockDeg' }, 'Use this model');
+        const btns = degs.map((d) => { const b = h('button', { class: 'btn', type: 'button', id: 'deg-' + d }, 'Degree ' + d); b.onclick = () => { pick = d; draw(); }; return b; });
+        el.append(h('div', { class: 'controls' }, ...btns, lock), sp, read, h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c1}` }), 'error on all ten nights (in sample)'), h('span', {}, h('i', { style: `background:${COL.c2}` }), 'forecast error on the last three')), fb);
+        const draw = () => {
+          const f = fits.find((x) => x.d === pick), gx = []; for (let t = -1; t <= 22; t += 0.25) gx.push(t);
+          btns.forEach((b, i) => b.classList.toggle('primary', degs[i] === pick));
+          pl.draw((p) => { p.band((ts[tr - 1] + ts[tr]) / 2, 22, COL.c2, 0.08); p.dots(ts.slice(0, tr).map((t, i) => [t, ys[i]]), COL.c1, 4); p.dots(ts.slice(tr).map((t, i) => [t, ys[tr + i]]), COL.c2, 4.5, true); p.line(gx, gx.map((t) => DS.clamp(f.m.f(t), lo - 5, hi + 5)), COL.signal, 2); });
+          er.y = [0, Math.max(0.1, Math.min(1.5, Math.max(...fits.map((x) => x.fc)) * 1.15))];
+          er.draw((p) => { p.line(degs, fits.map((x) => x.inS), COL.c1, 2); p.dots(degs.map((d, i) => [d, fits[i].inS]), COL.c1, 3.5); p.line(degs, fits.map((x) => Math.min(x.fc, er.y[1])), COL.c2, 2); p.dots(degs.map((d, i) => [d, Math.min(fits[i].fc, er.y[1])]), COL.c2, 3.5); p.vline(pick, COL.signal, ''); });
+          read.replaceChildren(stat('In-sample error', deg(f.inS)), stat('Forecast error', deg(f.fc)));
+        };
+        lock.onclick = () => {
+          lock.disabled = true; btns.forEach((b) => (b.disabled = true)); s.mine.deg = pick;
+          const best = fits.reduce((a, b) => (b.fc < a.fc ? b : a));
+          ctx.outcome('deg', 'Model choice', pick === 2 ? 1 : pick === 3 ? 0.5 : pick === best.d ? 0.6 : 0.1, 1);
+          if (pick === 5) ctx.trap('wiggle', 'Chose the most flexible model to extrapolate.');
+          fb.replaceChildren(note(pick === 2 ? 'ok' : 'warn', pick === 2 ? 'Degree 2: a quadratic. Its forecast error is small and it has no wiggles to amplify. Gauss would approve.' : pick === 1 ? 'A straight line cannot bend, and the asteroid is slowing. Its error will grow the further out you predict.' : 'Extra terms fit the first nights a little better, but they swing wildly once you leave the data. Over 29 days that swing becomes degrees.'));
+          ctx.done();
+        };
+        draw();
+      } },
+    { label: 'Predict', type: 'widget', title: 'Extrapolate to day 50', intro: 'Fit your model to all ten nights, then follow it through the Sun’s glare to day 50. The shaded band is ±2 standard errors of the fitted curve: it widens the further you go.',
+      hints: ['Read the predicted longitude off the curve at day 50.', 'The yellow bar is the telescope’s field of view (±0.75°).', 'If the band is wider than the field of view, plan to sweep.'],
+      render(el, ctx) {
+        const s = ctx.st, ts = s.nights.map((n) => n.t), ys = s.nights.map((n) => n.lam), d = s.mine.deg || 2, M = lsq(ts, ys, d), Lin = lsq(ts, ys, 1);
+        const pred = M.f(s.T), se = M.se(s.T); s.pred = pred; s.predSe = se;
+        const gx = []; for (let t = 0; t <= 55; t += 0.5) gx.push(t);
+        const lo = Math.min(...ys, pred - 2) - 0.5, hi = Math.max(...ys, pred + 2, Lin.f(s.T)) + 0.5;
+        const pl = Plot(el, { height: 260, x: [-1, 55], y: [lo, hi], xlabel: 'Day', ylabel: 'Longitude (°)', yfmt: (v) => v.toFixed(0) });
+        pl.draw((p, g) => {
+          p.band(22.5, 48, '#ffc531', 0.08); p.text('Sun’s glare: no sightings', p.sx(35), p.sy(hi) + 12, COL.muted, 'center');
+          p.clip(() => { g.fillStyle = 'rgba(86,180,233,.18)'; g.beginPath(); gx.forEach((t, i) => { const X = p.sx(t), Y = p.sy(DS.clamp(M.f(t) + 2 * M.se(t), lo, hi)); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); [...gx].reverse().forEach((t) => g.lineTo(p.sx(t), p.sy(DS.clamp(M.f(t) - 2 * M.se(t), lo, hi)))); g.closePath(); g.fill(); });
+          p.line(gx, gx.map(Lin.f), COL.muted, 1.4, [5, 4]); p.line(gx, gx.map((t) => DS.clamp(M.f(t), lo - 9, hi + 9)), COL.c1, 2.4);
+          p.dots(ts.map((t, i) => [t, ys[i]]), COL.c1, 4);
+          g.fillStyle = 'rgba(255,197,49,.85)'; g.fillRect(p.sx(s.T) - 4, p.sy(pred + s.fov), 8, p.sy(pred - s.fov) - p.sy(pred + s.fov)); p.vline(s.T, COL.signal, '');
+        });
+        el.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c1}` }), `degree ${d} fit`), h('span', {}, h('i', { style: 'background:rgba(86,180,233,.5)' }), '±2 standard errors'), h('span', {}, h('i', { style: `background:${COL.muted}` }), 'straight line, for comparison'), h('span', {}, h('i', { style: 'background:#ffc531' }), 'telescope field of view')),
+          h('div', { class: 'stats' }, stat('Prediction for day 50', deg(pred)), stat('± 2 standard errors', '± ' + (2 * se).toFixed(2) + '°'), stat('Straight line says', deg(Lin.f(s.T)))),
+          note(2 * se <= s.fov ? 'ok' : 'warn', 2 * se <= s.fov ? 'The ±2 SE band fits inside the telescope’s field of view: one pointing should catch it.' : 'The band is wider than the field of view: point at the prediction first, then sweep outwards.'));
+        ctx.done();
+      } },
+    { label: 'Decide', type: 'decide', title: 'Point the telescope', prompt: 'What do you tell Dr Brandt for the night of day 50?',
+      numeric: { label: 'Where to point on day 50 (ecliptic longitude, °)', truth: (s) => s.truthT, tol: 1.5, fmt: (v) => deg(v) },
+      options: [
+        { t: 'Point at the quadratic prediction; if it is not there, sweep outwards within the ±2 SE band', s: 1, fb: 'A point prediction with an honest search plan.' },
+        { t: 'Point where the straight line says: the simplest model is safest', s: 0, fb: 'Simple is good, but this one misses the curvature, and the miss grows every day.' },
+        { t: 'Use the most flexible curve: it fits the ten nights best', s: 0, fb: 'Best in sample, worst out of sample. Over 29 days its wiggles become degrees.' }],
+      keywords: ['residual', 'quadratic', 'curv', 'extrapolat', 'least squares', 'square', 'forecast', 'error', 'field', 'band', 'uncertain'],
+      hints: ['Use the prediction from the Predict step.', 'Round to two decimals.', 'Mention the uncertainty band.'] },
+  ],
+  rows: (s) => [['Where you pointed (day 50)', s.mine.numeric != null ? deg(s.mine.numeric) : '–', deg(s.truthT) + ' (where it really was)'], ['Miss', s.mine.numeric != null ? deg(Math.abs(s.mine.numeric - s.truthT)) : '–', 'the telescope sees ±0.75°'], ['Your model', s.mine.deg ? 'degree ' + s.mine.deg : '–', 'degree 2 (the track is close to a parabola)']],
+  stronger: ['Plot the residuals after every fit: a pattern means the model is missing something.', 'Choose a model by how well it forecasts, not how well it fits: extrapolation is a forecast.', 'Report the uncertainty with the prediction, and plan the search to cover it.'],
+});
+
 const DEMOS = {
+  ls(el) {
+    const pts = [[1, 2.1], [2, 2.9], [3, 3.2], [4, 4.6], [5, 4.9], [6, 6.1]]; let a = 1, b = 0.6;
+    const plot = Plot(el, { height: 190, x: [0, 7], y: [0, 8], xlabel: 'x', ylabel: 'y' }), read = h('div', { class: 'stats' });
+    const draw = () => { const sse = pts.reduce((q, [x, y]) => q + (y - a - b * x) ** 2, 0); plot.draw((p, g) => { pts.forEach(([x, y]) => { const f = a + b * x, X = p.sx(x), Y0 = p.sy(f), Y1 = p.sy(y), side = Math.abs(Y1 - Y0); g.fillStyle = 'rgba(255,111,97,.18)'; g.strokeStyle = 'rgba(255,111,97,.7)'; g.lineWidth = 1; g.fillRect(X, Math.min(Y0, Y1), side, side); g.strokeRect(X, Math.min(Y0, Y1), side, side); }); p.line([0, 7], [a, a + 7 * b], COL.signal, 2); p.dots(pts, COL.c1, 4); }); read.replaceChildren(stat('Sum of squared residuals', sse.toFixed(2))); };
+    const sa = slider('Intercept', { min: -1, max: 3, step: 0.05, value: a, id: 'demoA', fmt: (v) => v.toFixed(2), oninput: (v) => { a = v; draw(); } }), sb = slider('Slope', { min: 0, max: 1.6, step: 0.02, value: b, id: 'demoB', fmt: (v) => v.toFixed(2), oninput: (v) => { b = v; draw(); } });
+    const best = h('button', { class: 'btn', type: 'button', id: 'demoLs' }, 'Solve the normal equations');
+    best.onclick = () => { const n = pts.length, mx = pts.reduce((q, p) => q + p[0], 0) / n, my = pts.reduce((q, p) => q + p[1], 0) / n; b = pts.reduce((q, [x, y]) => q + (x - mx) * (y - my), 0) / pts.reduce((q, [x]) => q + (x - mx) ** 2, 0); a = my - b * mx; sa.input.value = a; sb.input.value = b; sa.input.dispatchEvent(new Event('input')); sb.input.dispatchEvent(new Event('input')); };
+    el.append(h('p', { class: 'sub' }, 'Each red square is a residual squared. Move the line to make their total area as small as you can.'), h('div', { class: 'controls' }, sa, sb, best), read); draw();
+  },
   baseRate(el) {
     const read = h('div', { class: 'stats' }); const plot = Plot(el, { height: 150, x: [0, 2], y: [0, 600], xfmt: () => '', xlabel: 'Per 10,000 cases (hit rate 95%, false alarms 5%)', ylabel: 'Alarms', m: { l: 54, r: 14, t: 12, b: 30 } });
     let b = 0.01; const draw = () => { const tp = 10000 * b * 0.95, fp = 10000 * (1 - b) * 0.05; plot.y = [0, Math.max(600, tp, fp) * 1.1]; plot.draw((p) => { p.bars([0.2, 0.8], [tp], COL.c2, 0.9); p.bars([1.2, 1.8], [fp], COL.c1, 0.9); p.text('true alarms', p.sx(0.5), p.sy(tp) - 10, COL.c2, 'center'); p.text('false alarms', p.sx(1.5), p.sy(fp) - 10, COL.c1, 'center'); }); read.replaceChildren(stat('True alarms', F.int(tp)), stat('False alarms', F.int(fp)), stat('P(real | alarm)', F.pct(tp / (tp + fp)))); };

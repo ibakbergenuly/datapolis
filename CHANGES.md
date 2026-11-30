@@ -1,3 +1,20 @@
+# Datapolis v0.16: Case DB-0204, The Lost Asteroid
+
+30 Nov 2026. A seventh case, set at the Gauss Observatory on Observatory Hill. It is about least squares and extrapolation.
+
+- **The story:** Dr Leah Brandt's team has found a new asteroid, Datapolis-1, on ten clear nights before it slipped into the Sun's glare. On day 50 it reappears, and the telescope sees only 1.5° of sky. Point it wrong and the asteroid is lost for years, as Ceres was in 1801 until Gauss worked out where to look.
+- **Steps:**
+  - **Frame:** the job is to fit a trend and then extrapolate.
+  - **Field work:** stand at the observatory door and use the telescope (E for one night, or "Record all nights"). The dome swings round for each night, and the asteroid's positions draw a track across the sky.
+  - **Fit a straight line:** a least-squares line with its residual plot. The residuals arch, so the line is missing curvature.
+  - **Choose a model by forecasting:** fit degree 1, 2, 3 and 5 on the first seven nights, then score each on the last three. In-sample error keeps falling with degree; forecast error does not.
+  - **Extrapolate to day 50:** your model's curve through the glare, with a ±2 standard-error band from (XᵀX)⁻¹, the telescope's field of view, and the straight line for comparison.
+  - **Decide:** where to point, and how to search.
+- **The payoff:** the observatory dome turns to your prediction. In the sky you see the recorded track, your aim, and where Datapolis-1 really is, labelled "Found" or "missed by x°". It stays there after the case is closed.
+- **Concept demo:** move a line and watch each residual's square grow or shrink, then solve the normal equations.
+- **Observatory Hill is now a district,** with a district sign, a notice board, fast travel, a health bar at the Bureau, and Dr Brandt waiting on the lawn.
+- **Tests:** `test/play.py` plays the case end to end, including the telescope field work, and checks that the ten recorded nights match the case data.
+
 # Datapolis v0.15: Old Town and Observatory Hill
 
 30 Nov 2026. The city grows 120 m west, with two new districts on two new north–south avenues (x = −240 and x = −300). Every east–west street now runs through to the new western edge.

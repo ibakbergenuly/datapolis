@@ -20,7 +20,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
-import { FieldWork, type FieldKind, type FieldEvent } from './field';
+import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
 import { SurfPark, PORTAL } from './surf';
 
@@ -76,7 +76,7 @@ async function prepare() {
 function passerBy(r: any, over: any = {}): Char { return lib ? new Person(lib, randomPersonLook(r.u, over)) : new Humanoid(randomLook(r.u), shadowTex); }
 /** The original Bureau analyst. */
 const PLAYER_LOOK = { gender: 'm' as const, skin: 0xd29f7c, hair: ['SimpleParted'], hairColor: 0x2b1d14, top: 'long' as const, topColor: 0x24365a, shirt: 0xf2f2f2, badge: true, bottom: 'trousers' as const, bottomColor: 0x2b3446, shoeColor: 0x1d1d1d, height: 1 };
-const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm' };
+const CITIZEN_GENDER: Record<string, Gender> = { bank: 'f', claw: 'm', boot: 'f', rent: 'm', camera: 'f', docks: 'm', gauss: 'f' };
 
 function init(canvas: HTMLCanvasElement, cases: CaseLike[]) {
   R = new Renderer(canvas, S.quality);
@@ -500,6 +500,7 @@ function startField(kind: FieldKind, st: any, on: { progress(e: FieldEvent): voi
   stopField();
   field = new FieldWork(kind, st, {
     scene: R.scene, clawMachine: city.dyn.claw ?? null, reduceMotion: () => S.reduceMotion,
+    observatory: city.dyn.domeAt ? { x: city.dyn.domeAt.x, z: city.dyn.domeAt.z, aim: (p) => (city.dyn.domeAim = p ? p.clone() : null) } : undefined,
     makeShopper: (i) => { const c = passerBy(DS.rng(91000 + i * 7)); if (c instanceof Person) c.setLOD(false); return c as any; },
     sfx: { click: () => audio.click(), collect: () => audio.collect(), talk: () => audio.talk() },
   }, on);
@@ -521,6 +522,15 @@ function applyConsequence(caseId: string, st: any) {
       D.clawNotice?.removeFromParent(); D.clawNotice = null;
       if (v === 1) { const n = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.55), new THREE.MeshStandardMaterial({ map: TX.panel(['OUT OF ORDER', 'Pending a Trading Standards review'], { w: 512, h: 216, small: true, bg: '#f4f1ea', fg: '#1a1a1a', accent: '#c9302c' }), roughness: 0.8 })); n.position.set(0, 0.85, 0.71); D.claw.add(n); D.clawNotice = n; }
     }
+  }
+  if (caseId === 'gauss' && D.domeAt && st?.nights) {
+    // the telescope points where the player predicted; the asteroid shows up where it really is
+    const o = D.domeAt, pred = st.mine?.numeric ?? st.pred ?? st.truthT, miss = Math.abs(pred - st.truthT), found = miss <= st.fov;
+    D.gaussSky?.forEach((x: THREE.Sprite) => { x.material.map?.dispose(); x.removeFromParent(); });
+    const at = skyDot('#3fd69a', found ? 'Found: Datapolis-1' : `Datapolis-1 · missed by ${miss.toFixed(1)}°`, 3); at.position.copy(skyPoint(st.truthT, st.betaT, st.lamRef, o.x, o.z));
+    const aim = skyDot('#ffc531', 'Your prediction', 2.6); aim.position.copy(skyPoint(pred, st.betaT, st.lamRef, o.x, o.z)).add(new THREE.Vector3(0, -2.5, 0));
+    const track = st.nights.map((n: any) => { const d = skyDot('#cfe3ff', '', 1.6); d.position.copy(skyPoint(n.lam, n.beta, st.lamRef, o.x, o.z)); return d; });
+    D.gaussSky = [at, aim, ...track]; D.gaussSky.forEach((x: THREE.Sprite) => R.scene.add(x)); D.domeAim = aim.position.clone();
   }
   if (caseId === 'boot') { D.stalls.forEach((s: THREE.Group) => { s.userData.wantVisible = true; s.visible = !s.userData.lodHidden; }); D.lanterns.visible = true; }
   if (caseId === 'camera') (D.camLight.material as THREE.MeshBasicMaterial).color.set(0x3fd69a);
