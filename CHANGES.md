@@ -1,3 +1,25 @@
+# Datapolis v0.13: Tech Park, the Stock Exchange and the Arena
+
+30 Nov 2026. The city grows north into a new Tech Park, Northgate gets a real Financial District, and Riverside gets a stadium.
+
+- **Tech Park** (new district north of Northgate):
+  - A new east–west avenue at z = −176, and every north–south street runs on to the new northern edge.
+  - The **Datapolis AI Lab**: a glass drum with a glowing halo turning above the roof.
+  - The **Data Centre**: a long hall with rows of cooling fans on the roof and status lights along the front.
+  - The **Startup Hub**: a converted brick warehouse with a sawtooth glass roof.
+  - Glass towers and mid-rise offices fill the remaining blocks.
+- **The Datapolis Stock Exchange** (Northgate, now named the Financial District):
+  - A columned hall with a pediment and front steps, facing the plaza.
+  - A live LED ticker across the front. Prices follow a random walk and update every few seconds, with green or red changes.
+  - A golden bell-curve sculpture (a normal distribution) on the plaza.
+- **Datapolis Arena** (Riverside, east of the cinema):
+  - An oval stadium with tiered seats, a striped pitch with markings, and a roof ring.
+  - Floodlight towers that light up at night.
+- **Signs and maps:**
+  - "Now entering Tech Park" notices and name signs at the district entrances.
+  - The city map labels Tech Park, the Stock Exchange, the AI Lab and the Arena.
+  - The University Quarter's boundary moved east so the Exchange counts as Northgate.
+
 # Datapolis v0.12: Harbour Works, Riverside and real houses
 
 30 Nov 2026. The city grows east past the bay and south across the river, Westbrook gets proper houses, and the river and bay can finally be seen.

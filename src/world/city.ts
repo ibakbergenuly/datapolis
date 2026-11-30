@@ -233,7 +233,8 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     [-129.5, -60, -150, -80, ['Westbrook', 'Westfield Park']], [-34, -125, -30, -140, ['University Quarter', 'Datapolis University']],
     [-112, -125.5, -150, -140, ['North borough', 'Northgate']], [-128.5, 8.5, -150, 30, ['West borough', 'Westbrook']], [-139, -9.5, -150, -20, ['Westbrook', 'City Hospital']],
   ];
-  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
+  // v0.13 landmarks: the Stock Exchange and its plaza, the AI Lab, the Data Centre, the Startup Hub
+  const keepOut = [[HOSPITAL.x0 - 3, HOSPITAL.z0 - 3, HOSPITAL.x1 + 3, -7.7], [-53, -160, -7, -123], [-112, -166, -68, -122], [-50, -230, -10, -190], [74, -234, 136, -194], [-111, -219, -71, -187], ...hoodSigns.map(([x, z]) => [x - 3, z - 3, x + 3, z + 3])];
   const kept = (x0: number, x1: number, z0: number, z1: number) => keepOut.some(([a0, b0, a1, b1]) => x1 > a0 && x0 < a1 && z1 > b0 && z0 < b1);
   for (let gx = BOUNDS.x0 + 6; gx <= BOUNDS.x1 - 6; gx += 12) for (let gz = BOUNDS.z0 + 6; gz <= RIVER_Z - 6; gz += 12) {
     const hd = hoodAt(gx, gz); if (!hd || hd.kind === 'park' || hd.kind === 'hospital' || hd.kind === 'industrial' || hd.kind === 'riverside') continue;
@@ -253,6 +254,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     }
     else if (hd.kind === 'homes') place(x, z, w, d, r.u() < 0.78 ? 'terrace' : 'mid', 0.45, 0.7);
     else if (hd.kind === 'campus') place(x, z, w, d, r.u() < 0.65 ? 'stone' : 'mid', 0.5, 0.4);
+    else if (hd.kind === 'tech') place(x, z, w, d, r.u() < 0.45 ? 'tower' : 'mid', 0.4, 0.35);
     else place(x, z, w, d, r.u() < 0.8 ? 'tower' : 'mid', 0.8, 0.7);
   }
 
@@ -534,6 +536,128 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     }
     hoodSigns.push([9.5, 140.2, 0, 120, ['South bank', 'Riverside']], [-110.5, 140.2, -120, 120, ['South bank', 'Riverside']]);
   }
+  /* ---------- v0.13: the Datapolis Stock Exchange (Northgate, the Financial District) ---------- */
+  {
+    const x0 = -106, x1 = -74, z0 = -158, z1 = -134, x = (x0 + x1) / 2, z = (z0 + z1) / 2, H = 16, s = B.get('f_stone', x, z), t = B.get('trim', x, z);
+    s.box(x0, 0, z0, x1, H, z1, { tile: [TX.TILE_W, TX.TILE_H], top: false, ao: true }); B.get('roof', x, z).flat(x0, z0, x1, z1, H + 0.01, 0xffffff, 6);
+    t.box(x0 - 0.4, H, z0 - 0.4, x1 + 0.4, H + 1.1, z1 + 0.4, { color: 0xd8ccb2 });
+    for (let k = 0; k < 3; k++) { t.box(x - 13 - k * 0.4, 0, z1, x + 13 + k * 0.4, 0.2 + k * 0.2, z1 + 4.2 - k * 1.1, { color: 0xe6dfd0 }); colliders.push({ x0: x - 13 - k * 0.4, x1: x + 13 + k * 0.4, z0: z1, z1: z1 + 4.2 - k * 1.1, h: 0.2 + k * 0.2 }); }
+    const cols = mergeParts([-4, -3, -2, -1, 1, 2, 3, 4].map((k) => ({ g: new THREE.CylinderGeometry(0.45, 0.5, 10.6, 16), c: 0xf8f4ea, m: M.t(x + k * 2.9, 5.9, z1 + 3) })));
+    const cm = new THREE.Mesh(cols, propMat); cm.castShadow = true; cm.userData.keep = true; city.add(cm);
+    for (const k of [-4, -3, -2, -1, 1, 2, 3, 4]) colliders.push({ x0: x + k * 2.9 - 0.5, x1: x + k * 2.9 + 0.5, z0: z1 + 2.5, z1: z1 + 3.5, h: 11 });
+    t.box(x - 13, 11.2, z1, x + 13, 12.4, z1 + 4, { color: 0xe9e4da, bottom: true });
+    const tri = new THREE.Shape([new THREE.Vector2(-13.6, 0), new THREE.Vector2(13.6, 0), new THREE.Vector2(0, 3.2)]);
+    const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 4.4, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.7 })); ped.position.set(x, 12.4, z1 - 0.2); ped.castShadow = true; city.add(ped);
+    colliders.push({ x0, x1, z0, z1, h: H + 2 }); footprints.push([x0, z0, x1, z1]);
+    doors.push(makeDoor(city, 'swing', x, z1 + 0.14, 0, 3, 4.4, 0x3a2a1e, false));
+    // the price ticker: an LED band across the facade, scrolling, prices on a random walk
+    const tc = document.createElement('canvas'); tc.width = 4096; tc.height = 96; const tg = tc.getContext('2d')!;
+    const tickers = [['DPX', 1284.6], ['BAYES', 42.1], ['CLAW', 7.85], ['BAZR', 18.4], ['LANE', 63.2], ['COVE', 25.9], ['HRBR', 91.3], ['WHEEL', 12.7], ['NGATE', 210.5], ['AILAB', 377.2]].map(([n, p]) => ({ n: n as string, p: p as number, ch: 0 }));
+    const draw = () => {
+      tg.fillStyle = '#05080d'; tg.fillRect(0, 0, 4096, 96); tg.font = '700 56px ui-monospace, Menlo, monospace'; tg.textBaseline = 'middle'; let px = 20;
+      for (const q of tickers) { const up = q.ch >= 0, txt = `${q.n} ${q.p.toFixed(q.p < 100 ? 2 : 1)} ${up ? '▲' : '▼'}${Math.abs(q.ch).toFixed(2)}%`; tg.fillStyle = '#ffc531'; tg.fillText(q.n, px, 50); const w0 = tg.measureText(q.n + ' ').width; tg.fillStyle = up ? '#3fd69a' : '#ff6f61'; tg.fillText(txt.slice(q.n.length + 1), px + w0, 50); px += tg.measureText(txt).width + 60; }
+    };
+    draw(); const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.wrapS = THREE.RepeatWrapping; tt.repeat.x = 0.55; tt.anisotropy = 4;
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(25.6, 1.05), new THREE.MeshStandardMaterial({ map: tt, emissive: 0xffffff, emissiveMap: tt, emissiveIntensity: 1.1, roughness: 0.4 }));
+    band.position.set(x, 11.8, z1 + 4.03); city.add(band);
+    let nextTick = 0;
+    dyn.ticker = (t: number) => { tt.offset.x = (t * 0.035) % 1; if (t > nextTick) { nextTick = t + 2.5; for (const q of tickers) { const step = (r.u() - 0.5) * 0.012; q.p *= 1 + step; q.ch = Math.max(-9.9, Math.min(9.9, q.ch * 0.9 + step * 100)); } draw(); tt.needsUpdate = true; } };
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.1), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Stock Exchange', 'Founded 1902'], { w: 1024, h: 110, bg: '#2a2418', accent: '#d8ccb2' }), roughness: 0.6 }));
+    sign.position.set(x, 10.35, z1 + 4.05); city.add(sign);
+    // the plaza: paving and a bell-curve sculpture in polished steel
+    B.get('pave', x, z1 + 7).flat(x0 - 4, z1 + 4.2, x1 + 4, -123.8, 0.04, 0xd6cdb9, 3);
+    // profile from the top of the curve outwards, then down the plinth's side and back to the axis (a closed solid)
+    const prof: THREE.Vector2[] = []; for (let k = 0; k <= 32; k++) { const rr = (k / 32) * 3; prof.push(new THREE.Vector2(Math.max(0.001, rr), 3.6 * Math.exp(-(rr * rr) / (2 * 0.85 * 0.85)) + 1.1)); }
+    prof.push(new THREE.Vector2(3, 1.1), new THREE.Vector2(0.001, 1.1));
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 1.1, 40), new THREE.MeshStandardMaterial({ color: 0x5a5f66, roughness: 0.55 })); plinth.position.set(x, 0.55, -128.6); plinth.castShadow = true; city.add(plinth);
+    const bell = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), new THREE.MeshStandardMaterial({ color: 0xd9b44a, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide }));
+    bell.position.set(x, 0, -128.6); bell.castShadow = true; bell.userData.keep = true; city.add(bell); colliders.push({ x0: x - 3.2, x1: x + 3.2, z0: -131.8, z1: -125.4, h: 4.5 });
+    hoodSigns.push([-66, -126, -80, -140, ['Northgate', 'Financial District']]);
+  }
+
+  /* ---------- v0.13: Tech Park (north of Northgate) ---------- */
+  {
+    // the AI Lab: a glass drum with a glowing halo
+    const ax = -30, az = -210, R = 14, H = 18;
+    const glass = new THREE.MeshStandardMaterial({ color: 0x8fc3e6, metalness: 0.55, roughness: 0.12, envMapIntensity: 1.2 });
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 48, 1, true), glass); drum.position.set(ax, H / 2, az); drum.castShadow = true; drum.userData.keep = true; city.add(drum);
+    const bands = mergeParts([0, 4.5, 9, 13.5, 18].map((y) => ({ g: new THREE.CylinderGeometry(R + 0.15, R + 0.15, 0.5, 48, 1), c: 0xf2f4f7, m: M.t(ax, y + 0.25, az) })));
+    const bm = new THREE.Mesh(bands, propMat); bm.userData.keep = true; city.add(bm);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.4, 48), new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.6 })); cap.position.set(ax, H + 0.2, az); city.add(cap);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(9, 0.35, 10, 72), new THREE.MeshStandardMaterial({ color: 0x5fe3ff, emissive: 0x5fe3ff, emissiveIntensity: 1.6, roughness: 0.3 }));
+    halo.rotation.x = Math.PI / 2; halo.position.set(ax, H + 5, az); halo.userData.keep = true; city.add(halo); dyn.halo = halo;
+    for (const k of [-1, 1]) colliders.push({ x0: ax - R * 0.72, x1: ax + R * 0.72, z0: az - R, z1: az + R, h: H }, { x0: ax - R, x1: ax + R, z0: az - R * 0.72, z1: az + R * 0.72, h: H });
+    footprints.push([ax - R, az - R, ax + R, az + R]);
+    const ls = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis AI Lab', 'Models · Data · People'], { w: 1024, h: 140, bg: '#0d1b26', accent: '#5fe3ff' }), emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5 }));
+    (ls.material as THREE.MeshStandardMaterial).emissiveMap = (ls.material as THREE.MeshStandardMaterial).map; ls.position.set(ax, 6, az + R + 0.12); city.add(ls);
+    doors.push(makeDoor(city, 'slide', ax, az + R + 0.1, 0, 3.4, 3, 0x9fc4e8, true));
+    B.get('pave', ax, az + R + 5).flat(ax - 12, az + R, ax + 12, -184, 0.04, 0xd6dde3, 3);
+    // the Data Centre: a long, low hall, cooling fans on the roof, status lights along the front
+    const dx0 = 78, dx1 = 132, dz0 = -230, dz1 = -200, dx = (dx0 + dx1) / 2, dz = (dz0 + dz1) / 2, DH = 9, dt = B.get('trim', dx, dz);
+    dt.box(dx0, 0, dz0, dx1, DH, dz1, { color: 0x8f98a6, top: true });
+    for (let x = dx0 + 2; x < dx1 - 1; x += 4) dt.box(x, 0.5, dz1, x + 0.35, DH - 0.5, dz1 + 0.25, { color: 0x6f7886 });
+    const fans: { g: THREE.BufferGeometry; c: number; m: THREE.Matrix4 }[] = [];
+    for (let x = dx0 + 5; x < dx1 - 3; x += 7) for (const z of [dz0 + 7, dz0 + 15, dz0 + 23]) fans.push({ g: new THREE.CylinderGeometry(2.2, 2.2, 1.4, 20), c: 0x5b6470, m: M.t(x, DH + 0.7, z) }, { g: new THREE.CylinderGeometry(1.9, 1.9, 0.1, 20), c: 0x1f2328, m: M.t(x, DH + 1.42, z) });
+    const fm = new THREE.Mesh(mergeParts(fans), propMat); fm.castShadow = true; fm.userData.keep = true; city.add(fm);
+    const leds = new THREE.Mesh(new THREE.BoxGeometry(dx1 - dx0 - 4, 0.25, 0.1), new THREE.MeshStandardMaterial({ color: 0x3fd69a, emissive: 0x3fd69a, emissiveIntensity: 1.4 })); leds.position.set(dx, 3.2, dz1 + 0.3); city.add(leds);
+    colliders.push({ x0: dx0, x1: dx1, z0: dz0, z1: dz1, h: DH + 1.5 }); footprints.push([dx0, dz0, dx1, dz1]);
+    const ds = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.3), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Data Centre', 'Uptime 99.98%'], { w: 1024, h: 110, bg: '#10161e', accent: '#3fd69a' }), roughness: 0.6 }));
+    ds.position.set(dx, 6.2, dz1 + 0.31); city.add(ds);
+    // the Startup Hub: a converted warehouse in bright colours, with a sawtooth roof
+    const sx0 = -106, sx1 = -76, sz0 = -214, sz1 = -192, sxc = (sx0 + sx1) / 2, szc = (sz0 + sz1) / 2, st = B.get('trim', sxc, szc);
+    st.box(sx0, 0, sz0, sx1, 9, sz1, { color: 0xb5553a, top: false });
+    for (let k = 0; k < 5; k++) { const a = sx0 + k * 6; st.box(a, 9, sz0, a + 6, 9.4, sz1, { color: 0x3a4250 }); const tooth = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, sz1 - sz0), new THREE.MeshStandardMaterial({ color: 0x9fd0e8, roughness: 0.2, metalness: 0.4 })); tooth.position.set(a + 3, 10.9, szc); tooth.rotation.z = 0.55; tooth.castShadow = true; city.add(tooth); }
+    for (const [cx, col] of [[sx0 + 5, 0xffc531], [sx0 + 13, 0x3fd69a], [sx0 + 21, 0x56b4e9]] as [number, number][]) st.box(cx - 2.5, 0.3, sz1, cx + 2.5, 4.2, sz1 + 0.15, { color: col });
+    colliders.push({ x0: sx0, x1: sx1, z0: sz0, z1: sz1, h: 11 }); footprints.push([sx0, sz0, sx1, sz1]);
+    const hs = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.5), new THREE.MeshStandardMaterial({ map: TX.panel(['Startup Hub', 'Ship it · Measure it · Learn'], { w: 1024, h: 140, bg: '#2a1410', accent: '#ffc531' }), roughness: 0.6 }));
+    hs.position.set(sxc, 6.6, sz1 + 0.18); city.add(hs);
+    hoodSigns.push([-52.5, -186, -40, -200, ['North borough', 'Tech Park']], [67.5, -186, 80, -200, ['Tech Park', 'Data Centre']]);
+  }
+
+  /* ---------- v0.13: Datapolis Arena (Riverside, east) ---------- */
+  {
+    const cx = 101, cz = 175, A = 44, Bz = 32, Ai = 31, Bi = 20, N = 64, HS = 13;
+    // stands, outer wall and roof as one vertex-coloured mesh around an ellipse
+    const pos: number[] = [], col: number[] = [], tri = (pts: number[][], c: THREE.Color) => { for (const p of pts) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); } };
+    const seat = [new THREE.Color(0x2f6fae), new THREE.Color(0x2f6fae), new THREE.Color(0xd8312a), new THREE.Color(0x2f6fae)], wall = new THREE.Color(0xc9c4b8), roof = new THREE.Color(0xe9ecef), under = new THREE.Color(0x6b6f75);
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const P = (a: number, k: number, y: number) => [cx + Math.cos(a) * (Ai + (A - Ai) * k), y, cz + Math.sin(a) * (Bi + (Bz - Bi) * k)];
+      for (let t = 0; t < 4; t++) { const k0 = t / 4, k1 = (t + 1) / 4, y0 = 1.2 + k0 * (HS - 2), y1 = 1.2 + k1 * (HS - 2), c = seat[t].clone().multiplyScalar(0.9 + 0.1 * ((i * 7 + t * 3) % 3));
+        tri([P(a0, k0, y0), P(a1, k0, y0), P(a1, k1, y1), P(a0, k0, y0), P(a1, k1, y1), P(a0, k1, y1)], c); }
+      tri([P(a0, 0, 0), P(a1, 0, 0), P(a1, 0, 1.2), P(a0, 0, 0), P(a1, 0, 1.2), P(a0, 0, 1.2)], under); // pitch-side wall
+      tri([P(a0, 1, 0), P(a0, 1, HS + 2), P(a1, 1, HS + 2), P(a0, 1, 0), P(a1, 1, HS + 2), P(a1, 1, 0)], wall); // outer wall
+      const R0 = (a: number, k: number) => [cx + Math.cos(a) * (Ai + (A - Ai) * k), HS + 2.6, cz + Math.sin(a) * (Bi + (Bz - Bi) * k)];
+      tri([R0(a0, 0.45), R0(a1, 0.45), R0(a1, 1.04), R0(a0, 0.45), R0(a1, 1.04), R0(a0, 1.04)], roof); tri([R0(a0, 0.45), R0(a1, 1.04), R0(a1, 0.45), R0(a0, 0.45), R0(a0, 1.04), R0(a1, 1.04)], under);
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); sg.computeVertexNormals();
+    const stands = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })); stands.castShadow = stands.receiveShadow = true; stands.userData.keep = true; city.add(stands);
+    // the pitch: mown stripes and white lines
+    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 320; const pg = pc.getContext('2d')!;
+    for (let k = 0; k < 12; k++) { pg.fillStyle = k % 2 ? '#3f8f3a' : '#4aa043'; pg.fillRect((k * 512) / 12, 0, 512 / 12 + 1, 320); }
+    pg.strokeStyle = 'rgba(255,255,255,.9)'; pg.lineWidth = 4; pg.strokeRect(16, 16, 480, 288); pg.beginPath(); pg.moveTo(256, 16); pg.lineTo(256, 304); pg.stroke(); pg.beginPath(); pg.arc(256, 160, 44, 0, 7); pg.stroke(); pg.strokeRect(16, 96, 64, 128); pg.strokeRect(432, 96, 64, 128);
+    const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 4;
+    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(52, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.9 })); pitch.position.set(cx, 0.06, cz); pitch.receiveShadow = true; pitch.userData.keep = true; city.add(pitch);
+    B.get('grass', cx, cz).flat(cx - Ai, cz - Bi, cx + Ai, cz + Bi, 0.04, 0xffffff, 6);
+    // floodlights at the four corners
+    const fl: { g: THREE.BufferGeometry; c: number; m: THREE.Matrix4 }[] = [], lamps: THREE.Mesh[] = [];
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.2 });
+    for (const [sxl, szl] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const fx = cx + sxl * (A - 2), fz = cz + szl * (Bz - 6);
+      fl.push({ g: new THREE.CylinderGeometry(0.45, 0.7, 30, 10), c: 0x8f98a6, m: M.t(fx, 15, fz) });
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(6, 3, 0.6), lightMat); panel.position.set(fx, 30.5, fz); panel.lookAt(cx, 0, cz); city.add(panel); lamps.push(panel);
+      colliders.push({ x0: fx - 0.8, x1: fx + 0.8, z0: fz - 0.8, z1: fz + 0.8, h: 30 });
+    }
+    const flm = new THREE.Mesh(mergeParts(fl), propMat); flm.castShadow = true; flm.userData.keep = true; city.add(flm);
+    dyn.arena = { lightMat };
+    // collision: the outer wall as stacked slabs following the ellipse
+    for (let k = -4; k < 4; k++) { const za = cz + (k / 4) * Bz, zb = cz + ((k + 1) / 4) * Bz, zm = Math.abs((za + zb) / 2 - cz) / Bz, hw = A * Math.sqrt(Math.max(0, 1 - zm * zm)); colliders.push({ x0: cx - hw, x1: cx + hw, z0: za, z1: zb, h: HS + 2 }); }
+    footprints.push([cx - A, cz - Bz, cx + A, cz + Bz]);
+    const as = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.2), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Arena', 'Home of Datapolis FC'], { w: 1024, h: 126, bg: '#14213a', accent: '#d8312a' }), emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.5 }));
+    (as.material as THREE.MeshStandardMaterial).emissiveMap = (as.material as THREE.MeshStandardMaterial).map; as.position.set(cx, HS - 1.5, cz - Bz - 0.15); as.rotation.y = Math.PI; city.add(as);
+    B.get('pave', cx, cz - Bz - 3).flat(cx - 30, RIVER_S + 6.5, cx + 30, cz - Bz, 0.035, 0xd6cdb9, 3);
+    hoodSigns.push([52, 141, 40, 150, ['Riverside', 'Datapolis Arena']]);
+  }
   sub?.build(city); ind?.build(city); rk?.build(city);
   // name signs at the entrances of the new neighbourhoods
   for (const [sx, sz, lx, lz, lines] of hoodSigns) {
@@ -657,6 +781,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     if (cam) for (const o of details) { const p = o.position; const far = Math.hypot(p.x - cam.x, p.z - cam.z) > 95; if (o.userData.lodHidden !== far) { o.userData.lodHidden = far; o.visible = !far && o.userData.wantVisible !== false; } }
     wn.offset.set(t * 0.012, t * 0.008);
     dyn.bars.forEach((b: any, i: number) => { b.h += (b.target - b.h) * Math.min(1, dt * 2); dyn.barMesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(b.x, 0.6, b.z), new THREE.Quaternion(), new THREE.Vector3(1, b.h, 1))); }); dyn.barMesh.instanceMatrix.needsUpdate = true;
+    dyn.ticker?.(t); if (dyn.halo) dyn.halo.rotation.z = t * 0.25; if (dyn.arena) dyn.arena.lightMat.emissiveIntensity = 0.2 + night * 2.2;
     if (dyn.wheel) { const w = dyn.wheel, ang = t * 0.035; w.wheel.rotation.z = ang; for (const c of w.cabins) c.rotation.z = -ang; w.cabinMat.emissiveIntensity = night * 0.9; }
     if (dyn.cinemaSign) (dyn.cinemaSign.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35 + night * 1.2;
     const lh = dyn.lighthouse; lh.pivot.rotation.y = t * 0.6; (lh.beam.material as THREE.MeshBasicMaterial).opacity = night * 0.18; (lh.room.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 2;
