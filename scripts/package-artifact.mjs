@@ -5,7 +5,7 @@ const head = readFileSync('src/page/head.html', 'utf8'), body = readFileSync('sr
 writeFileSync(`${out}/index.html`, `${head}\n${body}\n<script type="module" src="game.js"></script>\n`);
 copyFileSync('dist/game.js', `${out}/game.js`);
 // The artifact viewer serves only standard web file types (not .glb), so ship the model as a JS module.
-for (const f of ['people', 'vehicles', 'citykit', 'citizens', 'furniture', 'workanims', 'nature']) if (existsSync(`public/${f}.glb`)) writeFileSync(`${out}/${f}.glb.js`, `export default "${readFileSync(`public/${f}.glb`).toString('base64')}";\n`);
+for (const f of ['people', 'vehicles', 'citykit', 'citizens', 'furniture', 'workanims', 'nature', 'suburban', 'industrial', 'roadkit']) if (existsSync(`public/${f}.glb`)) writeFileSync(`${out}/${f}.glb.js`, `export default "${readFileSync(`public/${f}.glb`).toString('base64')}";\n`);
 // player characters (loaded when chosen) and their portraits for the picker
 for (const dir of ['characters', 'portraits']) if (existsSync(`public/${dir}`)) mkdirSync(`${out}/${dir}`, { recursive: true });
 if (existsSync('public/characters')) for (const f of readdirSync('public/characters').filter((f) => f.endsWith('.glb'))) writeFileSync(`${out}/characters/${f}.js`, `export default "${readFileSync(`public/characters/${f}`).toString('base64')}";\n`);

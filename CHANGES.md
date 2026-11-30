@@ -1,3 +1,25 @@
+# Datapolis v0.12: Harbour Works, Riverside and real houses
+
+30 Nov 2026. The city grows east past the bay and south across the river, Westbrook gets proper houses, and the river and bay can finally be seen.
+
+- **The water is back.** Since the city first grew, grass covered the river and paving covered the bay, so neither could be seen and you could walk across both. The ground now stops at the quay walls. The bay has walls on all four sides, and the distant skyline buildings no longer stand in the river.
+- **Harbour Works** (east, Kenney City Kit Industrial):
+  - The old construction gate on the main road has opened. Streets continue east to x = 236, with two new north–south roads.
+  - Factories, warehouses, chimneys, tanks and a water tower fill the blocks.
+  - The north quay has a container yard (stacks one to three high), two blue ship-to-shore cranes and a container ship moored in the bay.
+  - Dumpsters, power lines along the quay road, and wind turbines on the far shore.
+- **Two bridges and Riverside** (the new south bank):
+  - The roads at Cluster Cove and Westbrook continue over the river on bridges, with parapets, lamps and piers.
+  - On the south bank: a promenade with benches, lamps, trees and café tables under umbrellas, and restaurants facing the water.
+  - The **Riverside Cinema**, with a lit marquee.
+  - The **Riverside Wheel**: 42 m across, turning slowly, its cabins lit at night.
+- **Westbrook houses** (Kenney City Kit Suburban): real houses replace the plain code-built terraces. Each faces its street, about half with a garden tree.
+- **Signs and maps:** name signs at the entrances to Harbour Works and Riverside, "Now entering" notices, and both on the city map. The map now covers the new land and draws the river at its real width.
+- **Kits and code:**
+  - `scripts/build-kenney-kits.mjs` builds the Suburban, Industrial and Roads kits into `suburban.glb`, `industrial.glb` and `roadkit.glb` (about 1.1 MB in total, lossless textures).
+  - `src/world/kits.ts` places them merged into one mesh per kit per 120 m chunk, so each chunk is one draw call and is culled when off screen.
+- **Performance:** at the plaza on High, about 270 draw calls and 830,000 triangles.
+
 # Datapolis v0.11: race against rivals
 
 29 Nov 2026. The Grand Prix is now a race: three computer-controlled rivals start on the grid with you.
