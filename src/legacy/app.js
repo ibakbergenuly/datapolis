@@ -6,7 +6,7 @@ import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
 /* ===================== App: progress, HUD, case flow, journal, map ===================== */
-const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks', 'gauss'];
+const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks', 'gauss', 'market'];
 const RANKS = [[0, 'Intern'], [3, 'Junior Analyst'], [7, 'Analyst'], [11, 'Senior Analyst'], [15, 'Chief Data Officer']];
 const UPCOMING = [
   ['Foundations', 'Workshop Alley', 'Git & best practice', 'The Broken Update'], ['Foundations', 'Records Office', 'SQL', 'The Double-Paid Suppliers'],
@@ -300,7 +300,7 @@ function renderDebrief(main, foot) {
   if (!RUN.saved) {
     RUN.saved = true;
     const rec = prev || { best: 0, stars: 0, plays: 0 }; rec.plays++; rec.best = Math.max(rec.best, sc.total); rec.stars = Math.max(rec.stars, sc.stars); rec.lastStars = sc.stars;
-    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'claw') rec.cons = { decision: st.mine?.decision ?? 0 }; if (c.id === 'gauss') rec.cons = { nights: st.nights, lamRef: st.lamRef, truthT: st.truthT, betaT: st.betaT, fov: st.fov, pred: st.mine?.numeric ?? st.pred }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
+    if (c.id === 'rent' && st.fit) rec.cons = { fit: st.fit }; if (c.id === 'claw') rec.cons = { decision: st.mine?.decision ?? 0 }; if (c.id === 'market') rec.cons = { suspend: st.mine?.suspend ?? null }; if (c.id === 'gauss') rec.cons = { nights: st.nights, lamRef: st.lamRef, truthT: st.truthT, betaT: st.betaT, fov: st.fov, pred: st.mine?.numeric ?? st.pred }; if (c.id === 'docks' && st.centres) rec.cons = { centres: st.centres, points: st.points.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]) };
     SAVE.cases[c.id] = rec;
     if (RUN.daily) { const k = todayKey(); if (SAVE.streak.last !== k) { const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10); SAVE.streak.count = SAVE.streak.last === y ? SAVE.streak.count + 1 : 1; SAVE.streak.last = k; } }
     persist(); updateHUD(); Analytics.track('case_completed', { case: c.id, score: sc.total, stars: sc.stars });
@@ -319,7 +319,7 @@ function renderDebrief(main, foot) {
 }
 function finishToCity() {
   const { c, st } = RUN; const d = distById(c.district); const stars = (SAVE.cases[c.id] || {}).lastStars || (SAVE.cases[c.id] || {}).stars || 1; RUN = null; endFieldWork(); closeOverlay(); updateObjective();
-  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: ['The arcade lights up: “Fair Play Certified”', 'Trading Standards put the claw machine out of order pending review', 'The arcade agrees to 50 more supervised test plays'][st.mine?.decision ?? 0], boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin', gauss: Math.abs((st.mine?.numeric ?? 0) - st.truthT) <= st.fov ? 'The telescope finds Datapolis-1 right where you said' : 'The telescope looks where you said, and sees empty sky' };
+  const msgs = { bank: 'The bank queue clears and the alert board turns green', claw: ['The arcade lights up: “Fair Play Certified”', 'Trading Standards put the claw machine out of order pending review', 'The arcade agrees to 50 more supervised test plays'][st.mine?.decision ?? 0], boot: 'Lanterns go up and three new stalls open at the Bazaar', rent: 'Fair-rent signs appear along Linear Lane', camera: 'The junction camera turns green: retuned and reviewed', docks: 'New bike docks appear in Cluster Cove where trips begin', market: !st.mine?.suspend ? 'Trading carries on; the inquiry stays open' : st.mine.suspend === st.stocks?.[st.m]?.name ? `${st.mine.suspend} is suspended pending investigation; the ticker carries on` : `${st.mine.suspend} is suspended… though it was a random walk all along`, gauss: Math.abs((st.mine?.numeric ?? 0) - st.truthT) <= st.fov ? 'The telescope finds Datapolis-1 right where you said' : 'The telescope looks where you said, and sees empty sky' };
   World.applyConsequence(c.id, st); World.S.paused = true;
   showBanner(c, stars);
   const done = () => { if (OV.hidden) World.S.paused = false; $('#banner').hidden = true; notify({ kicker: `${d.name} · health ${districtHealth(d.id)}%`, title: msgs[c.id], icon: '✓' }); const n = nextCase(); if (n) setTimeout(() => notify({ kicker: 'New case', title: `${n.citizen} needs you at ${distById(n.district).name}`, icon: '!' }), 1600); };

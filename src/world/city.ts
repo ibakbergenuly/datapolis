@@ -637,15 +637,17 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     doors.push(makeDoor(city, 'swing', x, z1 + 0.14, 0, 3, 4.4, 0x3a2a1e, false));
     // the price ticker: an LED band across the facade, scrolling, prices on a random walk
     const tc = document.createElement('canvas'); tc.width = 4096; tc.height = 96; const tg = tc.getContext('2d')!;
-    const tickers = [['DPX', 1284.6], ['BAYES', 42.1], ['CLAW', 7.85], ['BAZR', 18.4], ['LANE', 63.2], ['COVE', 25.9], ['HRBR', 91.3], ['WHEEL', 12.7], ['NGATE', 210.5], ['AILAB', 377.2]].map(([n, p]) => ({ n: n as string, p: p as number, ch: 0 }));
+    const tickers = [['DPX', 1284.6], ['BAYES', 42.1], ['CLAW', 7.85], ['BAZR', 18.4], ['LANE', 63.2], ['COVE', 25.9], ['HRBR', 91.3], ['WHEEL', 12.7], ['NGATE', 210.5], ['AILAB', 377.2]].map(([n, p]) => ({ n: n as string, p: p as number, ch: 0, sus: false }));
     const draw = () => {
       tg.fillStyle = '#05080d'; tg.fillRect(0, 0, 4096, 96); tg.font = '700 56px ui-monospace, Menlo, monospace'; tg.textBaseline = 'middle'; let px = 20;
-      for (const q of tickers) { const up = q.ch >= 0, txt = `${q.n} ${q.p.toFixed(q.p < 100 ? 2 : 1)} ${up ? '▲' : '▼'}${Math.abs(q.ch).toFixed(2)}%`; tg.fillStyle = '#ffc531'; tg.fillText(q.n, px, 50); const w0 = tg.measureText(q.n + ' ').width; tg.fillStyle = up ? '#3fd69a' : '#ff6f61'; tg.fillText(txt.slice(q.n.length + 1), px + w0, 50); px += tg.measureText(txt).width + 60; }
+      for (const q of tickers) { if (q.sus) { tg.fillStyle = '#ffc531'; tg.fillText(q.n, px, 50); const w = tg.measureText(q.n + ' ').width; tg.fillStyle = '#ff6f61'; tg.fillText('SUSPENDED', px + w, 50); px += w + tg.measureText('SUSPENDED').width + 60; continue; } const up = q.ch >= 0, txt = `${q.n} ${q.p.toFixed(q.p < 100 ? 2 : 1)} ${up ? '▲' : '▼'}${Math.abs(q.ch).toFixed(2)}%`; tg.fillStyle = '#ffc531'; tg.fillText(q.n, px, 50); const w0 = tg.measureText(q.n + ' ').width; tg.fillStyle = up ? '#3fd69a' : '#ff6f61'; tg.fillText(txt.slice(q.n.length + 1), px + w0, 50); px += tg.measureText(txt).width + 60; }
     };
     draw(); const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.wrapS = THREE.RepeatWrapping; tt.repeat.x = 0.55; tt.anisotropy = 4;
     const band = new THREE.Mesh(new THREE.PlaneGeometry(25.6, 1.05), new THREE.MeshStandardMaterial({ map: tt, emissive: 0xffffff, emissiveMap: tt, emissiveIntensity: 1.1, roughness: 0.4 }));
     band.position.set(x, 11.8, z1 + 4.03); city.add(band);
     let nextTick = 0;
+    /** Case DB-0205: trading in a stock is suspended (shown in red on the ticker). */
+    dyn.tickerSuspend = (name: string | null) => { for (const q of tickers) q.sus = q.n === name; draw(); tt.needsUpdate = true; };
     dyn.ticker = (t: number) => { tt.offset.x = (t * 0.035) % 1; if (t > nextTick) { nextTick = t + 2.5; for (const q of tickers) { const step = (r.u() - 0.5) * 0.012; q.p *= 1 + step; q.ch = Math.max(-9.9, Math.min(9.9, q.ch * 0.9 + step * 100)); } draw(); tt.needsUpdate = true; } };
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.1), new THREE.MeshStandardMaterial({ map: TX.panel(['Datapolis Stock Exchange', 'Founded 1902'], { w: 1024, h: 110, bg: '#2a2418', accent: '#d8ccb2' }), roughness: 0.6 }));
     sign.position.set(x, 10.35, z1 + 4.05); city.add(sign);
@@ -752,7 +754,7 @@ export function buildCity(scene: THREE.Scene, r: R, kit: CityKit | null = null, 
     colliders.push({ x0: sx - 0.2, x1: sx + 0.2, z0: sz - 0.2, z1: sz + 0.2, h: 4 });
   }
   // notice boards (environmental storytelling)
-  const notices: Record<string, string[]> = { obs: ['Observatory notice', 'Clear skies forecast tonight'], chance: ['Harbour Savings notice', 'A flag is not a verdict'], boot: ['Traders’ council', 'Ask more than ten people'], bayes: ['Quay arcade', '1 in 4 wins!* (*citation needed)'], linear: ['Tenants’ Union', 'Tuesdays 7pm. Bring data.'], cove: ['Cycle scheme', 'New docks soon. Where? Data.'], court: ['Road Safety Panel', 'Accuracy is not a defence'] };
+  const notices: Record<string, string[]> = { exchange: ['Market surveillance', 'Report unusual trading'], obs: ['Observatory notice', 'Clear skies forecast tonight'], chance: ['Harbour Savings notice', 'A flag is not a verdict'], boot: ['Traders’ council', 'Ask more than ten people'], bayes: ['Quay arcade', '1 in 4 wins!* (*citation needed)'], linear: ['Tenants’ Union', 'Tuesdays 7pm. Bring data.'], cove: ['Cycle scheme', 'New docks soon. Where? Data.'], court: ['Road Safety Panel', 'Accuracy is not a defence'] };
   for (const d of DISTRICTS) {
     const bx = d.x + d.rx - 3.5, bz = d.z + (d.z < 0 ? d.rz - 2.5 : -d.rz + 2.5), face = d.z < 0 ? -1 : 1;
     B.get('wood', bx, bz).box(bx - 1.6, 0, bz - 0.1, bx + 1.6, 2.4, bz + 0.1, { color: 0x5a4632 }); colliders.push({ x0: bx - 1.6, x1: bx + 1.6, z0: bz - 0.2, z1: bz + 0.2, h: 2.4 });

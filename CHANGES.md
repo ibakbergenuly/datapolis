@@ -1,3 +1,21 @@
+# Datapolis v0.17: Case DB-0205, Is It a Random Walk?
+
+30 Nov 2026. An eighth case, set at the Stock Exchange in Northgate. It is about time series, autocorrelation and multiple testing.
+
+- **The story:** Hana Sato, Head of Market Surveillance, has a trader who says she can predict one stock from yesterday's move. There is a year of daily data for eight stocks (the names on the ticker). Find out whether any of them is not a random walk, and be sure before accusing anyone.
+- **Steps:**
+  - **Frame:** test returns, not prices.
+  - **Explore:** for each stock, its price chart, a lag plot of today's return against yesterday's, and autocorrelation at lags 1 to 10 against the ±1.96/√n band.
+  - **Many tests:** 80 tests at 5% give about 4 false alarms.
+  - **Test:** every stock and lag plotted as z = ρ√n, with lines at 5% per test and at the Bonferroni 5% overall (|z| > 3.02). Tick the stocks to refer to surveillance.
+  - **Confirm:** variance ratios VR(q) for q = 2 to 20, against the random-walk band (Lo–MacKinlay).
+  - **Decide:** with the lag-1 autocorrelation of the stock you refer.
+- **The data:** one stock, chosen at random, mean-reverts (AR(1), φ between −0.28 and −0.36). The others are independent returns. Simulated over 300 seeds, the manipulated stock clears the Bonferroni line 98% of the time, while about 3 innocent crossings per case appear at the naive line: that is the trap.
+- **The payoff:** the stock you refer shows as SUSPENDED in red on the Exchange's live ticker, and stays suspended in your save. Refer the wrong one and an innocent company is suspended.
+- **Concept demo:** five new random walks at the press of a button, all pure coin flips, and most look like trends.
+- **The Exchange plaza is a district,** with Hana waiting by the bell-curve sculpture, fast travel, a sign, a notice board and a health bar.
+- **Tests:** `test/play.py` plays the case end to end and photographs the suspended ticker.
+
 # Datapolis v0.16: Case DB-0204, The Lost Asteroid
 
 30 Nov 2026. A seventh case, set at the Gauss Observatory on Observatory Hill. It is about least squares and extrapolation.
