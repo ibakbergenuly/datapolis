@@ -22,6 +22,8 @@ import { mergeParts, M } from './geom';
 import * as TX from './textures';
 import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
+import { Jobs, DEPOT } from './jobs';
+import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
 
@@ -57,7 +59,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 /** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
@@ -181,6 +183,21 @@ function buildCars(r: any) {
     ghostSource: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
     sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare() },
   });
+  // the street graph for the GPS and the jobs: an edge counts only if a car-sized ball can roll along it (the plaza blocks)
+  const jr = DS.rng(Math.floor(Math.random() * 1e9));
+  jobs = new Jobs({
+    scene: R.scene, get graph() { return roadGraph(); },
+    person: (x, z, yaw) => { const h = passerBy(jr); h.root.position.set(x, 0.14, z); h.root.rotation.y = yaw; R.scene.add(h.root); return h as any; },
+    drop: (p) => { p.root.removeFromParent(); },
+    sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare(), cash: () => audio.cash(), door: () => audio.carDoor() },
+    // the game clock: sunrise (t = 0) at 06:00, sunset (t = 0.72) at 20:00
+    day: () => (R.t < 0.72 ? 6 + (R.t / 0.72) * 14 : 20 + ((R.t - 0.72) / 0.28) * 10) / 24,
+  }, Math.floor(Math.random() * 1e9));
+}
+/** The street graph for the GPS and the jobs, built on first use (the city's colliders must be in place): an edge
+ *  counts only if a car-sized ball can roll along it, so the plaza's sculpture blocks the way through the middle. */
+function roadGraph(): RoadGraph {
+  return (graph ??= new RoadGraph(ROADS_H, ROADS_V, ([ax, az], [bx, bz]) => { const len = Math.hypot(bx - ax, bz - az), dir = new THREE.Vector3((bx - ax) / len, 0, (bz - az) / len); return phys.sphereCast(new THREE.Vector3(ax, 0.9, az), dir, len, undefined as any) < len - 0.5; }));
 }
 function buildFx() {
   confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
@@ -244,7 +261,7 @@ function stepDrive(dt: number) {
   if (race?.frozen) { th = 0; st = 0; hb = true; }
   th = THREE.MathUtils.clamp(th, -1, 1); st = THREE.MathUtils.clamp(st, -1, 1); throttleIn = th;
   garage.step(dt, { throttle: th, steer: st, handbrake: hb }, obstacles);
-  if (garage.hit > 0) audio.bump(garage.hit);
+  if (garage.hit > 0) { audio.bump(garage.hit); frameHit = Math.max(frameHit, garage.hit); }
 }
 /** Traffic and pedestrians near the driven car, for its collision checks. */
 function gatherObstacles() {
@@ -500,6 +517,7 @@ function loop(now: number) {
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
+  if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
   carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
   { const p = player.root.position; nearDoor = !office || garage.driving || S.talking ? null : !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9 ? 'enter' : indoors && Math.hypot(p.x - office.exitAt[0], p.z - office.exitAt[1]) < 1.7 ? 'exit' : null; }
   audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
@@ -647,8 +665,14 @@ export const World = {
   },
   surfRespawn: () => surf?.active && surf.respawn(), surfRestart: () => surf?.active && surf.restart(),
   /** The Datapolis Grand Prix (race.ts): state, whether the driven vehicle is on the grid, start or restart a run. */
+  /** Side jobs (jobs.ts): taxi shifts and courier runs; the street graph behind the GPS. */
+  get jobs() { return jobs; }, get graph() { return roadGraph(); }, depot: DEPOT,
+  jobToggle: () => { if (!jobs || race?.active) return 'none'; return jobs.toggle(garage?.driving ?? null); },
+  jobChoose: (i: number) => jobs?.choose(i, garage?.driving ?? null) ?? false,
   get race() { return race; }, get raceCanStart() { return !!race && race.canStart(garage?.driving ?? null); },
-  raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; race.start(c.kind); return true; },
+  raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; if (jobs && jobs.mode !== 'off') jobs.stop('You joined the Grand Prix, so the job ended.'); race.start(c.kind); return true; },
+  /** Debug: put the driven car somewhere, stopped. */
+  carTo: (x: number, z: number, yaw = 0) => garage?.driving && garage.teleport(x, z, yaw),
   raceAbort: (msg?: string) => race?.abort(msg), raceGrid: GRID, raceGates: GATES,
   /** Debug: free distance along each leg of the lap at bumper height (static world only), against the leg's length. */
   raceRouteCheck: () => Race.legs().map(([x0, z0, x1, z1]) => { const len = Math.hypot(x1 - x0, z1 - z0), dir = new THREE.Vector3((x1 - x0) / len, 0, (z1 - z0) / len); return [len, phys.sphereCast(new THREE.Vector3(x0, 0.9, z0), dir, len, garage.driving?.collider)]; }),
@@ -669,7 +693,7 @@ export const World = {
   get cards() { return city.cards; }, get footprints() { return city.footprints; }, audio,
   get dayFactor() { return R.day; },
   /** Driving: is the player at the wheel, is a car close enough to get into, speed in m/s. */
-  get driving() { return !!garage?.driving; }, get nearCar() { return carNear; }, get speed() { return garage?.driving?.v ?? 0; },
+  get driving() { return !!garage?.driving; }, get drivingCar() { return garage?.driving ?? null; }, get carKind() { return garage?.driving?.kind ?? ''; }, get nearCar() { return carNear; }, get speed() { return garage?.driving?.v ?? 0; },
   get exiting() { return exiting; },
   enterCar, exitCar, toggleCar: () => (garage.driving ? exitCar() : enterCar()),
   /** Drivable car positions (minimap). */

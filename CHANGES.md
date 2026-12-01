@@ -1,3 +1,26 @@
+# Datapolis v0.22: money and side jobs (open-world stage 1 of 4)
+
+1 Dec 2026. This is the first step towards an open-world loop like GTA's, without weapons or violence. You earn money, and there are side jobs to earn it with. Each job is a decision with a data idea behind it.
+
+- **Wallet:** cash (D$) is shown in the top-left panel and saved with your progress. You start with D$ 200. Click the cash to see where your money came from and your recent payments. You earn from:
+  - Cases: a first solve pays D$ 150 plus twice your score; a replay pays your score.
+  - The Grand Prix: D$ 250 / 150 / 100 / 50 by place, plus D$ 100 for a personal best.
+  - The Surf Park: D$ 150 / 100 / 60 by medal, or D$ 30 for finishing.
+  - Data Cards: D$ 50 each.
+  - Side jobs.
+  Things to buy come in stage 3.
+- **Taxi** (`src/world/jobs.ts`): get in any taxi and press T to go on duty. Three fare offers come in at a time, each showing the trip, the unpaid drive to the pickup, a surge multiplier and the fare.
+  - Surge is demand over supply in the pickup's neighbourhood. Offices peak at the 8:00 and 18:00 rush and nightlife areas late at night, on the game's clock.
+  - You pick up the passenger at the kerb (a yellow light column) and drop them off (green), following a GPS line on the minimap and the city map.
+  - Bumps and lateness cost you the tip.
+  - Going off duty shows a shift report: for every ride, the estimated pay per minute of all three offers, whether you took the best one, and what you actually earned.
+- **Courier:** stop any vehicle in the orange bay at the parcel depot on Harbour Road (east of Data Docks) and press T. You get five parcels for five addresses against the clock, delivered in any order you choose; there's no GPS here, because planning the order is the job.
+  - The results compare your order with the shortest possible one (all 120 orders tried) and with the "nearest stop next" rule, on a map of both routes. This is the travelling salesman problem on real streets.
+  - Pay is D$ 35 a parcel plus D$ 2 for every second left.
+- **Street graph** (`src/world/roadgraph.ts`): intersections and road ends are nodes, and shortest routes are found with Dijkstra's algorithm. A road stretch counts only if a car-sized ball can roll along it, so routes go round the plaza's sculpture instead of through it. Unit tests check that routes stay on roads, that blocked stretches force a detour, and that the exhaustive search is the true optimum and never worse than nearest-neighbour.
+- **Sound:** a cash-register "ka-ching" when you're paid.
+- **Fix:** on phones and tablets, the on-screen buttons placed directly on the page (Drive / Get out, Talk, Race and the new job button) couldn't be tapped, because they inherited `pointer-events: none`. They can now.
+
 # Datapolis v0.21: people that move and stand like people
 
 1 Dec 2026. Follow-up to v0.20's shading: how people move and touch the ground. All new code is in `src/world/motion.ts`.

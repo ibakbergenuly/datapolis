@@ -287,5 +287,5 @@ export class Garage {
   }
   private place(c: Car) { this.fleet.set(c.slot, c.view.x, c.view.y, c.view.z, c.viewYaw, c.pitch, c.roll); }
   /** Vehicle positions for the minimap. */
-  spots() { return this.cars.map((c) => ({ x: c.view.x, z: c.view.z, yaw: c.viewYaw, w: c.spec.w, l: c.spec.l, driving: c === this.driving })); }
+  spots() { return this.cars.map((c) => ({ x: c.view.x, z: c.view.z, yaw: c.viewYaw, w: c.spec.w, l: c.spec.l, kind: c.kind, driving: c === this.driving })); }
 }
