@@ -17,13 +17,14 @@ import { loadTexKit, type TexKit } from './kits';
 import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
 import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib } from './vehicle';
+import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib, type Ramp, type Landing } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
-import { Jobs, DEPOT } from './jobs';
+import { Jobs, DEPOT, marker } from './jobs';
 import { Pursuit } from './pursuit';
+import { Radio } from './radio';
 import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
@@ -37,13 +38,16 @@ type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
 type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char; waiting: State; met: boolean; shakeT: number; clapT: number };
 
 const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
-const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], area: [] as ((h: Hood | null) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[] };
+const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], area: [] as ((h: Hood | null) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[], stunt: [] as ((l: Landing) => void)[] };
 const frameHooks: ((dt: number) => void)[] = [];
 const citizens: Record<string, Citizen> = {};
 const visited = new Set<string>();
 let R: Renderer, phys: Physics, rig: CameraRig, city: City, player: Char; let lib: PeopleLib | null = null;
 let nearCase: CaseLike | null = null;
 const audio = new Audio();
+const radio = new Radio(() => (audio.ctx && audio.enabled ? { ctx: audio.ctx, master: audio.master } : null));
+/** Street-event people (v0.25), animated here; the app decides what they want. */
+const streeters: { h: Char; m: THREE.Group }[] = [];
 const prevFeet = new THREE.Vector3(), curFeet = new THREE.Vector3(), viewFeet = new THREE.Vector3();
 let vel = new THREE.Vector2(), playerYaw = Math.PI, prevYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
 let crowdVAT: Crowd | null = null;
@@ -60,7 +64,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null, tune = 1; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 /** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
@@ -178,6 +182,7 @@ function buildCars(r: any) {
   });
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
+  buildRamps();
   race = new Race({
     scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
     traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
@@ -205,6 +210,24 @@ function buildCars(r: any) {
  *  counts only if a car-sized ball can roll along it, so the plaza's sculpture blocks the way through the middle. */
 function roadGraph(): RoadGraph {
   return (graph ??= new RoadGraph(ROADS_H, ROADS_V, ([ax, az], [bx, bz]) => { const len = Math.hypot(bx - ax, bz - az), dir = new THREE.Vector3((bx - ax) / len, 0, (bz - az) / len); return phys.sphereCast(new THREE.Vector3(ax, 0.9, az), dir, len, undefined as any) < len - 0.5; }));
+}
+/** Stunt ramps (v0.25): yellow-and-black wedges in the lane on long straights. Hit one fast and fly. */
+export const RAMPS: Ramp[] = [
+  { x: -30, z: -177.6, yaw: Math.PI / 2, len: 7, w: 3.4, h: 1.4 }, { x: -238.4, z: -20, yaw: 0, len: 7, w: 3.4, h: 1.4 },
+  { x: 160, z: 51.6, yaw: -Math.PI / 2, len: 7, w: 3.4, h: 1.5 }, { x: 198.4, z: -40, yaw: Math.PI, len: 7, w: 3.4, h: 1.4 },
+  { x: -210, z: -117.6, yaw: Math.PI / 2, len: 8, w: 3.4, h: 1.8 }, { x: 1.6, z: 150, yaw: 0, len: 7, w: 3.4, h: 1.4 },
+];
+function buildRamps() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d')!;
+  g.fillStyle = '#ffc531'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#16181d'; for (let i = -1; i < 9; i++) { g.beginPath(); g.moveTo(i * 32, 64); g.lineTo(i * 32 + 16, 64); g.lineTo(i * 32 + 48, 0); g.lineTo(i * 32 + 32, 0); g.closePath(); g.fill(); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.1 });
+  for (const r of RAMPS) {
+    const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(r.len, 0), new THREE.Vector2(r.len, r.h)]);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: r.w, bevelEnabled: false }).translate(0, 0, -r.w / 2).rotateY(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat); m.position.set(r.x, 0.01, r.z); m.rotation.y = r.yaw; m.castShadow = true; m.receiveShadow = true; R.scene.add(m);
+  }
+  garage.ramps = RAMPS; garage.onLand = (l) => { audio.bump(6); listeners.stunt.forEach((f) => f(l)); }; garage.onLaunch = () => audio.click();
 }
 function buildFx() {
   confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
@@ -325,10 +348,12 @@ function useDoor(): boolean {
 function enterCar(): boolean {
   if (garage.driving || S.paused || rig.busy || S.talking) return false;
   const c = garage.near(player.root.position); if (!c) return false;
+  // engine tuning (bought at the tuning shop) applies to whatever you drive
+  c.spec = { ...SPECS[c.kind], vmax: SPECS[c.kind].vmax * tune, acc: SPECS[c.kind].acc * tune };
   garage.enter(c); phys.collider.setEnabled(false); phys.camExclude = c.collider;
   player.root.visible = false; vel.set(0, 0); walkDist = rig.dist; rig.dist = THREE.MathUtils.clamp(c.spec.l + 4, Math.max(rig.dist, 8.5), 16);
   curFeet.copy(c.pos); prevFeet.copy(c.pos); lastLook = -9; exiting = false; carNear = false;
-  audio.carDoor(); listeners.car.forEach((f) => f('in')); return true;
+  audio.carDoor(); if (radio.index) radio.set(radio.index); listeners.car.forEach((f) => f('in')); return true;
 }
 /** Get out. At speed the car brakes first and the driver gets out once it stops. Returns 'blocked' if there is no room. */
 function exitCar(force = false): boolean | 'blocked' {
@@ -338,7 +363,7 @@ function exitCar(force = false): boolean | 'blocked' {
   exiting = false; garage.leave(); phys.collider.setEnabled(true); phys.camExclude = null;
   if (spot) { phys.teleport(spot.x, spot.z); phys.feet(curFeet); prevFeet.copy(curFeet); viewFeet.copy(curFeet); player.root.position.copy(curFeet); }
   playerYaw = c.yaw; player.root.rotation.y = playerYaw; player.root.visible = true; rig.dist = walkDist; vel.set(0, 0);
-  audio.engine(false, 0, 0); audio.siren(false); audio.carDoor(); listeners.car.forEach((f) => f('out')); return true;
+  audio.engine(false, 0, 0); audio.siren(false); audio.carDoor(); radio.stop(); listeners.car.forEach((f) => f('out')); return true;
 }
 /** The Surf Park (surf.ts): keys to the wish, the run at 100 ticks per second, the camera swinging round to the aim. */
 function stepSurf(dt: number) {
@@ -504,8 +529,12 @@ function cullForView() {
 }
 
 /* ---------------- main loop ---------------- */
+let timeScale = 1;
 function loop(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; clockT += dt;
+  const raw = Math.min(0.1, (now - last) / 1000 || 0.016); last = now;
+  // slow motion while a car is in the air off a stunt ramp (not with reduced motion)
+  timeScale += ((garage?.driving?.flying && !S.reduceMotion ? 0.4 : 1) - timeScale) * Math.min(1, raw * 8);
+  const dt = raw * timeScale; clockT += dt;
   const t0 = performance.now();
   frameHooks.forEach((f) => f(dt));
   if (S.paused && !rig.busy && !S.talking) {
@@ -526,6 +555,7 @@ function loop(now: number) {
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
   if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
+  for (const p of streeters) { p.h.update(dt); const k = 1 + Math.sin(clockT * 3) * 0.08; (p.m.userData.ring as THREE.Mesh).scale.set(0.45 * k, 1, 0.45 * k); }
   if (!S.paused && pursuit) {
     const c = garage.driving; pursuit.update(dt, c, player.root.position);
     // on a chase, the siren goes on by itself
@@ -682,6 +712,28 @@ export const World = {
   get jobs() { return jobs; }, get graph() { return roadGraph(); }, depot: DEPOT,
   jobToggle: () => { if (!jobs || race?.active || pursuit?.patrol) return 'none'; return jobs.toggle(garage?.driving ?? null); },
   jobChoose: (i: number) => jobs?.choose(i, garage?.driving ?? null) ?? false,
+  /** Things to buy (v0.24): engine tuning, shop markers, the game clock, sleeping, outfits. */
+  setTune: (k: number) => { tune = k; const c = garage?.driving; if (c) c.spec = { ...SPECS[c.kind], vmax: SPECS[c.kind].vmax * k, acc: SPECS[c.kind].acc * k }; },
+  get tune() { return tune; }, specOf: (kind: Kind) => SPECS[kind],
+  addMarker: (x: number, z: number, color: number, label: string, beam = false, y = 0.14) => { const m = marker(color, label); m.position.set(x, y, z); m.visible = true; (m.userData.beam as THREE.Mesh).visible = beam; (m.userData.ring as THREE.Mesh).scale.setScalar(0.45); m.children.forEach((o) => { if ((o as THREE.Sprite).isSprite) { o.position.y = 2.6; o.scale.setScalar(1.1); } }); R.scene.add(m); return m; },
+  get gameHour() { return R.t < 0.72 ? 6 + (R.t / 0.72) * 14 : (20 + ((R.t - 0.72) / 0.28) * 10) % 24; },
+  /** Sleep until a time of day (hours, between 06:00 and 20:00). */
+  sleepTo: (h: number) => { R.t = ((THREE.MathUtils.clamp(h, 6, 20) - 6) / 14) * 0.72; },
+  /** Recolour the analyst's clothes; false if the player is wearing another body (the Mixamo characters). */
+  setOutfit: (o: { top: number; bottom: number; shirt?: number }) => { const m = (player as any)?.body?.material as THREE.Material | undefined, u = m?.userData?.u; if (!u?.uTop) return false; u.uTop.value.setHex(o.top); u.uBottom.value.setHex(o.bottom); if (o.shirt != null) u.uShirt.value.setHex(o.shirt); return true; },
+  /** In-car radio (radio.ts): Q cycles the stations while driving. */
+  radio, radioCycle: () => { if (!garage?.driving) return null; audio.unlock(); return radio.cycle(); },
+  /** A person standing at (x, z) with a "!" over them, for a street event. Returns a function that removes them. */
+  streetPerson: (x: number, z: number, yaw: number) => {
+    const h = passerBy(DS.rng(Math.floor(Math.random() * 1e9))); h.root.position.set(x, 0.14, z); h.root.rotation.y = yaw; h.set('talk', 0); R.scene.add(h.root);
+    const m = marker(0xff9f43, '!'); m.position.set(x, 0.14, z); m.visible = true; (m.userData.beam as THREE.Mesh).visible = false; m.children.forEach((o) => { if ((o as THREE.Sprite).isSprite) { o.position.y = 2.7; o.scale.setScalar(0.9); } }); R.scene.add(m);
+    const e = { h, m }; streeters.push(e);
+    return () => { h.root.removeFromParent(); m.removeFromParent(); const i = streeters.indexOf(e); if (i >= 0) streeters.splice(i, 1); };
+  },
+  /** A kerbside spot near (x, z) for a street event: where a person can stand. */
+  streetSpot: (x: number, z: number, rmin = 25, rmax = 60) => { const k = jobs!.kerb([x, z], rmin, rmax); return { x: k.stand[0], z: k.stand[1], yaw: k.yaw }; },
+  /** Stunt ramps (for the map). */
+  ramps: RAMPS, get flying() { return !!garage?.driving?.flying; },
   /** Police patrol, chases and heat (pursuit.ts). */
   get pursuit() { return pursuit; },
   patrolToggle: () => { if (!pursuit || race?.active || (jobs && jobs.mode !== 'off')) return false; return pursuit.togglePatrol(garage?.driving ?? null); },

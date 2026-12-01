@@ -4,6 +4,7 @@ import { DS } from './engine.js';
 import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock, Plot } from './uikit.js';
 import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
+import { newMarket, step, trade, value, stats, SYMS, nameOf } from '../world/market';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
 /* ===================== App: progress, HUD, case flow, journal, map ===================== */
 const ORDER = ['bank', 'claw', 'boot', 'rent', 'camera', 'docks', 'gauss', 'market'];
@@ -77,6 +78,8 @@ function drawMap(cv, opts = {}) {
     if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
   });
   if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190, harbour: 186, riverside: -60, tech: -150, oldtown: -320, observatory: -320 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28, harbour: -140, riverside: 196, tech: -214, oldtown: -200, observatory: 62 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); });  g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); g.fillStyle = '#7fe3d8'; g.fillText('Surf Park', mx(175), mz(-206)); g.fillStyle = '#ffd1a0'; g.fillText('Library', mx(-270), mz(-150)); g.fillText('Clock Tower', mx(-270), mz(-90)); g.fillText('Observatory', mx(-270), mz(22)); g.fillStyle = '#ffd1a0'; g.fillText('Arena', mx(101), mz(178)); g.fillText('Stock Exchange', mx(-90), mz(-146)); g.fillText('AI Lab', mx(-30), mz(-208)); }
+  // shops and your home
+  VENUES.forEach((v) => { if (v.id === 'home' && !SAVE.shop?.home && !opts.big) return; const r = opts.big ? 10 : 6; g.fillStyle = '#' + v.color.toString(16).padStart(6, '0'); g.beginPath(); g.arc(mx(v.x), mz(v.z), r, 0, 7); g.fill(); g.fillStyle = '#10151f'; g.font = `800 ${r * 1.2}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v.label, mx(v.x), mz(v.z) + 1); g.textBaseline = 'alphabetic'; });
   // side jobs: the depot, the courier's stops, the taxi's next stop and its GPS route
   { const J = World.jobs, D = World.depot, r = opts.big ? 11 : 7;
     if (D) { g.fillStyle = '#ff9f43'; g.fillRect(mx(D.x) - r * 0.8, mz(D.z) - r * 0.8, r * 1.6, r * 1.6); g.fillStyle = '#10151f'; g.font = `800 ${r}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', mx(D.x), mz(D.z) + 1); }
@@ -447,6 +450,8 @@ function drawMinimap(cv) {
   { const J = World.jobs, D = World.depot;
     if (J && J.mode === 'taxi') HOODS.forEach((hd) => { const s = J.surge(hd.id); if (s > 1.05) { g.fillStyle = `rgba(255,111,97,${Math.min(0.42, (s - 1) * 0.3)})`; g.fillRect(hd.x0, hd.z0, hd.x1 - hd.x0, hd.z1 - hd.z0); } });
     if (D) { g.fillStyle = '#ff9f43'; g.fillRect(D.x - 3, D.z - 3, 6, 6); }
+    (World.ramps || []).forEach((r, i) => { if ((SAVE.stunts || []).includes(i)) return; g.save(); g.translate(r.x, r.z); g.rotate(-r.yaw); g.fillStyle = '#ffc531'; g.beginPath(); g.moveTo(0, r.len + 3); g.lineTo(-3, -1); g.lineTo(3, -1); g.closePath(); g.fill(); g.restore(); });
+    { const se = World.streetEv; if (se) { g.fillStyle = '#ff9f43'; g.beginPath(); g.arc(se.spot.x, se.spot.z, 4.5 + Math.sin(t * 5), 0, 7); g.fill(); } }
     const PS = World.pursuit;
     if (PS) { PS.cameras.forEach((c) => { g.fillStyle = '#ffc531'; g.fillRect(c.x - 1.6, c.z - 1.6, 3.2, 3.2); });
       if (PS.gps.length > 1) { g.strokeStyle = '#ff6f61'; g.lineWidth = 3.2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(PS.gps[0][0], PS.gps[0][1]); PS.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
@@ -633,7 +638,7 @@ function showSurfResult(r, isBest, prev) {
 }
 
 /* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
-const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', start: 'Starting money' };
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', start: 'Starting money' };
 const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
 function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
 /** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
@@ -650,7 +655,7 @@ function showWallet() {
   const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => Math.abs(r[1])));
   const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'walletT' },
     h('div', { class: 'case-no' }, 'WALLET'), h('h1', { id: 'walletT' }, fmtCash(SAVE.cash)),
-    h('p', { class: 'sub' }, 'Earn from cases (more for a better score), races, the Surf Park, Data Cards, and side jobs: drive a taxi (get in one, press T) or run parcels from the depot on Harbour Road. Things to spend it on come next.'),
+    h('p', { class: 'sub' }, 'Earn from cases (more for a better score), races, the Surf Park, Data Cards, stunt jumps, street questions and side jobs: taxi fares (T in a taxi), courier runs (T at the depot on Harbour Road) and police patrol (T in the police car). Spend it on engine tuning, outfits and an Old Town apartment, or invest it on the trading floor at the Stock Exchange.'),
     h('div', { class: 'eyebrow' }, 'Where your money came from'),
     h('div', { class: 'bars' }, rows.map(([k, v]) => h('div', { class: 'bar-row' }, h('span', { class: 'l' }, CASH_SOURCES[k] || k), h('span', { class: 'b' + (v < 0 ? ' neg' : '') }, h('i', { style: `width:${(Math.abs(v) / max) * 100}%` })), h('span', { class: 'v' }, fmtCash(v))))),
     h('div', { class: 'eyebrow' }, 'Recent'), h('table', { class: 'race-tbl' }, h('tbody', {}, L.slice(-8).reverse().map((e) => h('tr', {}, h('td', {}, e.label), h('td', {}, CASH_SOURCES[e.src] || e.src), h('td', {}, fmtCash(e.amt)))))),
@@ -834,6 +839,203 @@ function showChase(r) {
   openOverlay(m, true);
 }
 
+/* ---- Things to buy (v0.24): engine tuning, outfits, an apartment, and the trading floor ---- */
+const VENUES = [
+  { id: 'tune', name: 'Datapolis Tuning', what: 'Engine upgrades for every car you drive', x: 150, z: 2.9, car: true, color: 0xff9f43, label: '⚙' },
+  { id: 'clothes', name: 'Thread & Needle', what: 'Outfits for the analyst', x: -53.8, z: -80, color: 0xcc79a7, label: '✂' },
+  { id: 'home', name: 'Old Town apartment', what: 'Your own place: sleep, cool off, save', x: -293.8, z: -150, color: 0x3fd69a, label: '⌂' },
+  { id: 'trade', name: 'Trading floor', what: 'Invest your cash at the Stock Exchange', x: -101, z: -122.2, color: 0xffc531, label: '$' },
+];
+const TUNE = [{ k: 1, price: 0, name: 'Stock' }, { k: 1.07, price: 400, name: 'Stage I' }, { k: 1.14, price: 900, name: 'Stage II' }, { k: 1.22, price: 1800, name: 'Stage III' }];
+const OUTFITS = [
+  { id: 'bureau', name: 'Bureau standard', price: 0, top: 0x24365a, bottom: 0x2b3446, shirt: 0xf2f2f2 },
+  { id: 'harbour', name: 'Harbour navy', price: 150, top: 0x1f3b57, bottom: 0x4a4f57, shirt: 0xdfe8ef },
+  { id: 'quant', name: 'Quant charcoal', price: 250, top: 0x2f3237, bottom: 0x1e2024, shirt: 0xbfd7ff },
+  { id: 'field', name: 'Field-work olive', price: 250, top: 0x55603a, bottom: 0x3b3a33, shirt: 0xe8e2cf },
+  { id: 'bazaar', name: 'Bazaar ochre', price: 350, top: 0xb07a2a, bottom: 0x3a2f25, shirt: 0xfff3dc },
+  { id: 'gala', name: 'Gala burgundy', price: 600, top: 0x6b1f2e, bottom: 0x1a1a1f, shirt: 0xffffff },
+];
+const HOME_PRICE = 2500;
+let nearVenue = null;
+function setupShops(coarse) {
+  SAVE.shop = SAVE.shop || { tune: 0, outfits: ['bureau'], outfit: 'bureau', home: false };
+  World.setTune(TUNE[SAVE.shop.tune].k); applyOutfit();
+  VENUES.forEach((v) => (v.mark = World.addMarker(v.x, v.z, v.color, v.label, false, v.car ? 0 : 0.14)));
+  const pr = $('#venuePrompt');
+  World.frameHooks.push(() => {
+    const p = World.player; if (!p) return; const drv = World.driving;
+    nearVenue = !OV.hidden || World.nearCase || World.S.talking ? null : VENUES.find((v) => (v.car ? drv && Math.abs(World.speed) < 3 && Math.hypot(p.position.x - v.x, p.position.z - v.z) < 7 : !drv && Math.hypot(p.position.x - v.x, p.position.z - v.z) < 2.6)) || null;
+    const st = !nearVenue && OV.hidden && !World.nearCase ? World.streetNear : null;
+    if (st) { pr.hidden = false; $('#venueWho').textContent = `Talk to the ${st.q.who.toLowerCase()}`; $('#venueWhat').textContent = st.q.title; if (coarse) { const b = $('#venueBtn'); b.hidden = false; b.textContent = 'Talk'; } return; }
+    pr.hidden = !nearVenue; if (nearVenue) { $('#venueWho').textContent = nearVenue.name; $('#venueWhat').textContent = nearVenue.id === 'home' && SAVE.shop.home ? 'Your apartment · sleep until morning' : nearVenue.what; }
+    if (coarse) { const b = $('#venueBtn'); b.hidden = !nearVenue; if (nearVenue) b.textContent = nearVenue.car ? 'Tune' : 'Enter'; }
+  });
+  $('#venueBtn').onclick = () => (nearVenue ? openVenue() : World.streetAsk?.());
+  setupMarket();
+}
+function openVenue() { const v = nearVenue; if (!v) return; ({ tune: showTuning, clothes: showOutfits, home: showHome, trade: showTrading })[v.id](); }
+function applyOutfit() { const o = OUTFITS.find((q) => q.id === SAVE.shop.outfit) || OUTFITS[0]; return World.setOutfit?.(o); }
+const buyWith = (price, label, src = 'shop') => { wallet(); if (SAVE.cash < price) { toast(`You need ${fmtCash(price)}; you have ${fmtCash(SAVE.cash)}.`); return false; } pay(-price, src, label); return true; };
+
+function showTuning() {
+  const kind = World.carKind, base = kind ? World.specOf(kind) : null;
+  // time to 100 km/h with this engine model: dv/dt = acc × max(0.15, 1 − v / vmax)
+  const t100 = (k) => { if (!base) return null; const vmax = base.vmax * k, acc = base.acc * k, goal = 100 / 3.6; if (vmax <= goal) return null; let v = 0, t = 0; while (v < goal && t < 60) { v += acc * Math.max(0.15, 1 - v / vmax) * 0.01; t += 0.01; } return t; };
+  const cur = SAVE.shop.tune, rows = TUNE.map((s, i) => {
+    const owned = i <= cur, next = i === cur + 1, t = t100(s.k);
+    return h('tr', { class: i === cur ? 'you' : '' }, h('td', {}, s.name), h('td', {}, i ? `+${Math.round((s.k - 1) * 100)}%` : '—'), h('td', {}, base ? Math.round(base.vmax * s.k * 3.6) + ' km/h' : '–'), h('td', {}, t ? t.toFixed(1) + ' s' : '–'),
+      h('td', {}, owned ? (i === cur ? 'Fitted' : 'Owned') : next ? h('button', { class: 'btn primary', type: 'button', onclick: () => { if (buyWith(s.price, `Engine ${s.name}`)) { SAVE.shop.tune = i; persist(); World.setTune(s.k); World.audio?.fanfare?.(); showTuning(); } } }, `Buy ${fmtCash(s.price)}`) : fmtCash(s.price)));
+  });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'DATAPOLIS TUNING'), h('h1', {}, 'Engine upgrades'),
+    h('p', { class: 'sub' }, `Each stage raises top speed and acceleration for every car you drive. Figures are for your ${World.carName || 'car'}.`),
+    h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Stage'), h('th', {}, 'Power'), h('th', {}, 'Top speed'), h('th', {}, '0–100 km/h'), h('th', {}, ''))), h('tbody', {}, rows)),
+    note('', 'In this engine model the push fades as you near top speed: acceleration × (1 − v / top speed). So a car whose top speed is close to 100 km/h crawls through the last stretch, or never gets there, and a small rise in top speed cuts the 0–100 time a lot. Speed cameras still flag anything far above normal traffic.'),
+    h('div', { class: 'controls' }, h('span', { class: 'sub' }, fmtCash(SAVE.cash) + ' in your wallet'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Drive off')));
+  openOverlay(m, true);
+}
+function showOutfits() {
+  const fits = World.playerCharacter === 'analyst' || !World.playerCharacter;
+  const cards = OUTFITS.map((o) => { const own = SAVE.shop.outfits.includes(o.id), on = SAVE.shop.outfit === o.id;
+    return h('div', { class: 'outfit' + (on ? ' on' : '') }, h('span', { class: 'sw' }, h('i', { style: `background:#${o.top.toString(16).padStart(6, '0')}` }), h('i', { style: `background:#${o.shirt.toString(16).padStart(6, '0')}` }), h('i', { style: `background:#${o.bottom.toString(16).padStart(6, '0')}` })),
+      h('b', {}, o.name), h('button', { class: 'btn' + (own ? '' : ' primary'), type: 'button', disabled: on, onclick: () => { if (!own && !buyWith(o.price, `Outfit: ${o.name}`)) return; if (!own) SAVE.shop.outfits.push(o.id); SAVE.shop.outfit = o.id; persist(); applyOutfit(); showOutfits(); } }, on ? 'Wearing' : own ? 'Wear' : `Buy ${fmtCash(o.price)}`)); });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'THREAD & NEEDLE'), h('h1', {}, 'Outfits'),
+    fits ? '' : note('', 'Outfits are cut for the analyst. Switch back to the analyst in the journal’s settings to wear them.'),
+    h('div', { class: 'outfits' }, cards), h('div', { class: 'controls' }, h('span', { class: 'sub' }, fmtCash(SAVE.cash) + ' in your wallet'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Back outside')));
+  openOverlay(m, true);
+}
+function showHome() {
+  const own = SAVE.shop.home, P = World.pursuit;
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'OLD TOWN APARTMENT'), h('h1', {}, own ? 'Home' : `For sale: ${fmtCash(HOME_PRICE)}`),
+    h('p', {}, own ? 'Sleep until morning: the clock jumps to 07:00, your heat cools to nothing and the game saves.' : 'A first-floor flat over the old square. Yours to come back to: sleep until morning, lie low until the police lose interest, and find it on the map.'),
+    h('div', { class: 'controls' }, h('span', { class: 'sub' }, fmtCash(SAVE.cash) + ' in your wallet'), h('span', { style: 'flex:1' }),
+      own ? h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); sleepHome(); } }, 'Sleep until 07:00')
+        : h('button', { class: 'btn primary', type: 'button', onclick: () => { if (buyWith(HOME_PRICE, 'Old Town apartment')) { SAVE.shop.home = true; persist(); World.audio?.fanfare?.(); notify({ kicker: 'Property', title: 'The Old Town apartment is yours', icon: '⌂', kind: 'find' }); showHome(); } } }, 'Buy it'),
+      h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Leave')));
+  openOverlay(m, true); void P;
+}
+async function sleepHome() {
+  const fade = $('#fade'); fade.classList.add('on'); await new Promise((r) => setTimeout(r, 600));
+  World.sleepTo(7); const P = World.pursuit; if (P) { P.heat = 0; P.heatT = 0; P.cops.forEach((c) => c.dispose()); P.cops = []; } persist();
+  await new Promise((r) => setTimeout(r, 500)); fade.classList.remove('on'); toast('07:00. Rested, and the heat is off.');
+}
+
+/* ---- The trading floor (src/world/market.ts) ---- */
+function setupMarket() {
+  if (!SAVE.market) SAVE.market = newMarket(SAVE.seed || 20261201);
+  let last = Math.floor(World.gameHour);
+  World.frameHooks.push(() => {
+    const hNow = Math.floor(World.gameHour); if (hNow === last) return;
+    const n = (hNow - last + 24) % 24; last = hNow; for (let i = 0; i < Math.min(n, 24); i++) step(SAVE.market); persist();
+    if (!OV.hidden && OV.querySelector('#tradeT')) showTrading();
+  });
+}
+function spark(hist, w = 150, hgt = 34) {
+  const c = h('canvas', { width: w * 2, height: hgt * 2, style: `width:${w}px;height:${hgt}px` }), g = c.getContext('2d'), H = hist.slice(-48), lo = Math.min(...H), hi = Math.max(...H);
+  g.scale(2, 2); g.strokeStyle = H[H.length - 1] >= H[0] ? '#3fd69a' : '#ff6f61'; g.lineWidth = 1.6; g.beginPath();
+  H.forEach((v, i) => { const x = (i / (H.length - 1)) * (w - 2) + 1, y = hgt - 2 - ((v - lo) / (hi - lo || 1)) * (hgt - 4); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); return c;
+}
+function showTrading() {
+  const M = SAVE.market, port = value(M), pct = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%';
+  const doTrade = (sym, n) => { const r = trade(M, sym, n, SAVE.cash); if (!r.ok) { toast(n > 0 ? 'Not enough cash for that (prices include a 0.5% fee).' : 'You do not hold that many.'); return; } pay(r.cash, 'invest', `${n > 0 ? 'Bought' : 'Sold'} ${Math.abs(n)} ${sym}`); persist(); showTrading(); };
+  const rows = SYMS().map((sym) => {
+    const hst = M.hist[sym], p = M.px[sym], day = hst.length > 24 ? p / hst[hst.length - 25] - 1 : 0, st = stats(hst), have = M.hold[sym] || 0, worth = have * p, gain = have ? worth - (M.cost[sym] || 0) : 0;
+    const n100 = Math.max(1, Math.floor(100 / (p * 1.005)));
+    return h('tr', {}, h('td', {}, h('b', {}, sym), h('div', { class: 'sub2' }, nameOf(sym))), h('td', {}, spark(hst)), h('td', {}, fmtCash(p).replace('D$ ', 'D$ ') + (p < 100 ? '' : ''), h('div', { class: 'sub2 ' + (day >= 0 ? 'down' : 'up') }, pct(day) + ' today')),
+      h('td', {}, `${(st.sd * 100).toFixed(1)}%`), h('td', {}, `${pct(st.mean)} ± ${(2 * st.se * 100).toFixed(1)}%`),
+      h('td', {}, have ? `${have} · ${fmtCash(worth)}` : '–', have ? h('div', { class: 'sub2 ' + (gain >= 0 ? 'down' : 'up') }, (gain >= 0 ? '+' : '−') + fmtCash(Math.abs(gain))) : ''),
+      h('td', { class: 'tbtns' }, h('button', { class: 'btn', type: 'button', onclick: () => doTrade(sym, n100) }, `Buy ${n100}`), h('button', { class: 'btn', type: 'button', disabled: !have, onclick: () => doTrade(sym, -have) }, 'Sell all')));
+  });
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tradeT' },
+    h('div', { class: 'case-no' }, `STOCK EXCHANGE · ${String(Math.floor(World.gameHour)).padStart(2, '0')}:00`), h('h1', { id: 'tradeT' }, 'Trading floor'),
+    h('div', { class: 'race-grid' }, stat('Cash', fmtCash(SAVE.cash)), stat('Invested', fmtCash(port)), stat('Total', fmtCash(SAVE.cash + port)), stat('Fee per trade', '0.5%')),
+    h('div', { style: 'overflow-x:auto' }, h('table', { class: 'race-tbl trade' }, h('thead', {}, h('tr', {}, h('th', {}, 'Stock'), h('th', {}, 'Last 48 h'), h('th', {}, 'Price'), h('th', {}, 'Hourly risk'), h('th', {}, 'Hourly return'), h('th', {}, 'You hold'), h('th', {}, ''))), h('tbody', {}, rows))),
+    note('', 'Prices move once per game hour. “Hourly risk” is the standard deviation of the last week’s hourly returns; “hourly return” is their average ± 2 standard errors. See how wide that ± is: a week of data pins down how bumpy a stock is far better than which way it will go. The City Index Fund holds all four equally, so their separate shocks partly cancel: lower risk for a similar return. That is diversification.'),
+    h('div', { class: 'controls' }, h('span', { class: 'sub' }, 'Buy buttons spend about D$ 100.'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Leave the floor')));
+  openOverlay(m, true);
+}
+
+/* ---- A living city (v0.25): street events, stunt jumps, the radio ---- */
+// Street events: someone on the pavement wants a quick data decision. Each is generated fresh, with its answer worked
+// out by a standard test: two-proportion z-test, exact binomial test, Tukey's fences.
+const normCdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
+const binom = (n, k) => { let c = 1; for (let i = 1; i <= k; i++) c = (c * (n - k + i)) / i; return c; };
+const STREET = {
+  ab: () => {
+    const nA = 300 + Math.floor(Math.random() * 300), nB = 300 + Math.floor(Math.random() * 300), base = 0.08 + Math.random() * 0.06, lift = [0, 0, 0.04, 0.06, -0.04][Math.floor(Math.random() * 5)];
+    const draw = (n, p) => { let k = 0; for (let i = 0; i < n; i++) if (Math.random() < p) k++; return k; };
+    const kA = draw(nA, base), kB = draw(nB, Math.max(0.01, base + lift)), pA = kA / nA, pB = kB / nB, pp = (kA + kB) / (nA + nB), se = Math.sqrt(pp * (1 - pp) * (1 / nA + 1 / nB)), z = (pB - pA) / se, p = 2 * (1 - normCdf(Math.abs(z)));
+    const answer = p < 0.05 ? (z > 0 ? 1 : 0) : 2;
+    return { who: 'Café owner', title: 'Which menu board?', ask: `Board A: ${kA} of ${nA} passers-by came in (${(pA * 100).toFixed(1)}%). Board B: ${kB} of ${nB} (${(pB * 100).toFixed(1)}%). Which should I keep?`,
+      options: ['Keep A', 'Keep B', 'Can’t tell yet: keep testing'], answer,
+      why: `Two-proportion z-test: pooled rate ${(pp * 100).toFixed(1)}%, standard error ${(se * 100).toFixed(2)} points, z = ${z.toFixed(2)}, p = ${p < 0.001 ? '< 0.001' : p.toFixed(3)}. ${answer === 2 ? 'With p above 0.05 the gap is within what chance alone produces at these sample sizes: keep testing.' : `p below 0.05: the difference is unlikely to be chance, so keep ${answer ? 'B' : 'A'}.`}` };
+  },
+  coin: () => {
+    const n = [20, 30, 40, 50][Math.floor(Math.random() * 4)], bias = Math.random() < 0.5 ? 0.5 : 0.7; let k = 0; for (let i = 0; i < n; i++) if (Math.random() < bias) k++;
+    const pk = (j) => binom(n, j) * 0.5 ** n, obs = pk(k); let p = 0; for (let j = 0; j <= n; j++) if (pk(j) <= obs + 1e-12) p += pk(j);
+    const answer = p < 0.05 ? 1 : 0;
+    return { who: 'Street magician', title: 'Is my coin fair?', ask: `I flipped it ${n} times and got ${k} heads. Fair coin, or a trick one? Bet D$ 80 on your answer.`,
+      options: ['Fair, as far as we can tell', 'Biased'], answer,
+      why: `Exact binomial test: if the coin were fair, a result at least as unlikely as ${k} of ${n} has probability p = ${p < 0.001 ? '< 0.001' : p.toFixed(3)}. ${answer ? 'Below 0.05, so call it biased.' : 'Not below 0.05: no strong evidence against a fair coin (which is not proof that it is fair).'} ${bias !== 0.5 ? 'In fact it was weighted to land heads 70% of the time.' : 'In fact it was fair.'}` };
+  },
+  atm: () => {
+    const xs = Array.from({ length: 11 }, () => Math.round((40 + Math.random() * 80) / 10) * 10), odd = Math.round((420 + Math.random() * 400) / 10) * 10;
+    const all = [...xs, odd].sort(() => Math.random() - 0.5), s = [...all].sort((a, b) => a - b), q = (f) => { const i = (s.length - 1) * f, lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+    const q1 = q(0.25), q3 = q(0.75), iqr = q3 - q1, hi = q3 + 1.5 * iqr;
+    const cands = [odd, ...[...new Set(xs)].sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
+    return { who: 'Bank clerk', title: 'Which withdrawal looks wrong?', ask: `Today’s withdrawals at this cash machine, in D$: ${all.join(', ')}. One of these is worth a fraud check. Which?`,
+      options: cands.map((c) => `D$ ${c}`), answer: cands.indexOf(odd),
+      why: `Tukey’s fences: quartiles Q1 = ${q1.toFixed(0)}, Q3 = ${q3.toFixed(0)}, so the interquartile range is ${iqr.toFixed(0)} and anything above Q3 + 1.5 × IQR = ${hi.toFixed(0)} is an outlier. Only D$ ${odd} is beyond it. Quartiles barely move when one value is extreme, which is why this rule works better than the mean ± 2 SD here.` };
+  },
+};
+function setupStreet() {
+  let ev = null, nextT = 60 + Math.random() * 40;
+  World.frameHooks.push((dt) => {
+    const p = World.player; if (!p || !OV.hidden) return;
+    const busy = (World.jobs && World.jobs.mode !== 'off') || World.pursuit?.patrol || World.pursuit?.phase === 'chase' || World.race?.active || World.surf?.active || RUN;
+    if (!ev) { nextT -= dt; if (nextT <= 0 && !busy) { const kinds = Object.keys(STREET), kind = kinds[Math.floor(Math.random() * kinds.length)], spot = World.streetSpot(p.position.x, p.position.z); ev = { kind, spot, q: STREET[kind](), life: 120, remove: World.streetPerson(spot.x, spot.z, spot.yaw) }; World.streetEv = ev; notify({ kicker: 'Nearby', title: `${ev.q.who}: “${ev.q.title}”`, icon: '!', kind: 'travel' }); } return; }
+    ev.life -= dt; const d = Math.hypot(p.position.x - ev.spot.x, p.position.z - ev.spot.z);
+    if (ev.life <= 0 && d > 15) { ev.remove(); ev = null; World.streetEv = null; World.streetNear = null; nextT = 90 + Math.random() * 60; return; }
+    World.streetNear = d < 2.4 && !World.driving ? ev : null;
+  });
+  World.streetSoon = () => { nextT = 0; }; // debug and tests: the next street event now
+  World.streetAsk = () => {
+    const e = World.streetNear; if (!e) return false; const q = e.q;
+    const box = h('div', { class: 'choices' }), m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, q.who.toUpperCase()), h('h1', {}, q.title), h('p', {}, q.ask), box);
+    q.options.forEach((o, i) => box.append(h('button', { class: 'btn', type: 'button', onclick: () => {
+      const ok = i === q.answer; if (ok) pay(80, 'street', `${q.who}: right call`); SAVE.street = SAVE.street || { right: 0, asked: 0 }; SAVE.street.asked++; if (ok) SAVE.street.right++; persist();
+      box.replaceChildren(h('div', { class: 'eyebrow' }, ok ? 'Right call · D$ 80' : `Not quite: the answer was “${q.options[q.answer]}”`), note('', q.why), h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Thanks')));
+      e.remove(); ev_clear(e);
+    } }, o)));
+    openOverlay(m, true); return true;
+  };
+  const ev_clear = (e) => { if (ev === e) { ev = null; World.streetEv = null; nextT = 90 + Math.random() * 60; World.streetNear = null; } };
+}
+// Stunt jumps: six ramps; the first landing off each counts. The card compares the flight with projectile physics.
+function setupStunts() {
+  SAVE.stunts = SAVE.stunts || [];
+  World.listeners.stunt?.push((l) => {
+    if (l.dist < 6) return;
+    const first = !SAVE.stunts.includes(l.ramp); if (first) { SAVE.stunts.push(l.ramp); persist(); pay(150, 'stunt', `Stunt jump ${SAVE.stunts.length}/${World.ramps.length}`); }
+    notify({ kicker: first ? `Stunt jump ${SAVE.stunts.length} of ${World.ramps.length}` : 'Stunt jump', title: `${l.dist.toFixed(1)} m in ${l.air.toFixed(2)} s · physics said ${l.predicted.toFixed(1)} m`, icon: '↗', kind: 'find' });
+  });
+}
+// Radio: Q while driving. Data News reads live facts from the city.
+function setupRadio() {
+  const R = World.radio; if (!R) return; const tag = $('#radioTag'); let tagT = 0;
+  R.headlines = () => {
+    const out = [], J = World.jobs, M = SAVE.market;
+    if (J) { const hs = HOODS.map((hd) => [hd.name, J.surge(hd.id)]).sort((a, b) => b[1] - a[1]); if (hs[0][1] > 1.05) out.push(`Taxi drivers report surge pricing of ${hs[0][1].toFixed(1)} times in ${hs[0][0]}. Demand is outrunning the cabs.`); else out.push('Taxi demand is calm across the city: no surge pricing anywhere right now.'); }
+    if (M) { const h = M.hist.CITY, d = h.length > 24 ? M.px.CITY / h[h.length - 25] - 1 : 0; out.push(`Markets: the City Index Fund is ${d >= 0 ? 'up' : 'down'} ${Math.abs(d * 100).toFixed(1)} percent over the last day. Analysts remind listeners that one day is mostly noise.`); }
+    const solved = Object.keys(SAVE.cases).length; out.push(solved ? `The City Data Bureau has now closed ${solved} of ${CASES.length} cases.` : `The City Data Bureau has ${CASES.length} open cases and is looking for a new analyst.`);
+    const P = World.pursuit; if (P) out.push(P.heat ? 'Traffic police are looking for a speeding driver. Speed cameras flag anyone more than three standard deviations above normal traffic.' : 'Roads are quiet. Speed cameras report traffic at around thirty-two kilometres an hour.');
+    out.push(`Weather: it is ${String(Math.floor(World.gameHour)).padStart(2, '0')} hundred hours in Datapolis.`);
+    return out;
+  };
+  World.frameHooks.push((dt) => { tagT -= dt; tag.hidden = !(World.driving && tagT > 0); });
+  World.showRadio = () => { const s = World.radioCycle(); if (!s) return; $('#radioName').textContent = s.name; $('#radioSub').textContent = s.tag || 'Q to turn it on'; tagT = 2.5; World.listeners.car?.length; };
+  World.listeners.car?.push((st) => { if (st === 'in' && !SAVE.radioHint) { SAVE.radioHint = true; persist(); setTimeout(() => notify({ kicker: 'Tip', title: 'Q switches the radio on and between stations', icon: '♪', kind: 'travel' }), 3500); } });
+}
+
 /* ---- Doors ---- */
 let doorBusy = false;
 async function goThroughDoor() {
@@ -889,7 +1091,7 @@ async function boot() {
     const drv = !!World.driving, canDrive = !drv && World.nearCar && !World.nearCase && OV.hidden;
     carP.hidden = !canDrive; speedo.hidden = !drv;
     const name = World.carName || ''; if (canDrive && name !== lastName) { lastName = name; carWho.textContent = `Drive the ${name}`; }
-    if (drv) { speedNum.textContent = String(Math.round(Math.abs(World.speed) * 3.6)); speedHint.textContent = World.exiting ? 'Stopping to get out…' : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(World.carName) ? 'siren' : 'horn'}`; }
+    if (drv) { speedNum.textContent = String(Math.round(Math.abs(World.speed) * 3.6)); speedHint.textContent = World.exiting ? 'Stopping to get out…' : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(World.carName) ? 'siren' : 'horn'} · Q radio`; }
     if (coarse) { driveBtn.hidden = !(drv || canDrive) || !OV.hidden; driveBtn.textContent = drv ? 'Get out' : 'Drive'; }
   });
   $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
@@ -900,6 +1102,9 @@ async function boot() {
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
     else if (e.code === 'KeyE' && !e.repeat && World.nearPortal) enterSurf();
+    else if (e.code === 'KeyE' && !e.repeat && nearVenue) openVenue();
+    else if (e.code === 'KeyE' && !e.repeat && World.streetNear) World.streetAsk();
+    if (e.code === 'KeyQ' && !e.repeat && World.driving) World.showRadio?.();
     if (World.surf?.active && !e.repeat) { if (e.code === 'KeyR') World.surfRespawn(); if (e.code === 'KeyT') World.surfRestart(); if (e.code === 'KeyX') leaveSurf(); if (e.code === 'KeyL') { SAVE.surf.lens = !SAVE.surf.lens; persist(); } if (e.code === 'KeyG') { World.surf.assist = !World.surf.assist; toast(World.surf.assist ? 'Assist on: the camera aims for you' : 'Assist off: aim with the mouse (or ← →)'); } }
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
@@ -910,7 +1115,7 @@ async function boot() {
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); $('#cash').onclick = showWallet;
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); $('#cash').onclick = showWallet;
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };

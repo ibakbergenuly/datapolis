@@ -1,3 +1,35 @@
+# Datapolis v0.25: a living city (open-world stage 4 of 4)
+
+1 Dec 2026. Things happen on the streets: someone asks for a quick data decision, ramps send you flying, and the car has a radio.
+
+- **Street questions:** every couple of minutes, when you're not on a job, chase or case, someone appears on a nearby pavement with an orange "!" (also on the minimap). Walk up and press E. Each question is generated fresh, the correct answer is worked out with a standard test, and the explanation shows the numbers. A right call pays D$ 80.
+  - **Café owner:** which menu board brought more people in, A, B, or can't tell yet? Answered with a two-proportion z-test.
+  - **Street magician:** is the coin fair, given k heads in n flips? Answered with an exact binomial test.
+  - **Bank clerk:** which cash-machine withdrawal needs a fraud check? Answered with Tukey's fences, Q3 + 1.5 × IQR, and why quartiles beat mean ± 2 SD when one value is extreme.
+- **Stunt jumps:** six yellow-and-black ramps on long straights, marked on the minimap until you've done them.
+  - Drive up a ramp fast and you fly as a projectile: no grip or steering in the air, and the game goes into slow motion. Bumping traffic and pedestrians is ignored while you're well off the ground.
+  - Each landing shows the distance flown and air time, next to the textbook range from the ramp's height: (v cos θ / g)(v sin θ + √((v sin θ)² + 2gh)).
+  - The first jump off each ramp pays D$ 150.
+- **In-car radio** (`src/world/radio.ts`): press Q while driving to switch between stations. All of it is generated in the browser, so there's nothing to license.
+  - **Datapolis FM:** lo-fi beats. A I–vi–IV–V progression of seventh chords at 78 bpm, with swung hats, kick and snare, a bass line, a sparse pentatonic melody, a warm low-pass filter and vinyl crackle.
+  - **Signal & Noise:** ambient pads and bells through a feedback delay.
+  - **Data News:** headlines built from the live game (where surge pricing is highest, the City Index Fund's day, cases closed, speed cameras), read by the browser's speech synthesiser.
+  - The radio stays on your chosen station from car to car and goes quiet when the sound is off.
+
+# Datapolis v0.24: things to buy, and a stock market (open-world stage 3 of 4)
+
+1 Dec 2026. Somewhere to spend what you earn. Four new places in the city, each with a marker on the ground and an icon on the map. Press E (or tap) when you're on the marker.
+
+- **Datapolis Tuning** (on Harbour Road, east of the plaza; drive onto the orange marker):
+  - Three engine stages, at D$ 400, 900 and 1,800, raise top speed and acceleration by 7%, 14% and 22% for every car you drive.
+  - The menu shows top speed and 0–100 km/h time for the car you're in, worked out from the game's engine model. It explains why a small rise in top speed cuts the 0–100 time so much.
+- **Thread & Needle** (on the pavement by Bootstrap Bazaar): six outfits from D$ 150 to 600 for the analyst. They recolour the jacket, shirt and trousers and are saved with your progress.
+- **Old Town apartment** (D$ 2,500): your own place. Sleep until 07:00, which also clears your heat and saves the game.
+- **Trading floor** (at the Stock Exchange; `src/world/market.ts`): four fictional companies and a City Index Fund. Prices move once per game hour under a one-factor model (Sharpe's single-index model, 1963): each company has its own drift, its own exposure to a shared market shock, and its own noise.
+  - The index holds all four equally, so their separate shocks partly cancel and it's less volatile. That's diversification, and a unit test checks it holds over a long run.
+  - Buy or sell with a 0.5% fee per trade. Each row shows a 48-hour sparkline, the hourly risk (the standard deviation of returns over the past week), and the hourly return as a mean ± 2 standard errors. The point: a week of data tells you how bumpy a stock is much better than which way it will go.
+- **Wallet:** shopping and trading appear in the breakdown.
+
 # Datapolis v0.23: police chases and heat (open-world stage 2 of 4)
 
 1 Dec 2026. This stage adds police chases and a heat meter. There are no weapons: you catch a suspect by boxing them in, and the police catch you by pulling you over.
