@@ -23,6 +23,7 @@ import * as TX from './textures';
 import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
 import { Jobs, DEPOT } from './jobs';
+import { Pursuit } from './pursuit';
 import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
@@ -59,7 +60,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 /** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
@@ -193,6 +194,12 @@ function buildCars(r: any) {
     // the game clock: sunrise (t = 0) at 06:00, sunset (t = 0.72) at 20:00
     day: () => (R.t < 0.72 ? 6 + (R.t / 0.72) * 14 : 20 + ((R.t - 0.72) / 0.28) * 10) / 24,
   }, Math.floor(Math.random() * 1e9));
+  pursuit = new Pursuit({
+    scene: R.scene, get graph() { return roadGraph(); },
+    traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
+    src: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
+    sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare(), flash: () => audio.flash() },
+  }, Math.floor(Math.random() * 1e9));
 }
 /** The street graph for the GPS and the jobs, built on first use (the city's colliders must be in place): an edge
  *  counts only if a car-sized ball can roll along it, so the plaza's sculpture blocks the way through the middle. */
@@ -269,6 +276,7 @@ function gatherObstacles() {
   for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2 }); }
   for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
   if (race?.active) for (const o of race.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
+  if (pursuit) for (const o of pursuit.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
   for (const h of [...extras, ...queue]) { const q = h.root.position; if (h.root.visible && near(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, r: 0.35, soft: true }); }
 }
 /** A new body for one of PLAYER_CHOICES (its model loaded on first use), or null if it cannot load. */
@@ -518,6 +526,11 @@ function loop(now: number) {
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
   if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
+  if (!S.paused && pursuit) {
+    const c = garage.driving; pursuit.update(dt, c, player.root.position);
+    // on a chase, the siren goes on by itself
+    if (c && pursuit.phase === 'chase' && c.spec.siren && !c.siren) { c.siren = true; audio.siren(true); }
+  }
   carNear = !garage.driving && !S.talking && !!garage.near(player.root.position);
   { const p = player.root.position; nearDoor = !office || garage.driving || S.talking ? null : !indoors && Math.hypot(p.x - 13, p.z + 4.9) < 1.9 ? 'enter' : indoors && Math.hypot(p.x - office.exitAt[0], p.z - office.exitAt[1]) < 1.7 ? 'exit' : null; }
   audio.engine(!!garage.driving && !S.paused, garage.driving?.v ?? 0, throttleIn, garage.driving?.spec.heavy ? 1 : 0);
@@ -667,10 +680,13 @@ export const World = {
   /** The Datapolis Grand Prix (race.ts): state, whether the driven vehicle is on the grid, start or restart a run. */
   /** Side jobs (jobs.ts): taxi shifts and courier runs; the street graph behind the GPS. */
   get jobs() { return jobs; }, get graph() { return roadGraph(); }, depot: DEPOT,
-  jobToggle: () => { if (!jobs || race?.active) return 'none'; return jobs.toggle(garage?.driving ?? null); },
+  jobToggle: () => { if (!jobs || race?.active || pursuit?.patrol) return 'none'; return jobs.toggle(garage?.driving ?? null); },
   jobChoose: (i: number) => jobs?.choose(i, garage?.driving ?? null) ?? false,
+  /** Police patrol, chases and heat (pursuit.ts). */
+  get pursuit() { return pursuit; },
+  patrolToggle: () => { if (!pursuit || race?.active || (jobs && jobs.mode !== 'off')) return false; return pursuit.togglePatrol(garage?.driving ?? null); },
   get race() { return race; }, get raceCanStart() { return !!race && race.canStart(garage?.driving ?? null); },
-  raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; if (jobs && jobs.mode !== 'off') jobs.stop('You joined the Grand Prix, so the job ended.'); race.start(c.kind); return true; },
+  raceStart: () => { const c = garage?.driving; if (!race || !c) return false; if (!race.active && !race.canStart(c)) return false; if (jobs && jobs.mode !== 'off') jobs.stop('You joined the Grand Prix, so the job ended.'); pursuit?.stopAll('You joined the Grand Prix, so the patrol ended.'); race.start(c.kind); return true; },
   /** Debug: put the driven car somewhere, stopped. */
   carTo: (x: number, z: number, yaw = 0) => garage?.driving && garage.teleport(x, z, yaw),
   raceAbort: (msg?: string) => race?.abort(msg), raceGrid: GRID, raceGates: GATES,

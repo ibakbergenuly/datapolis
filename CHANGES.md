@@ -1,3 +1,22 @@
+# Datapolis v0.23: police chases and heat (open-world stage 2 of 4)
+
+1 Dec 2026. This stage adds police chases and a heat meter. There are no weapons: you catch a suspect by boxing them in, and the police catch you by pulling you over.
+
+- **Patrol** (`src/world/pursuit.ts`): get into the police car and press T. Dispatch soon calls about a fraud suspect fleeing the Stock Exchange in a white coupé.
+  - The suspect drives the street graph. At each junction they go straight on, left or right with their own hidden odds. There are four suspects, each with different habits.
+  - The chase panel learns those odds from the turns you see, using Laplace's rule of succession: it adds one to each count, so a turn you haven't seen yet still gets a chance. The minimap shows an arrow at the next junction pointing to the likeliest turn, so you can cut the corner.
+  - Stay within 9 m to box them in. While you're close they have to slow down, and a meter fills.
+  - They get away if you fall more than 220 m behind for 8 s, or if 3 minutes pass. A red GPS line leads to them while they're far off, and your siren comes on by itself.
+  - The result card compares your estimate with the suspect's real odds. It also scores the model's guesses against simply always guessing "straight on", so you can see when a simple rule beats a noisy model.
+  - A catch pays D$ 200, plus D$ 1 for every second under 3 minutes.
+- **Heat:** eight speed cameras stand on long straights (yellow boxes on poles, also shown on the minimap).
+  - Each camera compares your speed with the traffic it normally sees (about 32 ± 4 km/h). It flags you if you're more than 3 standard deviations above the mean: a z-score, the simplest kind of anomaly detection. You get a flash, a fine and +1 heat (+2 if z is over 8). The notice shows your speed, the traffic's mean and spread, and your z.
+  - Heat shows as five lights under your rank and drops one level every 40 s without trouble.
+  - At 3 heat a traffic police car comes after you, routed through the street graph; at 5, two come. If one stays within 8 m for about 2 s you're pulled over: a fine of D$ 50 per heat level, and your heat is cleared. Get 90 m away and stay out of reach for 15 s, and your heat drops to 2.
+  - Emergency vehicles with the siren on aren't fined, and fines never take you below D$ 0.
+- **Computer drivers:** suspects and police reuse the Grand Prix's driving model (cornering speed limits and braking for traffic ahead). Their routes can be swapped while they're moving, and they brake and swing round slowly before doubling back.
+- **HUD:** pop-up notices move below the job and chase panels so they don't cover them. Fines show in red in the wallet.
+
 # Datapolis v0.22: money and side jobs (open-world stage 1 of 4)
 
 1 Dec 2026. This is the first step towards an open-world loop like GTA's, without weapons or violence. You earn money, and there are side jobs to earn it with. Each job is a decision with a data idea behind it.
