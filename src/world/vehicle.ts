@@ -157,11 +157,16 @@ const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -350, x1: 242, z0: -24
 export type DriveInput = { throttle: number; steer: number; handbrake: boolean };
 /** Things a vehicle must not pass through that are not in the physics world: traffic, and pedestrians (soft: just stop). */
 export type Obstacle = { x: number; z: number; r: number; soft?: boolean };
+/** A stunt ramp: its foot at (x, z), rising along yaw over len metres to height h, w wide. */
+export type Ramp = { x: number; z: number; yaw: number; len: number; w: number; h: number };
+export type Landing = { ramp: number; dist: number; air: number; v: number; angle: number; predicted: number };
 
 export class Car {
   body: RAPIER.RigidBody; collider: RAPIER.Collider; ctrl: RAPIER.KinematicCharacterController; spec: Spec;
   hx: number; hy: number; hz: number; feet: number; wheelbase: number;
   yaw: number; prevYaw: number; v = 0; steer = 0; pitch = 0; roll = 0; siren = false;
+  /** Stunt jumps: height above the road, vertical speed, and the launch point while in the air. */
+  air = 0; vy = 0; flying = false; rampPitch = 0; launch: { x: number; z: number; t: number; v: number; angle: number; ramp: number; h: number } | null = null;
   pos = new THREE.Vector3(); prevPos = new THREE.Vector3(); view = new THREE.Vector3(); viewYaw = 0;
   constructor(public kind: Kind, public slot: number, phys: Physics, x: number, z: number, yaw: number) {
     const s = (this.spec = SPECS[kind]);
@@ -192,6 +197,7 @@ export class Garage {
   private pool: THREE.Mesh; private flash: THREE.Mesh; private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
   /** Impact speed of the last hit this step (for sound), 0 if none. */
   hit = 0;
+  ramps: Ramp[] = []; onLand: ((l: Landing) => void) | null = null; onLaunch: (() => void) | null = null;
   constructor(scene: THREE.Scene, private phys: Physics, private fleet: Fleet, firstSlot: number) {
     CAR_SPOTS.forEach((s, i) => { const c = new Car(s.kind, firstSlot + i, phys, s.x, s.z, s.yaw); this.cars.push(c); this.place(c); });
     // headlight pool on the road at night, and a red/blue wash for sirens
@@ -228,11 +234,13 @@ export class Garage {
   step(dt: number, inp: DriveInput, obstacles: Obstacle[]) {
     const c = this.driving; this.hit = 0; if (!c) return;
     c.prevPos.copy(c.pos); c.prevYaw = c.yaw;
+    if (c.flying) { inp = { throttle: 0, steer: 0, handbrake: false }; }
     const s = c.spec, t = inp.throttle, vrev = s.heavy ? 4 : 6; let v = c.v; const v0 = v;
     if (t > 0.05) v += (v < -0.3 ? BRAKE : s.acc * Math.max(0, 1 - v / s.vmax)) * t * dt;
     else if (t < -0.05) v -= (v > 0.3 ? BRAKE : s.acc * 0.6 * Math.max(0, 1 + v / vrev)) * -t * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (ROLL + DRAG * v * v) * dt);
     if (inp.handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), 12 * dt);
+    if (c.flying) v = v0; // no grip in the air: the car keeps its speed until it lands
     // steering: quick at low speed, gentler at high speed
     const want = inp.steer * (s.heavy ? 0.55 : 0.6) / (1 + Math.abs(v) / 11);
     c.steer += (want - c.steer) * Math.min(1, dt * (s.heavy ? 4 : 7));
@@ -242,7 +250,7 @@ export class Garage {
     // traffic and people (not in the physics world): segment-vs-circle along the body
     const fx = Math.sin(yaw), fz = Math.cos(yaw), dir = Math.sign(v) || 1;
     const nx = c.pos.x + fx * v * dt, nz = c.pos.z + fz * v * dt;
-    for (const o of obstacles) {
+    for (const o of c.air > 1.2 ? [] : obstacles) {
       const dx = o.x - nx, dz = o.z - nz, a = dx * fx + dz * fz;
       if (o.soft) {
         // a person in the vehicle's path, just past the bumper: stop (people beside the vehicle do not hold it up)
@@ -264,11 +272,37 @@ export class Garage {
     if (px < BOUNDS.x0 || px > BOUNDS.x1 || pz < BOUNDS.z0 || pz > BOUNDS.z1) { px = THREE.MathUtils.clamp(px, BOUNDS.x0, BOUNDS.x1); pz = THREE.MathUtils.clamp(pz, BOUNDS.z0, BOUNDS.z1); if (Math.abs(v) > 3) this.hit = Math.abs(v); v *= -0.2; }
     c.body.setNextKinematicTranslation({ x: px, y: py, z: pz });
     this.phys.world.step();
-    c.v = v; c.yaw = yaw; c.pos.set(px, py - c.feet, pz);
+    c.v = v; c.yaw = yaw;
+    this.stunt(c, px, pz, dt);
+    c.pos.set(px, py - c.feet + c.air, pz);
     // body motion: nose dips under braking, lifts under power, leans out of corners (less for heavy vehicles)
     const acc = (v - v0) / dt, k = s.heavy ? 0.5 : 1;
-    c.pitch += (THREE.MathUtils.clamp(-acc * 0.004 * k, -0.05, 0.05) - c.pitch) * Math.min(1, dt * 6);
+    const wantPitch = c.flying ? THREE.MathUtils.clamp(-Math.atan2(c.vy, Math.max(4, Math.abs(v))) * 0.7, -0.35, 0.35) : c.air > 0 ? c.rampPitch : THREE.MathUtils.clamp(-acc * 0.004 * k, -0.05, 0.05);
+    c.pitch += (wantPitch - c.pitch) * Math.min(1, dt * (c.air > 0 ? 12 : 6));
     c.roll += (THREE.MathUtils.clamp(yawRate * v * 0.006 * k, -0.07, 0.07) - c.roll) * Math.min(1, dt * 5);
+  }
+  /** Ramps and flight: drive up a ramp's slope; off its lip at speed you fly as a projectile (no air control) and
+   *  land. The landing reports the distance flown against the textbook range from a height h:
+   *  (v cos θ / g) · (v sin θ + √((v sin θ)² + 2 g h)), no air resistance. */
+  private stunt(c: Car, px: number, pz: number, dt: number) {
+    if (c.flying) {
+      c.vy -= 9.81 * dt; c.air += c.vy * dt;
+      if (c.air <= 0) {
+        c.air = 0; c.flying = false; this.hit = Math.max(this.hit, Math.abs(c.vy) * 0.8);
+        const L = c.launch!, dist = Math.hypot(px - L.x, pz - L.z), vx = L.v * Math.cos(L.angle), vz = L.v * Math.sin(L.angle), predicted = (vx / 9.81) * (vz + Math.sqrt(vz * vz + 2 * 9.81 * L.h));
+        this.onLand?.({ ramp: L.ramp, dist, air: L.t, v: L.v, angle: L.angle, predicted }); c.launch = null; c.vy = 0;
+      } else if (c.launch) c.launch.t += dt;
+      return;
+    }
+    let on = -1, a = 0;
+    this.ramps.forEach((r, i) => { const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), dx = px - r.x, dz = pz - r.z, al = dx * fx + dz * fz, lat = dx * fz - dz * fx; if (al >= 0 && al <= r.len + 0.6 && Math.abs(lat) < r.w / 2 + 0.3) { on = i; a = al; } });
+    if (on < 0) { c.air = 0; return; }
+    const r = this.ramps[on], heading = Math.cos(c.yaw - r.yaw) * Math.sign(c.v || 1), angle = Math.atan2(r.h, r.len);
+    if (heading < 0.5 || c.v < 0) { c.air = 0; return; } // across it or backwards: the ramp is just scenery
+    if (a <= r.len) { c.air = (r.h * a) / r.len; c.rampPitch = -angle; return; }
+    // off the lip: fast enough to fly?
+    if (c.v > 8) { c.flying = true; c.vy = c.v * Math.sin(angle); c.v *= Math.cos(angle); c.air = r.h; c.launch = { x: px, z: pz, t: 0, v: Math.hypot(c.v, c.vy), angle, ramp: on, h: r.h }; this.onLaunch?.(); }
+    else c.air = 0;
   }
   /** Interpolate the driven vehicle for rendering; headlight pool at night, flashing wash with the siren on. */
   render(alpha: number, night: number, t: number) {

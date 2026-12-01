@@ -32,7 +32,7 @@ const NAMES = ['Ada', 'Bayes', 'Cleo', 'Dmitri', 'Elif', 'Farid', 'Grace', 'Hiro
 export const DEPOT = { x: 132, z: -116 + ROAD_W / 2 - 1.6, yaw: Math.PI / 2 };
 
 /** A light column and ring on the road where you need to stop: GTA-style, readable from a distance. */
-function marker(color: number, label: string): THREE.Group {
+export function marker(color: number, label: string): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.0, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
   ring.position.y = 0.06; ring.renderOrder = 2; g.add(ring);

@@ -127,6 +127,19 @@ body:has(#chaseHud:not([hidden])) #notify, body:has(#jobHud:not([hidden])) #noti
 .cmp-row .b2 { display: grid; gap: 3px; } .cmp-row .b2 i { display: block; height: 9px; border-radius: 3px; } .cmp-row .b2 i.you { background: #62b2f5; } .cmp-row .b2 i.truth { background: #ffc531; }
 .cmp-row .v { text-align: right; font-variant-numeric: tabular-nums; }
 .note-card.warn .ic { background: #ff6f61; }
+/* shops and the trading floor (v0.24) */
+#venuePrompt { left: 50%; bottom: calc(168px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; border-left: 3px solid #cc79a7; }
+#venuePrompt .key { font-family: var(--f-mono); font-weight: 700; background: #cc79a7; color: #1a0f16; border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #8e4f74; }
+#venuePrompt .ptext { display: grid; line-height: 1.2; } #venuePrompt .who { font-weight: 700; } #venuePrompt .what { color: var(--muted); font-size: 12.5px; }
+#venueBtn { right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+.outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0; }
+.outfit { display: grid; gap: 8px; justify-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); } .outfit.on { border-color: #cc79a7; }
+.outfit .sw { display: flex; gap: 4px; } .outfit .sw i { width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); }
+.race-tbl.trade td { vertical-align: middle; } .race-tbl .sub2 { font-size: 11.5px; color: var(--muted); } .race-tbl .tbtns { white-space: nowrap; } .race-tbl .tbtns .btn { padding: 4px 9px; font-size: 12.5px; margin-left: 4px; }
+/* radio and street questions (v0.25) */
+#radioTag { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); padding: 7px 16px; display: grid; justify-items: end; gap: 1px; border-top: 3px solid #c77dff; }
+#radioTag .rk { font: 700 10px/1 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #c77dff; } #radioTag b { font-size: 16px; } #radioTag span:last-child { font-size: 12px; color: var(--muted); }
+.choices { display: grid; gap: 8px; margin-top: 10px; } .choices > .btn { text-align: left; justify-content: flex-start; }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
 .race-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
