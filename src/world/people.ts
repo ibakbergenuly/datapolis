@@ -11,6 +11,7 @@
 //  - Hair, eyebrows and eyes are weighted 100% to the head, so they become rigid meshes parented to the
 //    head bone.
 import * as THREE from 'three';
+import { Life, LIFE } from './motion';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -420,7 +421,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class Person {
   root = new THREE.Group(); body: THREE.SkinnedMesh; hair: THREE.Mesh; eyes: THREE.Mesh | null = null; mixer: THREE.AnimationMixer;
   actions: Record<State, THREE.AnimationAction>; state: State = 'idle'; head: THREE.Bone; neck: THREE.Bone; look: PersonLook;
-  private G: GenderLib; private lib: PeopleLib; private lookYaw = 0; private acc = 0; private far = false;
+  private G: GenderLib; private lib: PeopleLib; private lookYaw = 0; private acc = 0; private far = false; private posed = false; private life: Life;
   constructor(lib: PeopleLib, look: PersonLook, opts: { eyes?: boolean } = {}) {
     const G = (this.G = lib[look.gender]); this.lib = lib; this.look = look;
     const arm = SkeletonUtils.clone(G.armature);
@@ -429,8 +430,8 @@ export class Person {
     for (const o of meshes) if (o !== this.body) o.parent!.remove(o);
     this.body.geometry = G.full; this.body.material = bodyMaterial(G, look); this.body.castShadow = true; this.body.receiveShadow = true;
     this.body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
-    let head: any = null, neck: any = null; arm.traverse((o) => { if (o.name === 'Head') head = o; if (o.name === 'neck_01') neck = o; });
-    this.head = head; this.neck = neck;
+    let head: any = null, neck: any = null, chest: any = null; arm.traverse((o) => { if (o.name === 'Head') head = o; if (o.name === 'neck_01') neck = o; if (o.name === 'spine_03') chest = o; });
+    this.head = head; this.neck = neck; this.life = new Life(this.root, chest, neck, head);
     this.hair = new THREE.Mesh(hairGeometry(lib, look.gender, look.hair, false), hairMaterial(G, look.hairColor)); this.hair.castShadow = true; head.add(this.hair);
     if (opts.eyes) { this.eyes = new THREE.Mesh(G.eyes, G.eyeMat); head.add(this.eyes); }
     arm.position.set(0, 0, 0); this.root.add(arm); this.root.scale.setScalar(look.height ?? 1);
@@ -448,7 +449,12 @@ export class Person {
     if ((s === 'walk' && this.state === 'run') || (s === 'run' && this.state === 'walk')) a.time = (prev.time / prev.getClip().duration) * a.getClip().duration;
     prev.crossFadeTo(a, fade, true); this.state = s;
   }
-  update(dt: number, every = 1) { this.acc += dt; if (every > 1 && Math.random() * every > 1) return; this.mixer.update(this.acc); this.acc = 0; }
+  /** Advance the clip; on frames the skeleton is posed, add procedural life (motion.ts) on top. */
+  update(dt: number, every = 1) {
+    this.acc += dt; this.posed = false; if (every > 1 && Math.random() * every > 1) return;
+    this.mixer.update(this.acc); this.posed = true;
+    const k = LIFE[this.state] ?? 0.5; if (k > 0 && every === 1) this.life.apply(this.acc, k); this.acc = 0;
+  }
   setShadow(on: boolean) { this.body.castShadow = on; this.hair.castShadow = on; }
   /** Swap to the simplified body and hair beyond ~30 m. */
   setLOD(far: boolean) {
@@ -461,7 +467,8 @@ export class Person {
     let want = 0;
     if (target) { const p = this.root.position, yaw = Math.atan2(target.x - p.x, target.z - p.z) - this.root.rotation.y; want = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(want) > 1.6) want = 0; want = THREE.MathUtils.clamp(want, -1, 1); }
     this.lookYaw += (want - this.lookYaw) * (1 - Math.exp(-dt * 5));
-    if (Math.abs(this.lookYaw) < 1e-3) return;
+    // only on top of a fresh pose: on frames the mixer skipped, the last turn is still in the bones
+    if (Math.abs(this.lookYaw) < 1e-3 || !this.posed) return;
     const pq = new THREE.Quaternion();
     for (const [b, f] of [[this.neck, 0.35], [this.head, 0.55]] as [THREE.Bone, number][]) {
       b.parent!.getWorldQuaternion(pq); const axis = UP.clone().applyQuaternion(pq.invert());

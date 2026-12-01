@@ -1,3 +1,14 @@
+# Datapolis v0.21: people that move and stand like people
+
+1 Dec 2026. Follow-up to v0.20's shading: how people move and touch the ground. All new code is in `src/world/motion.ts`.
+
+- **Contact shadows:** after Iwanicki, *Lighting Technology of The Last of Us* (SIGGRAPH 2013), which approximates characters with simple shapes that darken the ground under them. Every walker, stander, queuer, citizen and the player gets a soft ellipse of occlusion under the feet, longer along the way they face. There is one instanced draw call for everyone within 70 m. The ellipse fades while you are in the air, and it is slightly darker at night when sun shadows are weak. This means people no longer look as if they float when they stand in shade.
+- **Idle life:** after Perlin & Goldberg, *Improv* (SIGGRAPH 1996). Layered smooth noise on the chest, neck and head adds breathing (about 14 breaths a minute), a slow sway of the upper body, and small head drifts at two speeds. It runs on top of every clip at a strength set per clip: full when standing, a little while walking, none when running. Rotations are in the character's own frame, so they work for both rigs (the UE-style crowd and the Mixamo citizens).
+- **Gaze:** after Lee, Badler & Badler, *Eyes Alive* (SIGGRAPH 2002). When you are not near, case citizens glance around. Each glance holds for a skewed, roughly exponential time (mostly short, sometimes long), then they look back ahead. Within 14 m they watch you, as before.
+- **Turning at the end of the block:** walkers used to reverse on the spot and slide backwards while turning. They now walk where they face and turn at a walking pace (about 2.5 rad/s), stepping round in a small arc towards the kerb.
+- **Leaning into turns:** the player leans by tan θ = v·ω / g (the centripetal acceleration over gravity), capped at about 9°. It straightens in the air and in conversations. This is off with reduced motion.
+- **Fix:** head turns (and the new idle motion) now apply only on frames where the animation actually updated. Before, distant citizens on reduced-rate animation could add the same head turn twice.
+
 # Datapolis v0.20: more realistic people (shading from the literature)
 
 1 Dec 2026. New lighting models for skin, cloth, hair and eyes on every character: passers-by, the crowd, case citizens and the player. They are injected into three's physically based lighting, so they work with every light, the cascaded shadows and the sky's environment lighting.

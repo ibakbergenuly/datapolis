@@ -2,6 +2,7 @@
 // They are animated with the Universal Animation Library clips, retargeted from its UE-style skeleton onto
 // the Mixamo skeleton by bone name.
 import * as THREE from 'three';
+import { Life, LIFE } from './motion';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { retargetUAL, WORK_FOR, patchRealism, SKIN_YCBCR, type PeopleLib } from './people';
@@ -93,19 +94,19 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Same interface as Person, for the citizens with their own models (each model is used once). */
 export class MixamoPerson {
   root = new THREE.Group(); mixer: THREE.AnimationMixer; actions: Partial<Record<State, THREE.AnimationAction>> = {}; state: State = 'idle';
-  head: THREE.Object3D; neck: THREE.Object3D; private meshes: THREE.Mesh[] = []; private lookYaw = 0; private acc = 0;
+  head: THREE.Object3D; neck: THREE.Object3D; private meshes: THREE.Mesh[] = []; private lookYaw = 0; private acc = 0; private posed = false; private life: Life;
   /** Ground speeds (m/s) the walk and run cycles cover at normal playback, for this body's leg length. */
   gait: { walk: number; run: number };
   constructor(model: CitizenModel) {
     const body = model.root; this.gait = { walk: (1.05 * model.hipsY) / 0.92, run: (4.4 * model.hipsY) / 0.92 }; body.scale.setScalar(0.01); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); this.root.add(body);
-    let head: THREE.Object3D | null = null, neck: THREE.Object3D | null = null;
-    body.traverse((o) => { if (/Head$/.test(o.name) && !head) head = o; if (/Neck$/.test(o.name) && !neck) neck = o; if ((o as THREE.Mesh).isMesh) this.meshes.push(o as THREE.Mesh); });
+    let head: THREE.Object3D | null = null, neck: THREE.Object3D | null = null, chest: THREE.Object3D | null = null;
+    body.traverse((o) => { if (/Head$/.test(o.name) && !head) head = o; if (/Neck$/.test(o.name) && !neck) neck = o; if (/Spine2$/.test(o.name) && !chest) chest = o; if ((o as THREE.Mesh).isMesh) this.meshes.push(o as THREE.Mesh); });
     // skin found by colour (people.ts, SKIN_YCBCR), then the same skin and cloth lighting as everyone else
     for (const m of this.meshes) for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
       if (!mat.isMeshStandardMaterial || mat.userData.real) continue; mat.userData.real = true;
       const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); patchRealism(sh, SKIN_YCBCR); }; mat.customProgramCacheKey = () => 'dp-mixamo-real'; mat.needsUpdate = true;
     }
-    this.head = head!; this.neck = neck!;
+    this.head = head!; this.neck = neck!; this.life = new Life(this.root, chest, neck, head);
     this.mixer = new THREE.AnimationMixer(body);
     for (const [k, c] of Object.entries(model.clips) as [State, THREE.AnimationClip][]) this.actions[k] = this.mixer.clipAction(c);
     this.actions.idle?.play(); this.mixer.update(Math.random() * 3);
@@ -116,7 +117,12 @@ export class MixamoPerson {
     if (s === this.state) return;
     const prev = this.actions[this.state]!; a.reset().setEffectiveWeight(1).play(); prev.crossFadeTo(a, fade, true); this.state = s;
   }
-  update(dt: number, every = 1) { this.acc += dt; if (every > 1 && Math.random() * every > 1) return; this.mixer.update(this.acc); this.acc = 0; }
+  /** Advance the clip; on frames the skeleton is posed, add procedural life (motion.ts) on top. */
+  update(dt: number, every = 1) {
+    this.acc += dt; this.posed = false; if (every > 1 && Math.random() * every > 1) return;
+    this.mixer.update(this.acc); this.posed = true;
+    const k = LIFE[this.state] ?? 0.5; if (k > 0 && every === 1) this.life.apply(this.acc, k); this.acc = 0;
+  }
   setShadow(on: boolean) { for (const m of this.meshes) m.castShadow = on; }
   setLOD(_far: boolean) {}
   /** Turn head and neck toward a world point, after the mixer has posed the skeleton. */
@@ -124,7 +130,8 @@ export class MixamoPerson {
     let want = 0;
     if (target) { const p = this.root.position, yaw = Math.atan2(target.x - p.x, target.z - p.z) - this.root.rotation.y; want = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(want) > 1.6) want = 0; want = THREE.MathUtils.clamp(want, -1, 1); }
     this.lookYaw += (want - this.lookYaw) * (1 - Math.exp(-dt * 5));
-    if (Math.abs(this.lookYaw) < 1e-3) return;
+    // only on top of a fresh pose: on frames the mixer skipped, the last turn is still in the bones
+    if (Math.abs(this.lookYaw) < 1e-3 || !this.posed) return;
     const pq = new THREE.Quaternion();
     for (const [b, f] of [[this.neck, 0.35], [this.head, 0.55]] as [THREE.Object3D, number][]) {
       b.parent!.getWorldQuaternion(pq); const axis = UP.clone().applyQuaternion(pq.invert());
