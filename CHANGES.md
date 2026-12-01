@@ -1,3 +1,14 @@
+# Datapolis v0.20: more realistic people (shading from the literature)
+
+1 Dec 2026. New lighting models for skin, cloth, hair and eyes on every character: passers-by, the crowd, case citizens and the player. They are injected into three's physically based lighting, so they work with every light, the cascaded shadows and the sky's environment lighting.
+
+- **Skin:** an analytic fit to Penner & Borshukov's *pre-integrated skin shading* (GPU Pro 2, 2011). Light scattered under the skin wraps past the shadow line, red furthest, so the edges of shadows on faces and hands glow warm instead of cutting to grey. In shade, the skin's ambient light is warmed in the same spirit.
+- **Cloth:** the "Charlie" sheen distribution (Estevez & Kulla, *Production Friendly Microfacet Sheen BRDF*, 2017) with Neubelt & Pettineo's visibility term (2013). It adds the soft bright rim that woven fabric shows at grazing angles, on tops and trousers.
+- **Hair:** Kajiya & Kay's strand model (1989) with Scheuermann's two shifted highlights (GDC 2004): a sharp white highlight and a broader one tinted by the hair colour, stretched across the strands. Hair now reads as hair rather than a painted cap.
+- **Eyes:** glossy, so they catch a highlight from the sky and sun.
+- **Mixamo characters** (case citizens and the optional player bodies) have no skin mask, so their skin is found per pixel with Chai & Ngan's YCbCr skin-colour map (1999), with soft edges. They then get the same skin and cloth lighting.
+- **Crowd variety:** six body and hair types (was four), following McDonnell et al. (*Clone Attack!*, SIGGRAPH 2008; *Eye-catching Crowds*, 2009), who found that people spot cloned crowd members by the head and upper body first.
+
 # Datapolis v0.19: graphics step 1, a physically based sky and long shadows
 
 1 Dec 2026. The first of the research-based graphics upgrades, built on the existing WebGL2 renderer. The game's custom shaders (people's clothing, building windows) are written for WebGL, so moving to WebGPU is a separate step.
