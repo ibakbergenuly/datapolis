@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { retargetUAL, WORK_FOR, type PeopleLib } from './people';
+import { retargetUAL, WORK_FOR, patchRealism, SKIN_YCBCR, type PeopleLib } from './people';
 import type { State } from './characters';
 
 /** Which case citizen wears which model. */
@@ -100,6 +100,11 @@ export class MixamoPerson {
     const body = model.root; this.gait = { walk: (1.05 * model.hipsY) / 0.92, run: (4.4 * model.hipsY) / 0.92 }; body.scale.setScalar(0.01); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); this.root.add(body);
     let head: THREE.Object3D | null = null, neck: THREE.Object3D | null = null;
     body.traverse((o) => { if (/Head$/.test(o.name) && !head) head = o; if (/Neck$/.test(o.name) && !neck) neck = o; if ((o as THREE.Mesh).isMesh) this.meshes.push(o as THREE.Mesh); });
+    // skin found by colour (people.ts, SKIN_YCBCR), then the same skin and cloth lighting as everyone else
+    for (const m of this.meshes) for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+      if (!mat.isMeshStandardMaterial || mat.userData.real) continue; mat.userData.real = true;
+      const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); patchRealism(sh, SKIN_YCBCR); }; mat.customProgramCacheKey = () => 'dp-mixamo-real'; mat.needsUpdate = true;
+    }
     this.head = head!; this.neck = neck!;
     this.mixer = new THREE.AnimationMixer(body);
     for (const [k, c] of Object.entries(model.clips) as [State, THREE.AnimationClip][]) this.actions[k] = this.mixer.clipAction(c);

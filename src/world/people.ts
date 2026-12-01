@@ -75,6 +75,8 @@ export async function loadWorkAnims(base: string, lib: PeopleLib): Promise<void>
     const c = gltf.animations.find((a) => a.name === nm); if (c) G.clips[st] = retargetUAL(root, G.armature, c, st, (n) => UE_TO_MIXAMO[n], 'pelvis', 'Hips');
   }
 }
+/** Wet, glossy eyes pick up a catchlight from the sky and sun, which does much of the work of making a face look alive. */
+function glossyEyes(m: THREE.Material) { const e = m as THREE.MeshStandardMaterial; if (e.isMeshStandardMaterial) { e.roughness = 0.08; e.metalness = 0; e.envMapIntensity = 1.8; e.roughnessMap = null; e.needsUpdate = true; } return m; }
 export async function loadPeople(base: string): Promise<PeopleLib> {
   let buf: ArrayBuffer;
   try {
@@ -121,7 +123,7 @@ export async function loadPeople(base: string): Promise<PeopleLib> {
     const wpos = (n: string) => (byName(arm, n) as THREE.Object3D).getWorldPosition(new THREE.Vector3());
     const pw = wpos('pelvis'), neck = wpos('neck_01'), chest = wpos('spine_03');
     return {
-      armature: arm, full, lod: lodG, brows: rigid(brows), eyes: rigid(eyes), eyeMat: eyes.material as THREE.Material,
+      armature: arm, full, lod: lodG, brows: rigid(brows), eyes: rigid(eyes), eyeMat: glossyEyes(eyes.material as THREE.Material),
       map: bm.map!, normalMap: bm.normalMap, roughMap: bm.roughnessMap, hairMap: hm.map!, hairNormal: hm.normalMap,
       ...clipsFor(arm, name === 'Male' ? 0.2 : 0.15, pw.y), skinMean, pelvisY: pw.y,
       cut: { hem: pw.y - 0.03, waist: pw.y + 0.1, collar: neck.y - 0.03, chest: chest.y + 0.06 },
@@ -299,6 +301,62 @@ const BODY_FRAG_HEAD = `
 uniform vec3 uSkin; uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uShoe; uniform vec3 uShirt; uniform float uJacket; uniform float uBadge;
 varying float vArm; varying float vLeg; varying vec3 vBind; varying float vKindV;
 ` + GARMENT;
+
+/* ---------------- realism: per-surface lighting models from the literature ----------------
+ * Injected into three's physically based lighting (RE_Direct_Physical), so they work with every light, the cascaded
+ * shadows and the environment lighting. Each pixel says what it is (skin, cloth, hair) through three globals set in
+ * the material's own shader patch; everything else keeps three's standard model.
+ *  - Skin: an analytic fit to Penner & Borshukov's pre-integrated skin shading (GPU Pro 2, 2011). Light scattering
+ *    under the skin wraps past the shadow terminator, red furthest, so shadow edges glow warm instead of cutting to grey.
+ *  - Cloth: Charlie sheen (Estevez & Kulla, "Production Friendly Microfacet Sheen BRDF", 2017) with Neubelt &
+ *    Pettineo's visibility term (2013): the soft bright rim that woven fabric shows at grazing angles.
+ *  - Hair: Kajiya & Kay's strand model (1989) with Scheuermann's two shifted highlights (GDC 2004): a sharp white
+ *    highlight and a broader one tinted by the hair colour, both stretched across the strands.
+ */
+export const REAL_GLOBALS = `float gSkin = 0.0; float gCloth = 0.0; float gHair = 0.0; vec3 gTint = vec3(1.0);
+// Estevez & Kulla's "Charlie" sheen distribution, and Neubelt & Pettineo's visibility term
+float dpCharlieD(float r, float nh) { float a = max(r * r, 0.0078125), ia = 1.0 / a, s2 = max(1.0 - nh * nh, 0.0078125); return (2.0 + ia) * pow(s2, ia * 0.5) / (2.0 * PI); }
+float dpNeubeltV(float nv, float nl) { return clamp(1.0 / (4.0 * (nl + nv - nl * nv)), 0.0, 1.0); }
+vec3 dpSheen(vec3 l, vec3 v, vec3 n, vec3 col, float r) { vec3 h = normalize(l + v); return col * dpCharlieD(r, clamp(dot(n, h), 0.0, 1.0)) * dpNeubeltV(clamp(dot(n, v), 0.0, 1.0), clamp(dot(n, l), 0.0, 1.0)); }
+`;
+let realChunk = '';
+export function realLights() {
+  if (realChunk) return realChunk;
+  const src = THREE.ShaderChunk.lights_physical_pars_fragment, anchor = 'vec3 irradiance = dotNL * directLight.color;';
+  if (!src.includes(anchor)) { console.warn('people: lighting chunk changed; realism shading off'); return (realChunk = src); }
+  return (realChunk = src.replace(anchor, anchor + `
+    if (gSkin > 0.0) {
+      float nlw = dot(geometryNormal, directLight.direction);
+      vec3 wrap = vec3(0.48, 0.2, 0.11), dif = clamp((vec3(nlw) + wrap) / (1.0 + wrap), 0.0, 1.0); dif *= dif;
+      irradiance = mix(irradiance, dif * directLight.color, gSkin);
+    }
+    if (gCloth > 0.0) reflectedLight.directSpecular += gCloth * dotNL * directLight.color * dpSheen(directLight.direction, geometryViewDir, geometryNormal, gTint * 0.9 + 0.18, 0.38);
+    if (gHair > 0.0) {
+      vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), T = normalize(upV - geometryNormal * dot(geometryNormal, upV));
+      vec3 Hh = normalize(directLight.direction + geometryViewDir), T1 = normalize(T + geometryNormal * 0.1), T2 = normalize(T - geometryNormal * 0.14);
+      float s1 = pow(sqrt(max(0.0, 1.0 - pow2(dot(T1, Hh)))), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - pow2(dot(T2, Hh)))), 26.0);
+      reflectedLight.directSpecular += gHair * smoothstep(0.0, 0.3, dotNL) * directLight.color * (0.3 * s1 + 0.22 * s2 * gTint);
+    }`));
+}
+/** Add the realism globals and lighting to a fragment shader; `set` is GLSL run after the material's colour is known. */
+export function patchRealism(sh: any, set: string) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + REAL_GLOBALS)
+    .replace('#include <lights_physical_pars_fragment>', realLights())
+    .replace('#include <emissivemap_fragment>', set + '\n#include <emissivemap_fragment>')
+    // in shade, light scattered through skin comes back warmer: tint the skin's ambient towards red
+    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.1, 0.97, 0.92), gSkin);\n#include <aomap_fragment>');
+}
+/**
+ * Mixamo characters carry one ordinary texture, with no skin map. Their skin is found per pixel with Chai & Ngan's
+ * YCbCr skin-colour map ("Face segmentation using skin-color map in videophone applications", 1999): skin falls in
+ * Cb 77–127, Cr 133–173 whatever its tone. Soft edges keep beige clothes from switching on and off.
+ */
+export const SKIN_YCBCR = `{
+  vec3 sc = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(1.0 / 2.2));
+  float cb = 128.0 - 37.797 * sc.r - 74.203 * sc.g + 112.0 * sc.b, cr = 128.0 + 112.0 * sc.r - 93.786 * sc.g - 18.214 * sc.b;
+  float m = smoothstep(71.0, 79.0, cb) * (1.0 - smoothstep(125.0, 133.0, cb)) * smoothstep(129.0, 137.0, cr) * (1.0 - smoothstep(171.0, 179.0, cr));
+  gSkin = m * 0.9; gCloth = (1.0 - m) * 0.6; gTint = diffuseColor.rgb;
+}`;
 function patchBody(sh: any) {
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\n' + BODY_VERT_HEAD)
@@ -328,7 +386,8 @@ function patchBody(sh: any) {
         diffuseColor.rgb = c;
       }`)
     .replace('#include <normal_fragment_maps>', `vec3 nBase = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nBase, step(0.5, vKindV)));`)
-    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif (vKindV > 0.5) roughnessFactor = vKindV > 2.5 ? 0.45 : 0.9;`);
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif (vKindV > 0.5) roughnessFactor = vKindV > 2.5 ? 0.45 : 0.9; else roughnessFactor = max(roughnessFactor, 0.5);`);
+  patchRealism(sh, 'gSkin = 1.0 - step(0.5, k); gCloth = step(0.5, k) * (1.0 - step(2.5, k)); gTint = diffuseColor.rgb;');
 }
 function skinTint(G: GenderLib, hex: number) {
   const c = new THREE.Color(hex);
@@ -340,14 +399,14 @@ function bodyMaterial(G: GenderLib, l: PersonLook) {
     ...garment(G, l), uSkin: { value: skinTint(G, l.skin) }, uTop: { value: new THREE.Color(l.topColor) }, uBottom: { value: new THREE.Color(l.bottomColor) },
     uShoe: { value: new THREE.Color(l.shoeColor) }, uShirt: { value: new THREE.Color(l.shirt ?? 0xffffff) }, uJacket: { value: l.shirt != null ? 1 : 0 }, uBadge: { value: l.badge ? 1 : 0 },
   };
-  m.userData.u = u; m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); patchBody(sh); }; m.customProgramCacheKey = () => 'dp-body';
+  m.userData.u = u; m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); patchBody(sh); }; m.customProgramCacheKey = () => 'dp-body2';
   return m;
 }
 function hairMaterial(G: GenderLib, color: number) {
   const m = new THREE.MeshStandardMaterial({ map: G.hairMap, normalMap: G.hairNormal, roughness: 0.72, metalness: 0 });
   const u = { uHair: { value: new THREE.Color(color) } };
-  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHair;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uHair * 3.4;'); };
-  m.customProgramCacheKey = () => 'dp-hair';
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHair;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uHair * 3.4;'); patchRealism(sh, 'gHair = 1.0; gTint = diffuseColor.rgb;'); };
+  m.customProgramCacheKey = () => 'dp-hair2';
   return m;
 }
 function hairGeometry(lib: PeopleLib, g: Gender, styles: string[], lod: boolean) {
@@ -439,7 +498,9 @@ const span = (c: THREE.AnimationClip) => Math.min(c.duration, VAT_SPAN);
 export const CROWD_CLIPS: State[] = ['walk', 'idle', 'talk', 'sit', 'type', 'sitTalk', 'phone'];
 /** A crowd clip, or the nearest built-in one when the optional Mixamo work clips (workanims.glb) are not shipped. */
 const crowdClip = (G: GenderLib, st: State) => G.clips[st] ?? G.clips[st === 'sitTalk' ? 'talk' : st === 'type' ? 'sit' : 'idle'] ?? G.clips.idle;
-const CROWD_TYPES: [Gender, string[]][] = [['m', ['SimpleParted']], ['m', ['Buzzed', 'Beard']], ['f', ['Long']], ['f', ['Buns']]];
+// six body/hair types: McDonnell et al. ("Clone Attack!", SIGGRAPH 2008; "Eye-catching crowds", 2009) found people spot clones
+// by the head and upper body first, so variety goes there (hair styles here, top colours per member)
+const CROWD_TYPES: [Gender, string[]][] = [['m', ['SimpleParted']], ['m', ['Buzzed', 'Beard']], ['f', ['Long']], ['f', ['Buns']], ['m', ['SimpleParted', 'Beard']], ['f', ['BuzzedFemale']]];
 function drapeJS(G: GenderLib, kind: number, y: number, arm: number, leg: number) {
   if (kind === 1) return 0.011 + 0.03 * THREE.MathUtils.clamp((G.cut.chest - y) / (G.cut.chest - G.cut.hem), 0, 1) + (arm > 0.05 ? 0.006 : 0);
   if (kind === 2) return 0.013 + 0.026 * THREE.MathUtils.clamp((leg - 0.25) / 1.6, 0, 1);
@@ -547,8 +608,10 @@ function crowdMaterial(T: ReturnType<typeof bakeType>, uT: { value: number }) {
             diffuseColor.rgb = c;
           }
         }`);
+    patchRealism(sh, `if (vHair > 0.5) { gHair = 1.0; } else { float kk = garmentKind(vBind, vArm, vLeg, vA.w, vB.w); gSkin = 1.0 - step(0.5, kk); gCloth = step(0.5, kk) * (1.0 - step(2.5, kk)); }
+      gTint = diffuseColor.rgb;`);
   };
-  m.customProgramCacheKey = () => 'dp-crowd';
+  m.customProgramCacheKey = () => 'dp-crowd2';
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   d.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VAT_VERT).replace('#include <begin_vertex>', VAT_BEGIN); };
   d.customProgramCacheKey = () => 'dp-crowd-depth';
