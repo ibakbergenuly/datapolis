@@ -1,3 +1,24 @@
+# Datapolis v0.19: graphics step 1, a physically based sky and long shadows
+
+1 Dec 2026. The first of the research-based graphics upgrades, built on the existing WebGL2 renderer. The game's custom shaders (people's clothing, building windows) are written for WebGL, so moving to WebGPU is a separate step.
+
+- **A physically based sky** (`src/world/atmosphere.ts`), after Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique* (EGSR 2020), simplified for WebGL2:
+  - A transmittance lookup table (256 × 64) covering air (Rayleigh), haze (Mie) and ozone, computed once.
+  - A sky-view lookup table (192 × 108), recomputed only when the sun moves.
+  - A sun disc dimmed by the air in front of it.
+  - A lift towards white near the horizon, standing in for light that has scattered many times.
+  - The result: deep blue skies by day, warm horizons at golden hour, orange-to-blue sunsets, and a dark blue night with stars.
+- **Aerial perspective:** distant buildings now fade into the actual colour of the sky behind them (warm towards a low sun, blue away from it) instead of a flat grey fog. It is computed in the final post-processing pass from the depth buffer; Low quality keeps the old fog.
+- **Environment lighting from the new sky:** the ambient light and reflections (water, glass) come from a brighter copy of the same sky, so shade and reflections match the time of day.
+- **Cascaded shadow maps** (Engel, 2006), using three.js's CSM add-on, on High quality:
+  - Shadows now reach about 260 m instead of about 36 m, so distant buildings and trees cast them.
+  - Two cascades; the far one draws only large casters (buildings and merged blocks).
+  - CSM is attached without breaking the custom shaders: each material's own shader hook runs first, gets its own program cache key, and is restored correctly when quality drops. A bug that left the player without clothes after switching quality was found and fixed this way.
+  - Medium and Low keep the single shadow map.
+- **Tonemapping:** AgX and Khronos PBR Neutral were compared against ACES on the same scenes. ACES, with the existing colour grade, kept the richest colour, so it stays.
+- **The Surf Park sky** fades into haze below the horizon, instead of the brown "ground" colour that a sky normally has down there.
+- **Cost on High,** at a busy street: 766 draw calls (was 373) and 1.8M triangles (was 0.9M), mostly from the second shadow cascade. Medium is unchanged (363 calls). Low is unchanged apart from the new sky.
+
 # Datapolis v0.18: five more vehicles, and the vehicle licence on record
 
 30 Nov 2026.
