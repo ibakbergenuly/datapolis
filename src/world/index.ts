@@ -23,6 +23,7 @@ import * as TX from './textures';
 import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
 import { Race, GRID, GATES, type LapResult } from './race';
 import { SurfPark, PORTAL } from './surf';
+import { ContactShadows, Gaze } from './motion';
 
 export { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS };
 let curHood: Hood | null = null;
@@ -41,9 +42,9 @@ let R: Renderer, phys: Physics, rig: CameraRig, city: City, player: Char; let li
 let nearCase: CaseLike | null = null;
 const audio = new Audio();
 const prevFeet = new THREE.Vector3(), curFeet = new THREE.Vector3(), viewFeet = new THREE.Vector3();
-let vel = new THREE.Vector2(), playerYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
+let vel = new THREE.Vector2(), playerYaw = Math.PI, prevYaw = Math.PI, stepT = 0, acc = 0, last = 0, clockT = 0, frameMs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
 let crowdVAT: Crowd | null = null;
-let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number; x: number; z: number }[] = [];
+let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number; x: number; z: number; arc?: number }[] = [];
 let extras: Char[] = []; let queue: Char[] = [];
 /** Traffic: each vehicle drives one road, keeping left; `off` is its lateral offset from the road centre. */
 let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
@@ -59,6 +60,8 @@ let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vecto
 let field: FieldWork | null = null; let race: Race | null = null; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
+/** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
+let contact: ContactShadows | null = null, lean = 0; const gazes = new Map<string, Gaze>(), gazeV = new THREE.Vector3();
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
 /* ---------------- setup ---------------- */
@@ -336,11 +339,16 @@ function surfVisual(dt: number) {
 function updatePlayerVisual(dt: number, alpha: number) {
   if (surf?.active) { surfVisual(dt); return; }
   if (garage.driving) { viewFeet.copy(garage.driving.view); player.root.position.copy(viewFeet); return; }
+  if (lean !== 0 && Math.abs(lean) < 1e-4) lean = 0;
   viewFeet.lerpVectors(prevFeet, curFeet, alpha);
   player.root.position.copy(viewFeet);
   const sp = vel.length();
   if (sp > 0.3) { const target = Math.atan2(vel.x, vel.y); let d = target - playerYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); playerYaw += d * Math.min(1, dt * 12); }
   if (!S.talking) player.root.rotation.y = playerYaw;
+  // lean into turns like a body balancing on a curve: tan(lean) = v·ω / g (centripetal over gravity), kept small
+  const omega = dt > 0 ? THREE.MathUtils.clamp((playerYaw - prevYaw) / dt, -8, 8) : 0; prevYaw = playerYaw;
+  const want = phys.grounded && !S.talking && !S.reduceMotion ? THREE.MathUtils.clamp(Math.atan((sp * omega) / 9.81), -0.16, 0.16) : 0;
+  lean += (want - lean) * Math.min(1, dt * 8); player.root.rotation.z = -lean;
   const st = !phys.grounded ? 'run' : sp < 0.3 ? 'idle' : sp < 3 ? 'walk' : 'run';
   // playback speed keeps the feet planted: each cycle covers gait.walk / gait.run metres per second at speed 1
   const gait = (player as Person).gait ?? { walk: 1.45, run: 4.4 }, ts = st === 'walk' ? sp / gait.walk : st === 'run' ? THREE.MathUtils.clamp(sp / gait.run, 0.9, 1.5) : 1;
@@ -362,7 +370,11 @@ function updateCitizens(dt: number) {
     if (!talking) c.met = false;
     if (d > 26) c.waved = false;
     if (talking || d < 12) { const want = Math.atan2(p.x - c.pos[0], p.z - c.pos[1]); let dd = want - c.group.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (talking || Math.abs(dd) > 1.3) c.group.rotation.y += dd * Math.min(1, dt * 3); }
-    c.h.setLOD(d > 22); c.h.update(dt, d > 60 ? 3 : 1); c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : null, dt);
+    c.h.setLOD(d > 22); c.h.update(dt, d > 60 ? 3 : 1);
+    // close by, they watch you; otherwise their eyes wander now and then (Eyes Alive-style glances, motion.ts)
+    let g = gazes.get(c.c.id); if (!g) gazes.set(c.c.id, (g = new Gaze()));
+    const glance = d < 14 || d > 60 ? null : g.update(dt, () => { const a = c.group.rotation.y + (Math.random() - 0.5) * 2.4, r = 4 + Math.random() * 10; return gazeV.set(c.pos[0] + Math.sin(a) * r, 1.2 + Math.random() * 1.4, c.pos[1] + Math.cos(a) * r); });
+    c.h.lookAt(d < 14 ? tmpV.set(p.x, 1.6, p.z) : glance, dt);
     const vis = !talking, bs = vis ? (c.solved ? 0.6 : 1) : 0;
     tmpQ.setFromAxisAngle(UP, clockT * 1.4 + c.idx); tmpM.compose(tmpV.set(c.pos[0], 2.75 + (S.reduceMotion ? 0 : Math.sin(clockT * 2 + c.pos[0]) * 0.12), c.pos[1]), tmpQ, new THREE.Vector3(bs, bs, bs)); beacons.setMatrixAt(c.idx, tmpM);
     const rs = vis ? 1 + (S.reduceMotion ? 0 : Math.sin(clockT * 3 + c.idx) * 0.04) : 0; tmpM.compose(tmpV.set(c.pos[0], 0.07, c.pos[1]), tmpQ.identity(), new THREE.Vector3(rs, 1, rs)); rings.setMatrixAt(c.idx, tmpM);
@@ -379,11 +391,16 @@ function updateCrowd(dt: number) {
     // step aside for the player on foot (towards the kerb), or away from the kerb when a driven vehicle comes close
     const drv = garage.driving, close = drv ? drv.distTo(ahead[0], ahead[1]) < 1.4 : Math.hypot(ahead[0] - p.x, ahead[1] - p.z) < 1.6;
     c.dodge += ((close ? 0.9 : 0) - c.dodge) * Math.min(1, dt * 4);
-    c.s += c.v * c.dir * dt; if (c.s < 2 || c.s > c.len - 2) { c.dir *= -1; c.s = THREE.MathUtils.clamp(c.s, 2, c.len - 2); }
-    const off = c.side + Math.sign(c.side) * (drv ? c.dodge : -c.dodge);
+    // walk where the body faces: at the end of the block they slow and step round in a small arc instead of reversing on the spot
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), along = c.rd.h ? fx : fz, across = c.rd.h ? fz : fx;
+    c.s += c.v * along * dt; if ((c.dir < 0 && c.s < 2) || (c.dir > 0 && c.s > c.len - 2)) c.dir *= -1; c.s = THREE.MathUtils.clamp(c.s, 0.5, c.len - 0.5);
+    c.arc = ((c.arc ?? 0) + c.v * across * dt * 0.5) * Math.exp(-dt * 0.8);
+    const off = c.side + Math.sign(c.side) * (drv ? c.dodge : -c.dodge) + c.arc;
     const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + off, z = c.rd.h ? c.rd.r.z + off : c.rd.r.z0 + c.s; c.x = x; c.z = z;
     const yaw = c.rd.h ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
-    let dd = yaw - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 6);
+    // turn at a walking pace (~2.5 rad/s), always round towards the kerb so the arc stays on the pavement
+    let dd = yaw - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (Math.abs(dd) > 3.1) dd = Math.abs(dd) * (Math.sign(c.side) * (c.rd.h ? c.dir : -c.dir) || 1);
+    c.yaw += THREE.MathUtils.clamp(dd * dt * 6, -2.5 * dt, 2.5 * dt);
     const dist = Math.hypot(x - cam.x, z - cam.z);
     if (c.h) { c.h.root.position.set(x, 0.14, z); c.h.root.rotation.y = c.yaw; c.h.root.visible = dist < 120; c.h.setShadow(Math.hypot(x - p.x, z - p.z) < 26); c.h.setLOD(dist > 28); if (dist < 120) c.h.update(dt, dist > 50 ? 3 : 1); }
     else crowdVAT!.place(c.i, x, 0.14, z, c.yaw, dist < PRESETS[S.quality].crowdDist);
@@ -394,6 +411,20 @@ function updateCrowd(dt: number) {
     if (h instanceof CrowdHandle) { const q = h.root.position; crowdVAT!.place(h.i, q.x, q.y, q.z, h.root.rotation.y, h.root.visible && dist < PRESETS[S.quality].crowdDist); continue; }
     if (!h.root.visible) continue; h.setShadow(h.root.position.distanceTo(p) < 26); h.setLOD(dist > 18); if (dist < 110) h.update(dt, dist > 50 ? 3 : 1);
   }
+}
+/** Contact shadows (motion.ts) for everyone near the camera: walkers, the baked crowd's standers and queue, citizens and you. */
+function updateContact(night: number) {
+  if (!contact || contact.mesh.parent !== R.scene) { contact?.mesh.removeFromParent(); contact = new ContactShadows(R.scene); }
+  const cam = R.camera.position, R2 = 70 * 70, C = contact; C.begin(); C.intensity = 0.62 + night * 0.15;
+  const near = (x: number, z: number) => (x - cam.x) ** 2 + (z - cam.z) ** 2 < R2;
+  for (const c of crowd) if (!(c.h instanceof Humanoid) && near(c.x, c.z)) C.add(c.x, 0.14, c.z, c.yaw, 0.62, 0.9);
+  for (const h of [...extras, ...queue]) {
+    if (h instanceof Humanoid || !h.root.visible || h.state === 'sit' || h.state === 'sitTalk') continue;
+    const q = h.root.position; if (near(q.x, q.z)) C.add(q.x, q.y, q.z, h.root.rotation.y, 0.66, 0.8);
+  }
+  for (const c of Object.values(citizens)) { const q = c.group.position; if (!(c.h instanceof Humanoid) && c.group.visible && near(q.x, q.z)) C.add(q.x, q.y, q.z, c.group.rotation.y, 0.7, 0.85); }
+  if (!garage.driving && !surf?.active && !(player instanceof Humanoid)) C.add(viewFeet.x, viewFeet.y, viewFeet.z, playerYaw, 0.7, 0.85, phys.grounded ? 1 : 0.35);
+  C.end();
 }
 function updateCars(dt: number) {
   const p = player.root.position;
@@ -480,7 +511,7 @@ function loop(now: number) {
   const night = R.updateSky(dt, S.reduceMotion);
   city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position); surf?.update(dt, clockT);
   field?.update(dt, player.root.position, !!garage.driving);
-  updateCitizens(dt); updateCrowd(dt); updateCars(dt); updateFx(dt, night);
+  updateCitizens(dt); updateCrowd(dt); updateContact(night); updateCars(dt); updateFx(dt, night);
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
   R.followShadow(viewFeet);
   for (const d of DISTRICTS) if (!visited.has(d.id) && Math.abs(viewFeet.x - d.x) < d.rx && Math.abs(viewFeet.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); }
@@ -661,6 +692,7 @@ export const World = {
   /** Debug: put the player (on foot) at x, z facing yaw. */
   warp: (x: number, z: number, yaw = S.yaw) => { if (garage.driving) exitCar(true); phys.teleport(x, z); phys.feet(curFeet); prevFeet.copy(curFeet); S.yaw = yaw; },
   get crowd() { return crowdVAT; },
+  get walkers() { return crowd; },
   /** Debug: position of crowd walker i. */
   walker: (i: number) => { const c = crowd[i]; return c.rd.h ? [c.rd.r.x0 + c.s, c.rd.r.z + c.side] : [c.rd.r.x + c.side, c.rd.r.z0 + c.s]; },
   /** Debug: force a character state on every person (idle, walk, run, talk, wave). */
