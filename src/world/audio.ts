@@ -63,6 +63,8 @@ export class Audio {
   }
   horn() { this.tone(392, 392, 0.4, 0.07, 'square'); this.tone(494, 494, 0.4, 0.05, 'square'); }
   bump(strength: number) { this.burst(160, 0.35, Math.min(0.45, 0.12 + strength * 0.02), 0.7); this.burst(900, 0.12, Math.min(0.2, strength * 0.012), 1.2); }
+  /** A speed camera's flash: a shutter click and a charge whine. */
+  flash() { this.burst(3800, 0.06, 0.25, 3); this.burst(1800, 0.09, 0.12, 2, 0.05); this.tone(5200, 2600, 0.25, 0.02, 'sine', 0.02); }
   /** Money in: a till's bell and the clink of coins. */
   cash() { this.tone(2093, 2093, 0.5, 0.05, 'triangle'); this.tone(2637, 2637, 0.6, 0.04, 'sine', 0.06); for (let i = 0; i < 4; i++) this.burst(5200 + i * 300, 0.05, 0.05, 2, 0.12 + i * 0.05); }
   carDoor() { this.burst(260, 0.18, 0.22, 1.1); this.tone(140, 90, 0.12, 0.08, 'triangle', 0.02); }

@@ -105,6 +105,28 @@ body:has(#jobHud:not([hidden])) #objective { display: none; }
 .bars { display: grid; gap: 6px; margin: 4px 0 10px; } .bar-row { display: grid; grid-template-columns: 120px 1fr 90px; gap: 10px; align-items: center; font-size: 13px; }
 .bar-row .b { background: rgba(255,255,255,.06); border-radius: 4px; height: 12px; overflow: hidden; } .bar-row .b i { display: block; height: 100%; background: var(--go); }
 .bar-row .v { text-align: right; font-variant-numeric: tabular-nums; }
+/* patrol, chases and heat (v0.23) */
+.cash-pop.neg { color: #ff6f61; } .bar-row .b.neg i { background: #ff6f61; }
+#analyst .heat { display: flex; gap: 5px; align-items: center; font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+#analyst .heat span { margin-right: 3px; } #analyst .heat i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
+#analyst .heat i.on { background: #ff6f61; border-color: #ff6f61; box-shadow: 0 0 8px rgba(255,111,97,.6); }
+#analyst .heat.chased i.on { animation: heatFlash .5s steps(2) infinite; } @keyframes heatFlash { 50% { background: #2b6cff; border-color: #2b6cff; box-shadow: 0 0 8px rgba(43,108,255,.7); } }
+#chaseHud { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 14px 9px; display: grid; gap: 6px; width: min(420px, calc(100vw - 32px)); border-top: 3px solid #ff6f61; }
+#chaseHud .rk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #ff8f7f; text-align: center; }
+#chaseHud .rh { font-size: 11px; color: var(--muted); text-align: center; }
+#chaseHud .jt { font-family: var(--f-display); font-weight: 700; font-size: 24px; line-height: 1.1; text-align: center; }
+#chaseHud .js { font-size: 12.5px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+#chaseHud .meter { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; } #chaseHud .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2b6cff, #ff3344); }
+#chaseHud .model { display: grid; gap: 3px; margin-top: 2px; } #chaseHud .mh { font-size: 11px; color: var(--muted); }
+#chaseHud .mrow { display: grid; grid-template-columns: 82px 1fr 36px; gap: 8px; align-items: center; font-size: 12px; }
+#chaseHud .mb { height: 7px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; } #chaseHud .mb i { display: block; height: 100%; background: #62b2f5; transition: width .4s; }
+#chaseHud .mv { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+body:has(#chaseHud:not([hidden])) #objective { display: none; }
+body:has(#chaseHud:not([hidden])) #notify, body:has(#jobHud:not([hidden])) #notify { top: auto; bottom: calc(250px + env(safe-area-inset-bottom, 0px)); }
+.cmp-row { display: grid; grid-template-columns: 100px 1fr 110px; gap: 10px; align-items: center; font-size: 13px; }
+.cmp-row .b2 { display: grid; gap: 3px; } .cmp-row .b2 i { display: block; height: 9px; border-radius: 3px; } .cmp-row .b2 i.you { background: #62b2f5; } .cmp-row .b2 i.truth { background: #ffc531; }
+.cmp-row .v { text-align: right; font-variant-numeric: tabular-nums; }
+.note-card.warn .ic { background: #ff6f61; }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
 .race-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

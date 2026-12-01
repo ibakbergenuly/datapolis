@@ -413,7 +413,7 @@ function updateWorldLabels() {
     const show = !hide && d < 26 && s.on; el.style.opacity = show ? String(Math.min(1, (26 - d) / 6)) : '0';
     if (show) { el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; const r = SAVE.cases[id]; el.querySelector('.st').textContent = r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : ''; }
   }
-  const n = nextCase(), mk = $('#objMarker'), jt = World.jobs?.target(), ft = jt || World.fieldTarget?.();
+  const n = nextCase(), mk = $('#objMarker'), sus = World.pursuit?.suspect, jt = sus ? [sus.x, sus.z] : World.jobs?.target(), ft = jt || World.fieldTarget?.();
   if ((!n && !ft) || hide) { mk.hidden = true; return; }
   const cz = ft ? { pos: ft } : World.citizens[n.id], d = Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1]);
   if (d < (ft ? 4 : 12)) { mk.hidden = true; return; }
@@ -447,6 +447,12 @@ function drawMinimap(cv) {
   { const J = World.jobs, D = World.depot;
     if (J && J.mode === 'taxi') HOODS.forEach((hd) => { const s = J.surge(hd.id); if (s > 1.05) { g.fillStyle = `rgba(255,111,97,${Math.min(0.42, (s - 1) * 0.3)})`; g.fillRect(hd.x0, hd.z0, hd.x1 - hd.x0, hd.z1 - hd.z0); } });
     if (D) { g.fillStyle = '#ff9f43'; g.fillRect(D.x - 3, D.z - 3, 6, 6); }
+    const PS = World.pursuit;
+    if (PS) { PS.cameras.forEach((c) => { g.fillStyle = '#ffc531'; g.fillRect(c.x - 1.6, c.z - 1.6, 3.2, 3.2); });
+      if (PS.gps.length > 1) { g.strokeStyle = '#ff6f61'; g.lineWidth = 3.2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(PS.gps[0][0], PS.gps[0][1]); PS.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
+      if (PS.next) { const [x, z] = PS.next.at, [dx, dz] = PS.next.dir; g.strokeStyle = '#ffc531'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, z); g.lineTo(x + dx * 14, z + dz * 14); g.stroke(); g.fillStyle = '#ffc531'; g.beginPath(); g.moveTo(x + dx * 18, z + dz * 18); g.lineTo(x + dx * 12 - dz * 4, z + dz * 12 + dx * 4); g.lineTo(x + dx * 12 + dz * 4, z + dz * 12 - dx * 4); g.closePath(); g.fill(); }
+      if (PS.suspect) { g.fillStyle = '#ff3344'; g.beginPath(); g.arc(PS.suspect.x, PS.suspect.z, 4.5 + Math.sin(t * 8) * 1.2, 0, 7); g.fill(); }
+      PS.cops.forEach((c) => { g.fillStyle = Math.floor(t * 6) % 2 ? '#2b6cff' : '#ff3344'; g.beginPath(); g.arc(c.x, c.z, 4, 0, 7); g.fill(); }); }
     if (J && J.gps.length > 1) { g.strokeStyle = '#c77dff'; g.lineWidth = 3.2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(J.gps[0][0], J.gps[0][1]); J.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
     const tg = J?.target(); if (tg) { g.fillStyle = J.phase === 'pickup' ? '#ffc531' : '#3fd69a'; g.beginPath(); g.arc(tg[0], tg[1], 4.5 + Math.sin(t * 4), 0, 7); g.fill(); }
     if (J && J.mode === 'courier') J.stops.forEach((s) => { if (s.done) return; g.fillStyle = '#62b2f5'; g.beginPath(); g.arc(s.at[0], s.at[1], 5, 0, 7); g.fill(); g.save(); g.translate(s.at[0], s.at[1]); g.rotate(-yaw); g.fillStyle = '#10151f'; g.font = `800 ${7}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.id, 0, 0.5); g.restore(); }); }
@@ -627,25 +633,26 @@ function showSurfResult(r, isBest, prev) {
 }
 
 /* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
-const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', start: 'Starting money' };
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', start: 'Starting money' };
 const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
 function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
 /** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
 function pay(amt, src, label) {
-  amt = Math.round(amt); if (!amt) return; wallet(); SAVE.cash += amt;
+  wallet(); amt = Math.round(amt); if (amt < 0) amt = -Math.min(-amt, Math.max(0, Math.round(SAVE.cash))); // fines never take you below zero
+  if (!amt) return; SAVE.cash += amt;
   SAVE.ledger = [...(SAVE.ledger || []), { t: Date.now(), src, label, amt }].slice(-300); persist(); updateCash();
   World.audio?.cash?.();
-  const pop = h('div', { class: 'cash-pop' }, (amt > 0 ? '+' : '−') + fmtCash(Math.abs(amt)).replace('D$ ', 'D$ '), h('span', {}, label)); $('#cashPops').append(pop); setTimeout(() => pop.remove(), 2600);
+  const pop = h('div', { class: 'cash-pop' + (amt < 0 ? ' neg' : '') }, (amt > 0 ? '+' : '−') + fmtCash(Math.abs(amt)).replace('D$ ', 'D$ '), h('span', {}, label)); $('#cashPops').append(pop); setTimeout(() => pop.remove(), 2600);
 }
 function updateCash() { wallet(); $('#cashNum').textContent = Math.round(SAVE.cash).toLocaleString('en-GB'); }
 function showWallet() {
   wallet(); const L = SAVE.ledger || [], by = {}; L.forEach((e) => (by[e.src] = (by[e.src] || 0) + e.amt));
-  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => r[1]));
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => Math.abs(r[1])));
   const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'walletT' },
     h('div', { class: 'case-no' }, 'WALLET'), h('h1', { id: 'walletT' }, fmtCash(SAVE.cash)),
     h('p', { class: 'sub' }, 'Earn from cases (more for a better score), races, the Surf Park, Data Cards, and side jobs: drive a taxi (get in one, press T) or run parcels from the depot on Harbour Road. Things to spend it on come next.'),
     h('div', { class: 'eyebrow' }, 'Where your money came from'),
-    h('div', { class: 'bars' }, rows.map(([k, v]) => h('div', { class: 'bar-row' }, h('span', { class: 'l' }, CASH_SOURCES[k] || k), h('span', { class: 'b' }, h('i', { style: `width:${(v / max) * 100}%` })), h('span', { class: 'v' }, fmtCash(v))))),
+    h('div', { class: 'bars' }, rows.map(([k, v]) => h('div', { class: 'bar-row' }, h('span', { class: 'l' }, CASH_SOURCES[k] || k), h('span', { class: 'b' + (v < 0 ? ' neg' : '') }, h('i', { style: `width:${(Math.abs(v) / max) * 100}%` })), h('span', { class: 'v' }, fmtCash(v))))),
     h('div', { class: 'eyebrow' }, 'Recent'), h('table', { class: 'race-tbl' }, h('tbody', {}, L.slice(-8).reverse().map((e) => h('tr', {}, h('td', {}, e.label), h('td', {}, CASH_SOURCES[e.src] || e.src), h('td', {}, fmtCash(e.amt)))))),
     h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Back to the city')));
   openOverlay(m, true);
@@ -677,11 +684,14 @@ function setupJobs(coarse) {
   World.frameHooks.push(() => {
     const car = World.driving, on = OV.hidden && J.mode !== 'off', raceOn = World.race?.active;
     // prompts: in a taxi, or stopped in the depot bay
-    const canTaxi = OV.hidden && !on && !raceOn && car && World.carKind === 'taxi', canCourier = OV.hidden && !on && !raceOn && J.canCourier(car ? World.drivingCar : null);
-    pr.hidden = !(canTaxi || canCourier);
-    if (canCourier) { $('#jobWho').textContent = 'Start a courier run'; $('#jobWhat').textContent = 'Five parcels, five addresses, against the clock'; }
+    const police = car && World.carKind === 'police', P = World.pursuit, patrolling = !!P?.patrol;
+    const canTaxi = OV.hidden && !on && !raceOn && car && World.carKind === 'taxi', canCourier = OV.hidden && !on && !raceOn && !police && J.canCourier(car ? World.drivingCar : null);
+    const canPatrol = OV.hidden && !on && !raceOn && police && !patrolling;
+    pr.hidden = !(canTaxi || canCourier || canPatrol);
+    if (canPatrol) { $('#jobWho').textContent = 'Go on patrol'; $('#jobWhat').textContent = 'Chase fraud suspects · learn how they drive'; }
+    else if (canCourier) { $('#jobWho').textContent = 'Start a courier run'; $('#jobWhat').textContent = 'Five parcels, five addresses, against the clock'; }
     else if (canTaxi) { $('#jobWho').textContent = 'Go on duty'; $('#jobWhat').textContent = 'Taxi fares · pick the rides that pay best per minute'; }
-    if (coarse) { btn.hidden = !(canTaxi || canCourier || on); btn.textContent = on ? (J.mode === 'taxi' ? 'Off duty' : 'Quit run') : canCourier ? 'Start run' : 'On duty'; }
+    if (coarse) { btn.hidden = !(canTaxi || canCourier || canPatrol || on || patrolling); btn.textContent = on ? (J.mode === 'taxi' ? 'Off duty' : 'Quit run') : patrolling ? 'Off patrol' : canPatrol ? 'Patrol' : canCourier ? 'Start run' : 'On duty'; }
     hud.hidden = !on; if (J.message) { toast(J.message); J.message = ''; }
     if (!on) { lastKey = ''; return; }
     let key = J.mode + J.phase + (J.ride?.id || '') + J.offers.map((o) => o.id).join();
@@ -709,7 +719,7 @@ function setupJobs(coarse) {
     if (J.mode === 'taxi' && firstShift) { firstShift = false; explainOnce('taxi'); }
     if (J.mode === 'courier' && firstRun) { firstRun = false; explainOnce('courier'); }
   });
-  btn.onclick = () => World.jobToggle();
+  btn.onclick = () => (World.carKind === 'police' ? World.patrolToggle() : World.jobToggle());
 }
 function explainOnce(kind) {
   const t = kind === 'taxi'
@@ -756,6 +766,72 @@ function showCourier(r) {
   path(r.best.order, '#3fd69a', 7, []); path(r.yours, '#ffc531', 3.5, [10, 7]);
   pts.forEach((p, i) => { const [x, y] = P(...p); g.fillStyle = i ? '#62b2f5' : '#ff9f43'; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); g.fillStyle = '#10151f'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i ? 'ABCDE'[i - 1] : 'P', x, y + 1); });
   g.fillStyle = '#ff9f43'; g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'left'; { const [x, y] = P(...pts[0]); g.fillText('Parcel depot', x + 18, y + 1); }
+}
+
+/* ---- Police patrol, chases and heat (World.pursuit, src/world/pursuit.ts) ---- */
+const TURN_NAMES = ['Straight on', 'Left', 'Right'];
+function setupPursuit(coarse) {
+  const P = World.pursuit; if (!P) return;
+  SAVE.chase = SAVE.chase || { runs: [], fines: 0, flashes: 0 };
+  const hud = $('#chaseHud'), heat = $('#heat'), dots = [...heat.querySelectorAll('i')];
+  P.onChase = (r) => {
+    SAVE.chase.runs = [...SAVE.chase.runs, { d: todayKey(), caught: r.caught, t: Math.round(r.time), acc: r.predicted ? +(r.correct / r.predicted).toFixed(2) : null }].slice(-50); persist();
+    if (r.caught) pay(r.paid, 'chase', `Caught ${r.suspect}`);
+    setTimeout(() => showChase(r), r.caught ? 900 : 300);
+  };
+  P.onCamera = (c) => {
+    SAVE.chase.flashes++; pay(-c.fine, 'fine', `Speed camera · ${Math.round(c.kmh)} km/h`);
+    notify({ kicker: `Speed camera · z = ${c.z.toFixed(1)}`, title: `${Math.round(c.kmh)} km/h where traffic does ${Math.round(c.mean)} ± ${Math.round(c.sd)}. Fine D$ ${c.fine}`, icon: '⚑', kind: 'warn' });
+  };
+  P.onPulled = (fine) => { SAVE.chase.fines += fine; pay(-fine, 'fine', 'Pulled over by traffic police'); };
+  let lastPhase = '', firstPatrol = !SAVE.chase.runs.length;
+  World.frameHooks.push(() => {
+    if (P.message) { toast(P.message); P.message = ''; }
+    // heat: five lights under your rank, while it lasts
+    heat.hidden = !(P.heat > 0 || P.cops.length); dots.forEach((d, i) => d.classList.toggle('on', i < P.heat)); heat.classList.toggle('chased', P.cops.length > 0);
+    const on = OV.hidden && (P.patrol || P.phase === 'chase'); hud.hidden = !on;
+    if (!on) { lastPhase = ''; return; }
+    if (P.phase !== 'chase') {
+      if (lastPhase !== 'patrol') { lastPhase = 'patrol'; $('#chaseK').textContent = 'Police patrol · on duty'; $('#chaseBody').replaceChildren(h('div', { class: 'jt' }, 'Waiting for a call…'), h('div', { class: 'js' }, 'Cruise the city. Dispatch will call when a suspect runs.')); $('#chaseFoot').textContent = coarse ? '' : 'T off patrol'; }
+      return;
+    }
+    if (lastPhase !== 'chase') {
+      lastPhase = 'chase';
+      $('#chaseBody').replaceChildren(h('div', { class: 'jt', id: 'chD' }), h('div', { class: 'meter' }, h('i', { id: 'chM' })), h('div', { class: 'js', id: 'chS' }),
+        h('div', { class: 'model' }, h('div', { class: 'mh', id: 'chN' }), ...[0, 1, 2].map((k) => h('div', { class: 'mrow' }, h('span', {}, TURN_NAMES[k]), h('span', { class: 'mb' }, h('i', { id: 'chB' + k })), h('span', { class: 'mv', id: 'chV' + k })))));
+      if (firstPatrol) { firstPatrol = false; explainChase(); }
+    }
+    const n = P.counts.reduce((a, b) => a + b, 0), probs = P.counts.map((c) => (c + 1) / (n + 3));
+    $('#chaseK').textContent = `Pursuit · ${P.who.name}`;
+    $('#chD').textContent = P.dist > 45 ? `${fmtM(P.dist)} ahead` : P.meter > 0 ? 'Boxing them in' : `${Math.round(P.dist)} m: get closer`;
+    $('#chM').style.width = (P.meter * 100).toFixed(0) + '%';
+    $('#chS').textContent = `${fmtClock(P.t)} of 3:00 · ${P.next ? `next junction: likely ${TURN_NAMES[P.next.turn].toLowerCase()} (${Math.round(probs[P.next.turn] * 100)}%)` : 'no junction ahead'}`;
+    $('#chN').textContent = `Their turning habits, learned from ${n} turn${n === 1 ? '' : 's'} (counts + 1)`;
+    probs.forEach((p, k) => { $('#chB' + k).style.width = (p * 100).toFixed(0) + '%'; $('#chV' + k).textContent = Math.round(p * 100) + '%'; });
+    $('#chaseFoot').textContent = coarse ? 'Stay within 9 m to box them in' : 'Stay within 9 m to box them in · T off patrol';
+  });
+}
+function explainChase() {
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'POLICE PATROL'), h('h1', {}, 'Learn how they drive'),
+    h('p', {}, 'Every suspect has habits: at each junction they go straight, left or right with their own hidden odds. The panel counts the turns you see and estimates those odds, adding one to every count so a turn never seen still gets a chance (Laplace’s rule of succession). The arrow on the minimap marks the likeliest turn at the next junction: take the short way round and cut them off.'),
+    h('p', {}, 'Stay within 9 metres to box them in. Lose them by more than 220 m for eight seconds and they get away.'),
+    h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Go')));
+  openOverlay(m, true);
+}
+function showChase(r) {
+  const n = r.counts.reduce((a, b) => a + b, 0), learned = r.counts.map((c) => (c + 1) / (n + 3));
+  const acc = r.predicted ? r.correct / r.predicted : null, base = r.predicted ? r.straightRight / r.predicted : null;
+  const bars = h('div', { class: 'bars' }, [0, 1, 2].map((k) => h('div', { class: 'cmp-row' }, h('span', { class: 'l' }, TURN_NAMES[k]),
+    h('span', { class: 'b2' }, h('i', { class: 'you', style: `width:${learned[k] * 100}%` }), h('i', { class: 'truth', style: `width:${r.truth[k] * 100}%` })),
+    h('span', { class: 'v' }, `${Math.round(learned[k] * 100)}% vs ${Math.round(r.truth[k] * 100)}%`))));
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'chaseT' },
+    h('div', { class: 'case-no' }, `PURSUIT · ${r.suspect.toUpperCase()}`), h('h1', { id: 'chaseT' }, r.caught ? `Caught in ${fmtClock(r.time)}` : 'They got away', ' ', r.caught ? h('span', { class: 'pill free' }, fmtCash(r.paid)) : ''),
+    h('div', { class: 'race-grid' }, stat('Turns seen', n), stat('Model’s guesses right', acc == null ? '–' : `${r.correct} of ${r.predicted}`), stat('Always “straight”', base == null ? '–' : `${r.straightRight} of ${r.predicted}`), stat('Time', fmtClock(r.time))),
+    h('div', { class: 'eyebrow' }, 'Their habits: your estimate against the truth'), bars,
+    h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#62b2f5' }), 'estimated from the turns you saw (counts + 1)'), h('span', {}, h('i', { style: 'background:#ffc531' }), 'the suspect’s real odds')),
+    note('', `With ${n} turn${n === 1 ? '' : 's'} the estimate is still rough: each count moves it a lot, and adding one to every count pulls it towards a third each. ${acc != null && base != null ? (acc > base ? 'Your model beat the simple “always straight” guess, so the habits were worth learning.' : acc < base ? '“Always straight” did better this time: with few turns seen, a simple rule can beat a noisy model.' : 'Your model and “always straight” did equally well this time.') : ''} The more you watch, the closer the blue bars get to the yellow ones.`),
+    h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Back on patrol')));
+  openOverlay(m, true);
 }
 
 /* ---- Doors ---- */
@@ -827,14 +903,14 @@ async function boot() {
     if (World.surf?.active && !e.repeat) { if (e.code === 'KeyR') World.surfRespawn(); if (e.code === 'KeyT') World.surfRestart(); if (e.code === 'KeyX') leaveSurf(); if (e.code === 'KeyL') { SAVE.surf.lens = !SAVE.surf.lens; persist(); } if (e.code === 'KeyG') { World.surf.assist = !World.surf.assist; toast(World.surf.assist ? 'Assist on: the camera aims for you' : 'Assist off: aim with the mouse (or ← →)'); } }
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
-    if (e.code === 'KeyT' && !e.repeat && World.driving && !World.surf?.active) World.jobToggle();
+    if (e.code === 'KeyT' && !e.repeat && World.driving && !World.surf?.active) { if (World.carKind === 'police') World.patrolToggle(); else World.jobToggle(); }
     if (/^Digit[123]$/.test(e.code) && World.jobs?.mode === 'taxi') World.jobChoose(+e.code.slice(5) - 1);
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); $('#cash').onclick = showWallet;
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); $('#cash').onclick = showWallet;
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
