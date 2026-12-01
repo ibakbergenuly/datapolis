@@ -63,6 +63,8 @@ export class Audio {
   }
   horn() { this.tone(392, 392, 0.4, 0.07, 'square'); this.tone(494, 494, 0.4, 0.05, 'square'); }
   bump(strength: number) { this.burst(160, 0.35, Math.min(0.45, 0.12 + strength * 0.02), 0.7); this.burst(900, 0.12, Math.min(0.2, strength * 0.012), 1.2); }
+  /** Money in: a till's bell and the clink of coins. */
+  cash() { this.tone(2093, 2093, 0.5, 0.05, 'triangle'); this.tone(2637, 2637, 0.6, 0.04, 'sine', 0.06); for (let i = 0; i < 4; i++) this.burst(5200 + i * 300, 0.05, 0.05, 2, 0.12 + i * 0.05); }
   carDoor() { this.burst(260, 0.18, 0.22, 1.1); this.tone(140, 90, 0.12, 0.08, 'triangle', 0.02); }
   private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
     const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
@@ -70,8 +72,8 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
-  private burst(freq: number, dur: number, vol: number, q = 1) {
-    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  private burst(freq: number, dur: number, vol: number, q = 1, delay = 0) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.02);
   }

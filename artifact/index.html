@@ -36,7 +36,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- HUD ---------- */
 .hud { position: absolute; pointer-events: none; }
-.hud > *, .hud .sign { pointer-events: auto; }
+.hud > *, .hud .sign, button.hud { pointer-events: auto; }
 .sign { background: color-mix(in srgb, var(--ink) 82%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 10px; backdrop-filter: blur(8px) saturate(1.2); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 #fieldHud { top: calc(118px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); width: min(320px, calc(100vw - 28px)); padding: 10px 12px 11px; display: grid; gap: 6px; border-left: 3px solid var(--signal); animation: rise .25s ease-out; }
 #fieldHud .fk { font: 700 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
@@ -77,6 +77,34 @@ body.surfing #objective, body.surfing #keys, body.surfing #objMarker { display: 
 .surf-math { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 10px 0 4px; } .surf-math .card { padding: 10px 12px; } .surf-math h3 { font-size: 14px; margin: 0 0 4px; } .surf-math p { font-size: 13px; line-height: 1.5; margin: 0; } .surf-math code { font-family: var(--f-mono); font-size: 12px; }
 @media (max-width: 640px) { #surfLens { display: none !important; } #surfLesson { left: 12px; right: 12px; width: auto; bottom: calc(190px + env(safe-area-inset-bottom, 0px)); } #surfHud .rh { display: none; } #surfKey { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
 body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
+/* wallet and side jobs (v0.22) */
+#analyst .cash { justify-self: start; display: inline-flex; gap: 6px; align-items: baseline; background: rgba(63,214,154,.12); border: 1px solid rgba(63,214,154,.45); color: var(--paper); border-radius: 8px; padding: 3px 10px; font: 600 15px/1.2 var(--f-mono); cursor: pointer; pointer-events: auto; }
+#analyst .cash .cur { color: var(--go); font-weight: 700; } #analyst .cash:hover { background: rgba(63,214,154,.22); }
+#cashPops { position: relative; height: 0; }
+.cash-pop { position: absolute; left: 0; top: 4px; white-space: nowrap; font: 700 16px/1.2 var(--f-mono); color: var(--go); text-shadow: 0 2px 8px rgba(0,0,0,.6); animation: cashUp 2.6s ease-out forwards; display: grid; }
+.cash-pop span { font: 500 11.5px/1.3 var(--f-body, system-ui); color: var(--paper); opacity: .85; }
+@keyframes cashUp { 0% { opacity: 0; transform: translateY(8px); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+#jobPrompt { left: 50%; bottom: calc(168px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; border-left: 3px solid var(--go); }
+#jobPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--go); color: #0d1a14; border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #23946a; }
+#jobHud { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 12px 9px; display: grid; gap: 6px; width: min(460px, calc(100vw - 32px)); border-top: 3px solid var(--go); pointer-events: auto; }
+#jobHud .rk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--go); text-align: center; }
+#jobHud .rh { font-size: 11px; color: var(--muted); text-align: center; }
+#jobHud .jt { font-family: var(--f-display); font-weight: 700; font-size: 22px; line-height: 1.1; text-align: center; } #jobHud .jt.hot { color: #ff6f61; }
+#jobHud .js { font-size: 13px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+#jobHud .offer { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; width: 100%; text-align: left; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-top: 4px; color: var(--paper); cursor: pointer; font: inherit; }
+#jobHud .offer:hover { background: rgba(255,255,255,.1); }
+#jobHud .offer .k { font: 700 13px/1 var(--f-mono); background: var(--go); color: #0d1a14; border-radius: 5px; padding: 4px 8px; }
+#jobHud .offer .o-main, #jobHud .offer .o-pay { display: grid; gap: 1px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; } #jobHud .offer .o-pay { text-align: right; }
+#jobHud .offer b { color: var(--paper); font-size: 13.5px; } #jobHud .offer .surge { color: #ff8f7f; font-weight: 700; }
+#jobHud .stops { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#jobHud .stop { font-size: 12px; color: var(--muted); background: rgba(98,178,245,.12); border: 1px solid rgba(98,178,245,.4); border-radius: 999px; padding: 2px 9px 2px 3px; display: inline-flex; gap: 6px; align-items: center; }
+#jobHud .stop b { background: #62b2f5; color: #10151f; border-radius: 50%; width: 18px; height: 18px; display: inline-grid; place-items: center; font-size: 11px; }
+#jobHud .stop.done { opacity: .45; text-decoration: line-through; }
+#jobBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(230px + env(safe-area-inset-bottom, 0px)); }
+body:has(#jobHud:not([hidden])) #objective { display: none; }
+.bars { display: grid; gap: 6px; margin: 4px 0 10px; } .bar-row { display: grid; grid-template-columns: 120px 1fr 90px; gap: 10px; align-items: center; font-size: 13px; }
+.bar-row .b { background: rgba(255,255,255,.06); border-radius: 4px; height: 12px; overflow: hidden; } .bar-row .b i { display: block; height: 100%; background: var(--go); }
+.bar-row .v { text-align: right; font-variant-numeric: tabular-nums; }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
 .race-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -102,9 +130,9 @@ body.racing #notify { top: calc(120px + env(safe-area-inset-top, 0px)); }
 #objText .d { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
 #prompt, #carPrompt, #doorPrompt { left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 9px 16px 9px 10px; display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); animation: rise .25s ease-out; }
 #prompt .key, #carPrompt .key, #doorPrompt .key { font-family: var(--f-mono); font-weight: 700; background: var(--signal); color: var(--signal-ink); border-radius: 6px; padding: 3px 10px; box-shadow: 0 2px 0 #b98a10; }
-#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext, #racePrompt .ptext, #surfPrompt .ptext { display: grid; line-height: 1.2; }
-#prompt .who, #carPrompt .who, #doorPrompt .who, #racePrompt .who, #surfPrompt .who { font-weight: 700; }
-#prompt .what, #carPrompt .what, #doorPrompt .what, #racePrompt .what, #surfPrompt .what { color: var(--muted); font-size: 12.5px; }
+#prompt .ptext, #carPrompt .ptext, #doorPrompt .ptext, #racePrompt .ptext, #surfPrompt .ptext, #jobPrompt .ptext { display: grid; line-height: 1.2; }
+#prompt .who, #carPrompt .who, #doorPrompt .who, #racePrompt .who, #surfPrompt .who, #jobPrompt .who { font-weight: 700; }
+#prompt .what, #carPrompt .what, #doorPrompt .what, #racePrompt .what, #surfPrompt .what, #jobPrompt .what { color: var(--muted); font-size: 12.5px; }
 @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 #bar { left: calc(14px + env(safe-area-inset-left, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; }
 #bar .btns { display: flex; gap: 2px; padding: 4px; }
@@ -299,6 +327,8 @@ a { color: var(--info); }
     <div class="rank" id="rankName">Intern</div>
     <div class="rankbar" title="Progress to the next rank"><i id="rankFill"></i></div>
     <div class="row"><span><b id="starCount">0</b> <span class="star">★</span> / <span id="starMax">18</span></span><span><b id="solvedCount">0</b>/<span id="caseMax">8</span> cases</span><span><b id="findCount">0</b>/12 cards</span><span hidden>Streak <b id="streak">0</b></span></div>
+    <button class="cash" id="cash" type="button" title="Wallet"><span class="cur">D$</span> <b id="cashNum">0</b></button>
+    <div id="cashPops" aria-live="polite"></div>
   </div>
 
   <div id="mapStack" class="hud">
@@ -324,6 +354,9 @@ a { color: var(--info); }
   <div id="raceHud" class="hud sign" hidden aria-live="off"><span class="rk">Datapolis Grand Prix</span><span class="rt" id="raceTime">0:00.00</span><span class="rs"><b id="racePos">1st / 4</b><span id="raceCp">Checkpoint 0 / 10</span><span id="raceDelta"></span></span><span class="rh">R restart · F get out cancels the run</span></div>
   <div id="raceCount" class="hud" hidden aria-live="assertive"></div>
   <button id="raceBtn" class="hud btn" hidden>Race</button>
+  <div id="jobPrompt" class="hud sign" hidden><span class="key">T</span><span class="ptext"><span class="who" id="jobWho">Go on duty</span><span class="what" id="jobWhat"></span></span></div>
+  <div id="jobHud" class="hud sign" hidden aria-live="off"><span class="rk" id="jobK">Taxi</span><div id="jobBody"></div><span class="rh" id="jobFoot"></span></div>
+  <button id="jobBtn" class="hud btn" hidden>On duty</button>
   <div id="surfPrompt" class="hud sign" hidden><span class="key">E</span><span class="ptext"><span class="who">Enter the Surf Park</span><span class="what" id="surfWhat">Ride the ramps above Tech Park</span></span></div>
   <div id="surfHud" class="hud sign" hidden aria-live="off"><span class="rk" id="surfStage">Surf Park</span><span class="rt" id="surfTime">0:00.00</span><span class="rs"><b id="surfSpeed">0 u/s</b><span id="surfBest"></span></span><span class="rh">R checkpoint · T restart · G assist · L lens · X leave</span></div>
   <div id="surfKey" class="hud" hidden><span class="k" id="surfKeyK">D</span><span class="t" id="surfKeyT">Hold D</span></div>

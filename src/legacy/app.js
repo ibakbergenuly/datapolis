@@ -40,7 +40,7 @@ function updateHUD() {
   $('#solvedCount').textContent = Object.keys(SAVE.cases).length; $('#streak').textContent = SAVE.streak.count;
   const nextR = RANKS.find(([n]) => n > st), prevR = [...RANKS].reverse().find(([n]) => n <= st);
   $('#rankFill').style.width = (nextR ? ((st - prevR[0]) / (nextR[0] - prevR[0])) * 100 : 100) + '%';
-  $('#findCount').textContent = (SAVE.finds || []).length;
+  $('#findCount').textContent = (SAVE.finds || []).length; updateCash();
   World.setHealth?.(Object.fromEntries(DISTRICTS.map((d) => [d.id, districtHealth(d.id)])));
 }
 function nextCase() { return ORDER.map(caseById).find((c) => !SAVE.cases[c.id]); }
@@ -77,6 +77,13 @@ function drawMap(cv, opts = {}) {
     if (opts.big) { g.font = '700 ' + Math.round(W / 34) + 'px "Barlow Condensed", sans-serif'; g.fillStyle = '#e8edf4'; g.textAlign = 'center'; g.fillText(d.name, mx(d.x), mz(d.z + d.rz) + W / 30); g.font = '500 ' + Math.round(W / 52) + 'px "Public Sans", sans-serif'; g.fillStyle = World.visited.has(d.id) ? '#3fd69a' : '#94a3ba'; g.fillText(World.visited.has(d.id) ? 'Fast travel: click' : 'Visit to unlock fast travel', mx(d.x), mz(d.z + d.rz) + W / 30 + W / 40); }
   });
   if (opts.big) { g.font = '600 ' + Math.round(W / 46) + 'px "Public Sans", sans-serif'; g.fillStyle = '#ffb27a'; g.textAlign = 'center'; HOODS.forEach((hd) => { const lx = { park: -150, hospital: -150, uni: -30, north: -160, west: -190, harbour: 186, riverside: -60, tech: -150, oldtown: -320, observatory: -320 }[hd.id], lz = { park: -83, hospital: -45, uni: -134, north: -140, west: 28, harbour: -140, riverside: 196, tech: -214, oldtown: -200, observatory: 62 }[hd.id]; g.fillStyle = hd.kind === 'park' ? '#bfe3b0' : '#c9d3e0'; g.fillText(hd.name, mx(lx), mz(lz)); });  g.textAlign = 'center'; g.fillStyle = '#e8edf4'; g.fillText('Bureau Plaza', mx(0), mz(0) + 4); g.fillStyle = '#7fe3d8'; g.fillText('Surf Park', mx(175), mz(-206)); g.fillStyle = '#ffd1a0'; g.fillText('Library', mx(-270), mz(-150)); g.fillText('Clock Tower', mx(-270), mz(-90)); g.fillText('Observatory', mx(-270), mz(22)); g.fillStyle = '#ffd1a0'; g.fillText('Arena', mx(101), mz(178)); g.fillText('Stock Exchange', mx(-90), mz(-146)); g.fillText('AI Lab', mx(-30), mz(-208)); }
+  // side jobs: the depot, the courier's stops, the taxi's next stop and its GPS route
+  { const J = World.jobs, D = World.depot, r = opts.big ? 11 : 7;
+    if (D) { g.fillStyle = '#ff9f43'; g.fillRect(mx(D.x) - r * 0.8, mz(D.z) - r * 0.8, r * 1.6, r * 1.6); g.fillStyle = '#10151f'; g.font = `800 ${r}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', mx(D.x), mz(D.z) + 1); }
+    if (J && J.gps.length > 1) { g.strokeStyle = '#c77dff'; g.lineWidth = opts.big ? 4 : 2.5; g.beginPath(); J.gps.forEach((q, i) => (i ? g.lineTo(mx(q[0]), mz(q[1])) : g.moveTo(mx(q[0]), mz(q[1])))); g.stroke(); }
+    if (J && J.mode === 'courier') J.stops.forEach((st) => { if (st.done) return; g.fillStyle = '#62b2f5'; g.beginPath(); g.arc(mx(st.at[0]), mz(st.at[1]), r, 0, 7); g.fill(); g.fillStyle = '#10151f'; g.font = `800 ${r * 1.2}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(st.id, mx(st.at[0]), mz(st.at[1]) + 1); });
+    const tg = J?.target(); if (tg) { g.fillStyle = J.phase === 'pickup' ? '#ffc531' : '#3fd69a'; g.beginPath(); g.arc(mx(tg[0]), mz(tg[1]), r, 0, 7); g.fill(); }
+    g.textBaseline = 'alphabetic'; }
   const p = World.player; if (p) { const X = mx(p.position.x), Y = mz(p.position.z), a = -World.S.yaw; g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore(); }
   return { ix: (px) => X0 + (px - ox) / s, iz: (py) => Z0 + (py - oz) / s };
 }
@@ -304,6 +311,8 @@ function renderDebrief(main, foot) {
     SAVE.cases[c.id] = rec;
     if (RUN.daily) { const k = todayKey(); if (SAVE.streak.last !== k) { const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10); SAVE.streak.count = SAVE.streak.last === y ? SAVE.streak.count + 1 : 1; SAVE.streak.last = k; } }
     persist(); updateHUD(); Analytics.track('case_completed', { case: c.id, score: sc.total, stars: sc.stars });
+    // pay: a first solve pays a fee plus the score; replays pay for the score (a better analysis earns more)
+    pay(rec.plays === 1 ? 150 + sc.total * 2 : sc.total, 'case', `Case ${c.no} · ${c.title} · ${sc.total}/100`);
   }
   const stars = h('div', { class: 'bigstars', 'aria-label': `${sc.stars} of 3 stars` }, [0, 1, 2].map((i) => h('span', { class: i < sc.stars ? 'star' : 'off' }, '★')));
   main.append(h('div', { class: 'eyebrow' }, 'Case closed'), h('h2', { class: 'step' }, `${sc.total} / 100`), stars,
@@ -404,7 +413,7 @@ function updateWorldLabels() {
     const show = !hide && d < 26 && s.on; el.style.opacity = show ? String(Math.min(1, (26 - d) / 6)) : '0';
     if (show) { el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; const r = SAVE.cases[id]; el.querySelector('.st').textContent = r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : ''; }
   }
-  const n = nextCase(), mk = $('#objMarker'), ft = World.fieldTarget?.();
+  const n = nextCase(), mk = $('#objMarker'), jt = World.jobs?.target(), ft = jt || World.fieldTarget?.();
   if ((!n && !ft) || hide) { mk.hidden = true; return; }
   const cz = ft ? { pos: ft } : World.citizens[n.id], d = Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1]);
   if (d < (ft ? 4 : 12)) { mk.hidden = true; return; }
@@ -435,6 +444,12 @@ function drawMinimap(cv) {
     g.fillStyle = solved ? '#ffc531' : ({ 1: '#3fd69a', 2: '#ffc531', 3: '#ff6f61' })[cz.c.difficulty]; g.beginPath(); g.arc(cz.pos[0], cz.pos[1], 3.2, 0, 7); g.fill(); g.strokeStyle = '#0e1726'; g.lineWidth = 1; g.stroke(); });
   { const rc = World.race, gates = World.raceGates || [], gr = World.raceGrid; if (gr) { g.fillStyle = '#f4f4f4'; g.fillRect(gr.x - 2, gr.z - 3, 4, 6); g.fillStyle = '#111'; g.fillRect(gr.x - 2, gr.z - 3, 2, 3); g.fillRect(gr.x, gr.z, 2, 3); }
     if (rc && rc.active) { g.strokeStyle = 'rgba(255,197,49,.55)'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(gr.x, gr.z); gates.forEach(([x, z]) => g.lineTo(x, z)); g.stroke(); const t = rc.target; if (t) { g.fillStyle = '#ffc531'; g.beginPath(); g.arc(t[0], t[1], 4.5, 0, 7); g.fill(); } } }
+  { const J = World.jobs, D = World.depot;
+    if (J && J.mode === 'taxi') HOODS.forEach((hd) => { const s = J.surge(hd.id); if (s > 1.05) { g.fillStyle = `rgba(255,111,97,${Math.min(0.42, (s - 1) * 0.3)})`; g.fillRect(hd.x0, hd.z0, hd.x1 - hd.x0, hd.z1 - hd.z0); } });
+    if (D) { g.fillStyle = '#ff9f43'; g.fillRect(D.x - 3, D.z - 3, 6, 6); }
+    if (J && J.gps.length > 1) { g.strokeStyle = '#c77dff'; g.lineWidth = 3.2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(J.gps[0][0], J.gps[0][1]); J.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
+    const tg = J?.target(); if (tg) { g.fillStyle = J.phase === 'pickup' ? '#ffc531' : '#3fd69a'; g.beginPath(); g.arc(tg[0], tg[1], 4.5 + Math.sin(t * 4), 0, 7); g.fill(); }
+    if (J && J.mode === 'courier') J.stops.forEach((s) => { if (s.done) return; g.fillStyle = '#62b2f5'; g.beginPath(); g.arc(s.at[0], s.at[1], 5, 0, 7); g.fill(); g.save(); g.translate(s.at[0], s.at[1]); g.rotate(-yaw); g.fillStyle = '#10151f'; g.font = `800 ${7}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.id, 0, 0.5); g.restore(); }); }
   (World.carSpots || []).forEach((c) => { if (c.driving) return; g.save(); g.translate(c.x, c.z); g.rotate(-c.yaw); g.fillStyle = '#62b2f5'; g.fillRect(-c.w / 2 - 0.3, -c.l / 2 - 0.3, c.w + 0.6, c.l + 0.6); g.restore(); });
   g.restore();
   // objective off the edge: arrow on the rim
@@ -455,6 +470,7 @@ function setupRace(coarse) {
     SAVE.race.runs = [...(SAVE.race.runs || []), { t: r.time, kind: r.kind, d: todayKey(), p: r.place }].slice(-40);
     if (r.place === 1) SAVE.race.wins = (SAVE.race.wins || 0) + 1; if (r.place && r.place <= 3) SAVE.race.podiums = (SAVE.race.podiums || 0) + 1;
     if (isBest) SAVE.race.best = r; persist();
+    pay(([250, 150, 100, 50][(r.place || 4) - 1] ?? 50) + (isBest && SAVE.race.runs.length > 1 ? 100 : 0), 'race', `Grand Prix · ${r.place ? ordinal(r.place) : 'finished'}${isBest && SAVE.race.runs.length > 1 ? ' · personal best' : ''}`);
     setTimeout(() => showRaceResult(r, isBest, prev), 900);
   };
   const hud = $('#raceHud'), cnt = $('#raceCount'), pr = $('#racePrompt'), btn = $('#raceBtn'); let lastMsg = '';
@@ -528,6 +544,7 @@ function setupSurf(coarse) {
   };
   sp.onFinish = (r, isBest, prev) => {
     SAVE.surf.runs = [...(SAVE.surf.runs || []), { t: r.time, d: todayKey(), a: r.assist }].slice(-40); if (isBest) SAVE.surf.best = r; persist();
+    { const md = surfMedal(r.time); pay(md === 'Gold' ? 150 : md === 'Silver' ? 100 : md === 'Bronze' ? 60 : 30, 'surf', `Surf Park · ${md ? md + ' medal' : 'run finished'}`); }
     setTimeout(() => showSurfResult(r, isBest, prev), 700);
   };
   World.frameHooks.push((dt) => {
@@ -609,6 +626,138 @@ function showSurfResult(r, isBest, prev) {
   plotBox.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#2ec4b6' }), 'speed'), h('span', {}, h('i', { style: 'background:#56b4e9' }), 'largest axis, max(|vx|, |vz|)'), ref ? h('span', {}, h('i', { style: `background:${COL.muted}` }), isBest ? 'previous best' : 'your best') : ''));
 }
 
+/* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', start: 'Starting money' };
+const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
+function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
+/** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
+function pay(amt, src, label) {
+  amt = Math.round(amt); if (!amt) return; wallet(); SAVE.cash += amt;
+  SAVE.ledger = [...(SAVE.ledger || []), { t: Date.now(), src, label, amt }].slice(-300); persist(); updateCash();
+  World.audio?.cash?.();
+  const pop = h('div', { class: 'cash-pop' }, (amt > 0 ? '+' : '−') + fmtCash(Math.abs(amt)).replace('D$ ', 'D$ '), h('span', {}, label)); $('#cashPops').append(pop); setTimeout(() => pop.remove(), 2600);
+}
+function updateCash() { wallet(); $('#cashNum').textContent = Math.round(SAVE.cash).toLocaleString('en-GB'); }
+function showWallet() {
+  wallet(); const L = SAVE.ledger || [], by = {}; L.forEach((e) => (by[e.src] = (by[e.src] || 0) + e.amt));
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => r[1]));
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'walletT' },
+    h('div', { class: 'case-no' }, 'WALLET'), h('h1', { id: 'walletT' }, fmtCash(SAVE.cash)),
+    h('p', { class: 'sub' }, 'Earn from cases (more for a better score), races, the Surf Park, Data Cards, and side jobs: drive a taxi (get in one, press T) or run parcels from the depot on Harbour Road. Things to spend it on come next.'),
+    h('div', { class: 'eyebrow' }, 'Where your money came from'),
+    h('div', { class: 'bars' }, rows.map(([k, v]) => h('div', { class: 'bar-row' }, h('span', { class: 'l' }, CASH_SOURCES[k] || k), h('span', { class: 'b' }, h('i', { style: `width:${(v / max) * 100}%` })), h('span', { class: 'v' }, fmtCash(v))))),
+    h('div', { class: 'eyebrow' }, 'Recent'), h('table', { class: 'race-tbl' }, h('tbody', {}, L.slice(-8).reverse().map((e) => h('tr', {}, h('td', {}, e.label), h('td', {}, CASH_SOURCES[e.src] || e.src), h('td', {}, fmtCash(e.amt)))))),
+    h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Back to the city')));
+  openOverlay(m, true);
+}
+
+/* ---- Side jobs (World.jobs, src/world/jobs.ts) ---- */
+const fmtM = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m');
+const fmtClock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function setupJobs(coarse) {
+  const J = World.jobs; if (!J) return;
+  SAVE.jobs = SAVE.jobs || { rides: [], shifts: [], runs: [] };
+  let rides = []; // this shift's rides, for the shift report
+  const hud = $('#jobHud'), pr = $('#jobPrompt'), btn = $('#jobBtn');
+  J.onRide = (r) => {
+    rides.push(r); pay(r.paid, 'taxi', `Fare: ${r.offer.from} → ${r.offer.to}${r.tip ? ` · tip D$ ${r.tip}` : ''}`);
+    SAVE.jobs.rides = [...SAVE.jobs.rides, { d: todayKey(), paid: r.paid, pm: +r.perMin.toFixed(2), best: +r.best.perMin.toFixed(2), surge: r.offer.surge }].slice(-200); persist();
+    if (r.bumps) toast(`${r.offer.name} felt ${r.bumps} bump${r.bumps > 1 ? 's' : ''}${r.tip ? '' : ': no tip'}.`);
+  };
+  J.onShift = (s) => { SAVE.jobs.shifts = [...SAVE.jobs.shifts, { d: todayKey(), ...s }].slice(-50); persist(); const R = rides; rides = []; setTimeout(() => showShift(s, R), 400); };
+  J.onCourier = (r) => {
+    pay(r.paid, 'courier', `Courier run · ${r.delivered}/5 parcels${r.bonus ? ` · time bonus D$ ${r.bonus}` : ''}`);
+    SAVE.jobs.runs = [...SAVE.jobs.runs, { d: todayKey(), yours: Math.round(r.yourLen), best: Math.round(r.best.len), nn: Math.round(r.nn.len), t: Math.round(r.time) }].slice(-50); persist();
+    setTimeout(() => showCourier(r), 900);
+  };
+  const offerEl = (o, i) => h('button', { class: 'offer', type: 'button', onclick: () => World.jobChoose(i) },
+    h('span', { class: 'k' }, String(i + 1)), h('span', { class: 'o-main' }, h('b', {}, `${o.from} → ${o.to}`), h('span', {}, `Trip ${fmtM(o.tripLen)} · pickup ${fmtM(o.pickLen)} · ≈ ${o.mins.toFixed(1)} min`)),
+    h('span', { class: 'o-pay' }, h('b', {}, fmtCash(o.fare)), o.surge > 1 ? h('span', { class: 'surge' }, `×${o.surge.toFixed(1)} surge`) : h('span', {}, 'no surge')));
+  let lastKey = '', firstShift = !SAVE.jobs.shifts.length, firstRun = !SAVE.jobs.runs.length;
+  World.frameHooks.push(() => {
+    const car = World.driving, on = OV.hidden && J.mode !== 'off', raceOn = World.race?.active;
+    // prompts: in a taxi, or stopped in the depot bay
+    const canTaxi = OV.hidden && !on && !raceOn && car && World.carKind === 'taxi', canCourier = OV.hidden && !on && !raceOn && J.canCourier(car ? World.drivingCar : null);
+    pr.hidden = !(canTaxi || canCourier);
+    if (canCourier) { $('#jobWho').textContent = 'Start a courier run'; $('#jobWhat').textContent = 'Five parcels, five addresses, against the clock'; }
+    else if (canTaxi) { $('#jobWho').textContent = 'Go on duty'; $('#jobWhat').textContent = 'Taxi fares · pick the rides that pay best per minute'; }
+    if (coarse) { btn.hidden = !(canTaxi || canCourier || on); btn.textContent = on ? (J.mode === 'taxi' ? 'Off duty' : 'Quit run') : canCourier ? 'Start run' : 'On duty'; }
+    hud.hidden = !on; if (J.message) { toast(J.message); J.message = ''; }
+    if (!on) { lastKey = ''; return; }
+    let key = J.mode + J.phase + (J.ride?.id || '') + J.offers.map((o) => o.id).join();
+    if (J.mode === 'taxi') {
+      $('#jobK').textContent = `Taxi · on duty · ${J.shift.rides} ride${J.shift.rides === 1 ? '' : 's'} · ${fmtCash(J.shift.earned)}`;
+      if (J.phase === 'offers') {
+        if (key !== lastKey) { $('#jobBody').replaceChildren(h('div', { class: 'jt' }, 'Choose a fare'), ...J.offers.map(offerEl)); }
+        $('#jobFoot').textContent = `New offers in ${Math.ceil(J.offersT)} s · ${coarse ? 'tap a fare' : '1 2 3 choose · T off duty'}`;
+      } else {
+        const o = J.ride, d = J.gpsLen;
+        if (key !== lastKey) $('#jobBody').replaceChildren(h('div', { class: 'jt', id: 'jobT' }), h('div', { class: 'js', id: 'jobS' }));
+        $('#jobT').textContent = J.phase === 'pickup' ? `Pick up ${o.name}` : `Take ${o.name} to ${o.to}`;
+        $('#jobS').textContent = J.phase === 'pickup' ? `${fmtM(d)} · stop by the yellow light` : `${fmtM(d)} · ${fmtClock(J.rideT)} of ≈ ${fmtClock(o.tripLen / 9 + 20)} · ${J.bumps ? J.bumps + ' bump' + (J.bumps > 1 ? 's' : '') : 'smooth so far'}`;
+        $('#jobFoot').textContent = 'Follow the GPS line on the minimap · T off duty';
+      }
+    } else {
+      const left = J.limit - J.runT;
+      $('#jobK').textContent = `Courier run · ${J.yours.length}/5 delivered`;
+      if (key + J.yours.length !== lastKey) $('#jobBody').replaceChildren(h('div', { class: 'jt', id: 'jobT' }), h('div', { class: 'stops' }, J.stops.map((s) => h('span', { class: 'stop' + (s.done ? ' done' : '') }, h('b', {}, s.id), s.name))));
+      $('#jobT').textContent = left >= 0 ? `${fmtClock(left)} left` : `${fmtClock(-left)} over time`; $('#jobT').className = 'jt' + (left < 15 ? ' hot' : '');
+      $('#jobFoot').textContent = 'Any order: you choose · stop at each blue letter · T quit';
+      key += J.yours.length;
+    }
+    lastKey = key;
+    if (J.mode === 'taxi' && firstShift) { firstShift = false; explainOnce('taxi'); }
+    if (J.mode === 'courier' && firstRun) { firstRun = false; explainOnce('courier'); }
+  });
+  btn.onclick = () => World.jobToggle();
+}
+function explainOnce(kind) {
+  const t = kind === 'taxi'
+    ? ['Taxi: which fare pays best?', 'Three offers at a time. A long trip pays more, but the drive to the pickup is unpaid, and surge multiplies the fare where demand outruns the cabs nearby. Compare offers by money per minute: fare ÷ (pickup time + trip time). Drive smoothly and on time for a tip.']
+    : ['Courier: what order?', 'Five parcels, five addresses. You choose the order. With 5 stops there are 5 × 4 × 3 × 2 × 1 = 120 orders; at the end you will see how yours compares with the shortest one and with the simple rule “always go to the nearest stop next”. Open the map (M) to plan.'];
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'SIDE JOB'), h('h1', {}, t[0]), h('p', {}, t[1]), h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Got it')));
+  openOverlay(m, true);
+}
+function showShift(s, R) {
+  if (!R.length) return;
+  const got = R.reduce((a, r) => a + r.paid, 0), mins = R.reduce((a, r) => a + r.paid / r.perMin, 0), pm = got / Math.max(0.1, mins);
+  const picked = R.filter((r) => r.offer.id === r.best.id).length;
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'shiftT' },
+    h('div', { class: 'case-no' }, 'TAXI · SHIFT REPORT'), h('h1', { id: 'shiftT' }, fmtCash(got), ' ', h('span', { class: 'pill free' }, `${fmtCash(pm)} a minute`)),
+    h('div', { class: 'race-grid' }, stat('Rides', R.length), stat('Time on rides', Math.round(mins) + ' min'), stat('Best offer taken', `${picked} of ${R.length}`), stat('Tips', fmtCash(R.reduce((a, r) => a + r.tip, 0)))),
+    h('div', { class: 'eyebrow' }, 'Each choice: estimated pay per minute of the offers you saw'),
+    h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Ride'), h('th', {}, 'Offer 1'), h('th', {}, 'Offer 2'), h('th', {}, 'Offer 3'), h('th', {}, 'You earned'))),
+      h('tbody', {}, R.map((r, i) => h('tr', {}, h('td', {}, `${i + 1}. ${r.offer.from} → ${r.offer.to}`), ...r.others.map((o) => h('td', { class: o.id === r.offer.id ? (o.id === r.best.id ? 'down' : 'up') : '' }, (o.id === r.best.id ? '★ ' : '') + fmtCash(o.perMin) + '/min')), h('td', {}, fmtCash(r.perMin) + '/min'))))),
+    note('', 'Your pick is coloured: green when it was the best estimated offer (★), red when another paid more per minute. The estimate counts the unpaid drive to the pickup. Surge is demand over supply in the pickup’s neighbourhood: offices peak at the morning and evening rush, nightlife areas late at night.'),
+    h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Drive on')));
+  openOverlay(m, true);
+}
+function showCourier(r) {
+  const over = (x) => (x / r.best.len - 1) * 100, letters = (o) => o.map((i) => 'ABCDE'[i - 1]).join(' → ');
+  const full = r.delivered === 5;
+  const box = h('div', {});
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'courT' },
+    h('div', { class: 'case-no' }, 'COURIER RUN · RESULTS'), h('h1', { id: 'courT' }, fmtCash(r.paid), ' ', full ? h('span', { class: 'pill ' + (over(r.yourLen) < 1 ? 'free' : 'soon') }, over(r.yourLen) < 1 ? 'Shortest possible order' : `+${over(r.yourLen).toFixed(0)}% on the shortest order`) : h('span', { class: 'pill soon' }, `${r.delivered} of 5 delivered`)),
+    h('div', { class: 'race-grid' }, stat('Time', fmtClock(r.time) + ' / ' + fmtClock(r.limit)), stat('You drove', fmtM(r.driven)), stat('Parcels', `${r.delivered} × D$ 35`), stat('Time bonus', fmtCash(r.bonus))),
+    box,
+    h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Stops'), h('th', {}, 'Road distance'), h('th', {}, 'vs shortest'))),
+      h('tbody', {}, [[full ? 'Yours' : 'Yours (so far)', r.yours, r.yourLen, 'you'], ['Shortest (all 120 tried)', r.best.order, r.best.len, ''], ['Nearest stop next', r.nn.order, r.nn.len, '']].map(([n, o, L, c]) => h('tr', { class: c }, h('td', {}, n), h('td', {}, 'Depot → ' + letters(o)), h('td', {}, fmtM(L)), h('td', {}, full || c !== 'you' ? (over(L) < 0.5 ? '—' : `+${over(L).toFixed(0)}%`) : ''))))),
+    note('', 'This is the travelling salesman problem. Trying every order is exact but explodes: 5 stops give 120 orders, 10 give 3.6 million, 20 give 2.4 × 10¹⁸. Real couriers use heuristics. “Nearest stop next” is quick and usually within about 25% of the best, but it can strand you far from the last stop. Distances here are along the streets, not as the crow flies.'),
+    h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Drive on')));
+  openOverlay(m, true);
+  // a map of the run: your order against the shortest
+  const cv = h('canvas', { class: 'plot', width: 900, height: 420, style: 'width:100%;height:auto;max-height:300px;object-fit:contain;border-radius:10px;margin:8px 0;background:#1a2638' }); box.append(cv, h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#ffc531' }), 'your order'), h('span', {}, h('i', { style: 'background:#3fd69a' }), 'shortest order'), h('span', {}, h('i', { style: 'background:#ff9f43' }), 'P: parcel depot')));
+  const g = cv.getContext('2d'), D = World.depot, pts = [[D.x, D.z], ...r.stops.map((s) => s.at)], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 40, z0 = Math.min(...zs) - 40, z1 = Math.max(...zs) + 40, k = Math.min(900 / (x1 - x0), 420 / (z1 - z0)), ox = (900 - (x1 - x0) * k) / 2, oz = (420 - (z1 - z0) * k) / 2;
+  const P = (x, z) => [ox + (x - x0) * k, oz + (z - z0) * k];
+  g.fillStyle = '#1a2638'; g.fillRect(0, 0, 900, 420); g.strokeStyle = '#3a4a62'; g.lineWidth = ROAD_W * k;
+  ROADS_H.forEach((rd) => { g.beginPath(); g.moveTo(...P(rd.x0, rd.z)); g.lineTo(...P(rd.x1, rd.z)); g.stroke(); }); ROADS_V.forEach((rd) => { g.beginPath(); g.moveTo(...P(rd.x, rd.z0)); g.lineTo(...P(rd.x, rd.z1)); g.stroke(); });
+  const path = (order, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash); g.beginPath(); let at = pts[0]; g.moveTo(...P(...at)); for (const i of order) { const rt = World.graph.route(at, pts[i]).pts; rt.forEach((q) => g.lineTo(...P(q[0], q[1]))); g.lineTo(...P(...pts[i])); at = pts[i]; } g.stroke(); g.setLineDash([]); };
+  path(r.best.order, '#3fd69a', 7, []); path(r.yours, '#ffc531', 3.5, [10, 7]);
+  pts.forEach((p, i) => { const [x, y] = P(...p); g.fillStyle = i ? '#62b2f5' : '#ff9f43'; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); g.fillStyle = '#10151f'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i ? 'ABCDE'[i - 1] : 'P', x, y + 1); });
+  g.fillStyle = '#ff9f43'; g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'left'; { const [x, y] = P(...pts[0]); g.fillText('Parcel depot', x + 18, y + 1); }
+}
+
 /* ---- Doors ---- */
 let doorBusy = false;
 async function goThroughDoor() {
@@ -678,13 +827,15 @@ async function boot() {
     if (World.surf?.active && !e.repeat) { if (e.code === 'KeyR') World.surfRespawn(); if (e.code === 'KeyT') World.surfRestart(); if (e.code === 'KeyX') leaveSurf(); if (e.code === 'KeyL') { SAVE.surf.lens = !SAVE.surf.lens; persist(); } if (e.code === 'KeyG') { World.surf.assist = !World.surf.assist; toast(World.surf.assist ? 'Assist on: the camera aims for you' : 'Assist off: aim with the mouse (or ← →)'); } }
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
+    if (e.code === 'KeyT' && !e.repeat && World.driving && !World.surf?.active) World.jobToggle();
+    if (/^Digit[123]$/.test(e.code) && World.jobs?.mode === 'taxi') World.jobChoose(+e.code.slice(5) - 1);
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse);
-  World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); $('#cash').onclick = showWallet;
+  World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
   updateHUD(); updateObjective();
