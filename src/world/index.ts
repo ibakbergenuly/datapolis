@@ -25,6 +25,7 @@ import { Race, GRID, GATES, type LapResult } from './race';
 import { Jobs, DEPOT, marker } from './jobs';
 import { Pursuit } from './pursuit';
 import { Radio } from './radio';
+import { Thrills, Particles } from './thrills';
 import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
@@ -37,7 +38,10 @@ type CaseLike = { id: string; district: string; citizen: string; title: string; 
 type Char = Humanoid | Person | MixamoPerson | CrowdHandle;
 type Citizen = { group: THREE.Object3D; pos: [number, number]; c: CaseLike; h: Char; idx: number; waved: boolean; waveT: number; solved: boolean; show: boolean; standard: () => Char; waiting: State; met: boolean; shakeT: number; clapT: number };
 
-const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false };
+const S = { yaw: 0.77, pitch: 0.36, keys: {} as Record<string, boolean>, paused: false, reduceMotion: false, quality: 'high' as Quality, joy: [0, 0], talking: null as string | null, perf: false, boostTouch: false };
+/** Driving thrills (thrills.ts): combo scoring and nitro; sparks and flame (additive) and tyre smoke. */
+const thrills = new Thrills(); let sparks: Particles | null = null, smoke: Particles | null = null, boostOn = false;
+const boostHeld = () => !!(S.keys.ShiftLeft || S.keys.ShiftRight || S.keys.KeyN || S.boostTouch);
 const listeners = { near: [] as ((c: CaseLike | null) => void)[], visit: [] as ((d: any) => void)[], area: [] as ((h: Hood | null) => void)[], collect: [] as ((id: number) => void)[], car: [] as ((state: 'in' | 'out' | 'blocked') => void)[], stunt: [] as ((l: Landing) => void)[] };
 const frameHooks: ((dt: number) => void)[] = [];
 const citizens: Record<string, Citizen> = {};
@@ -182,6 +186,7 @@ function buildCars(r: any) {
   });
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
+  sparks = new Particles(R.scene, 600, true); smoke = new Particles(R.scene, 360, false);
   buildRamps();
   race = new Race({
     scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
@@ -211,6 +216,27 @@ function buildCars(r: any) {
 function roadGraph(): RoadGraph {
   return (graph ??= new RoadGraph(ROADS_H, ROADS_V, ([ax, az], [bx, bz]) => { const len = Math.hypot(bx - ax, bz - az), dir = new THREE.Vector3((bx - ax) / len, 0, (bz - az) / len); return phys.sphereCast(new THREE.Vector3(ax, 0.9, az), dir, len, undefined as any) < len - 0.5; }));
 }
+const C_SPARK = new THREE.Color(1, 0.62, 0.18), C_SMOKE = new THREE.Color(0.82, 0.83, 0.86), C_FLAME = new THREE.Color(0.35, 0.55, 1), C_FLAME2 = new THREE.Color(1, 0.55, 0.2);
+/** Particles and camera for the driving thrills: sparks on a crash, smoke from a drift, flame from nitro; screen
+ *  shake on impacts and landings; the field of view widens with speed and more with nitro. */
+function thrillFx(dt: number, hit: number) {
+  const c = garage.driving;
+  if (sparks && smoke && c && !S.reduceMotion) {
+    const fx = Math.sin(c.yaw + c.slip), fz = Math.cos(c.yaw + c.slip), rx = fz, rz = -fx, p = c.pos;
+    if (hit > 4) {
+      const n = Math.min(70, Math.round(hit * 4)), ox = p.x + Math.sin(c.yaw) * c.hz * Math.sign(c.v || 1), oz = p.z + Math.cos(c.yaw) * c.hz * Math.sign(c.v || 1);
+      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 8; sparks.emit(ox, 0.5 + Math.random() * 0.5, oz, Math.cos(a) * sp, 2 + Math.random() * 5, Math.sin(a) * sp, 0.4 + Math.random() * 0.5, 0.09 + Math.random() * 0.06, C_SPARK, 1, -0.5, 9.8); }
+      for (let i = 0; i < 8; i++) smoke.emit(ox + (Math.random() - 0.5), 0.6, oz + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2, 1.4, 1.0, C_SMOKE, 0.45, 2.5);
+    }
+    if (c.drifting && Math.abs(c.v) > 6) for (const side of [-1, 1]) { const x = p.x - fx * (c.hz - 0.7) + rx * side * (c.hx - 0.25), z = p.z - fz * (c.hz - 0.7) + rz * side * (c.hx - 0.25); smoke.emit(x, 0.25, z, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, 1.3 + Math.random() * 0.5, 0.7, C_SMOKE, 0.38, 3.2); }
+    if (c.boosting) for (let i = 0; i < 4; i++) { const x = p.x - fx * (c.hz + 0.1), z = p.z - fz * (c.hz + 0.1); sparks.emit(x + rx * (Math.random() - 0.5) * 0.5, 0.45, z + rz * (Math.random() - 0.5) * 0.5, -fx * (6 + Math.random() * 4), (Math.random() - 0.3), -fz * (6 + Math.random() * 4), 0.12 + Math.random() * 0.1, 0.42, i % 2 ? C_FLAME : C_FLAME2, 0.9, -0.6); }
+  }
+  if (hit > 3) rig.addTrauma(Math.min(0.9, hit / 16));
+  rig.fovExtra = c && !S.reduceMotion ? Math.min(1.3, Math.abs(c.v) / c.spec.vmax) * 6 + (c.boosting ? 10 : 0) : 0;
+  const k = R.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2)));
+  for (const P of [sparks, smoke]) if (P) { (P.points.material as THREE.ShaderMaterial).uniforms.uScale.value = k; P.update(dt); }
+  audio.tyres(c && c.drifting ? Math.min(1, Math.abs(c.v) / 15) : 0, c && c.boosting ? 1 : 0);
+}
 /** Stunt ramps (v0.25): yellow-and-black wedges in the lane on long straights. Hit one fast and fly. */
 export const RAMPS: Ramp[] = [
   { x: -30, z: -177.6, yaw: Math.PI / 2, len: 7, w: 3.4, h: 1.4 }, { x: -238.4, z: -20, yaw: 0, len: 7, w: 3.4, h: 1.4 },
@@ -227,7 +253,7 @@ function buildRamps() {
     const geo = new THREE.ExtrudeGeometry(sh, { depth: r.w, bevelEnabled: false }).translate(0, 0, -r.w / 2).rotateY(-Math.PI / 2);
     const m = new THREE.Mesh(geo, mat); m.position.set(r.x, 0.01, r.z); m.rotation.y = r.yaw; m.castShadow = true; m.receiveShadow = true; R.scene.add(m);
   }
-  garage.ramps = RAMPS; garage.onLand = (l) => { audio.bump(6); listeners.stunt.forEach((f) => f(l)); }; garage.onLaunch = () => audio.click();
+  garage.ramps = RAMPS; garage.onLand = (l) => { audio.bump(6); rig.addTrauma(0.45); if (l.dist > 6) thrills.add({ kind: 'air', pts: Math.round(l.dist * 25), label: `Air: ${l.dist.toFixed(0)} m` }); listeners.stunt.forEach((f) => f(l)); }; garage.onLaunch = () => audio.click();
 }
 function buildFx() {
   confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 160); confetti.frustumCulled = false; confetti.count = 0;
@@ -290,7 +316,7 @@ function stepDrive(dt: number) {
   if (exiting) { th = Math.abs(c.v) > 0.8 ? -Math.sign(c.v) : 0; hb = true; st = 0; }
   if (race?.frozen) { th = 0; st = 0; hb = true; }
   th = THREE.MathUtils.clamp(th, -1, 1); st = THREE.MathUtils.clamp(st, -1, 1); throttleIn = th;
-  garage.step(dt, { throttle: th, steer: st, handbrake: hb }, obstacles);
+  garage.step(dt, { throttle: th, steer: st, handbrake: hb, boost: boostOn && !locked && !exiting && !race?.frozen }, obstacles);
   if (garage.hit > 0) { audio.bump(garage.hit); frameHit = Math.max(frameHit, garage.hit); }
 }
 /** Traffic and pedestrians near the driven car, for its collision checks. */
@@ -554,6 +580,7 @@ function loop(now: number) {
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
+  if (!S.paused) { boostOn = thrills.update(dt, garage.driving, carData, frameHit, boostHeld()); thrillFx(dt, frameHit); }
   if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
   for (const p of streeters) { p.h.update(dt); const k = 1 + Math.sin(clockT * 3) * 0.08; (p.m.userData.ring as THREE.Mesh).scale.set(0.45 * k, 1, 0.45 * k); }
   if (!S.paused && pursuit) {
@@ -732,6 +759,8 @@ export const World = {
   },
   /** A kerbside spot near (x, z) for a street event: where a person can stand. */
   streetSpot: (x: number, z: number, rmin = 25, rmax = 60) => { const k = jobs!.kerb([x, z], rmin, rmax); return { x: k.stand[0], z: k.stand[1], yaw: k.yaw }; },
+  /** Driving thrills: combo chain and nitro; touch boost. */
+  thrills, set boostTouch(v: boolean) { S.boostTouch = v; },
   /** Stunt ramps (for the map). */
   ramps: RAMPS, get flying() { return !!garage?.driving?.flying; },
   /** Police patrol, chases and heat (pursuit.ts). */

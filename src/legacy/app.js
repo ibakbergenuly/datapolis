@@ -638,7 +638,7 @@ function showSurfResult(r, isBest, prev) {
 }
 
 /* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
-const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', start: 'Starting money' };
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', combo: 'Driving combos', start: 'Starting money' };
 const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
 function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
 /** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
@@ -1036,6 +1036,36 @@ function setupRadio() {
   World.listeners.car?.push((st) => { if (st === 'in' && !SAVE.radioHint) { SAVE.radioHint = true; persist(); setTimeout(() => notify({ kicker: 'Tip', title: 'Q switches the radio on and between stations', icon: '♪', kind: 'travel' }), 3500); } });
 }
 
+/* ---- Driving thrills (v0.26): combos, nitro, speed lines ---- */
+function setupThrills(coarse) {
+  const T = World.thrills; if (!T) return;
+  const box = $('#combo'), pts = $('#comboPts'), mult = $('#comboMult'), lab = $('#comboLabel'), tim = $('#comboTimer'), lines = $('#speedLines'), speedo = $('#speedo'), bar = $('#nitroBar'), bb = $('#boostBtn');
+  let lastMult = 1, wreckT = 0, lost = 0;
+  T.onBank = (b) => {
+    SAVE.bestCombo = Math.max(SAVE.bestCombo || 0, b.total); persist();
+    pay(b.cash, 'combo', `Combo ${b.total.toLocaleString('en-GB')} (×${b.mult})`); World.audio?.combo?.(b.mult);
+    if (b.total >= 1500) notify({ kicker: b.total >= (SAVE.bestCombo || 0) ? 'New best combo' : 'Combo banked', title: `${b.total.toLocaleString('en-GB')} points · ${b.events} stunts · ×${b.mult}`, icon: '★', kind: 'find' });
+  };
+  T.onWreck = (n) => { lost = n; wreckT = 1.4; };
+  World.frameHooks.push((dt) => {
+    const drv = World.driving && OV.hidden; wreckT -= dt;
+    box.hidden = !drv || (!T.chain && wreckT <= 0 && T.labelT <= 0);
+    if (!box.hidden) {
+      box.classList.toggle('wreck', wreckT > 0);
+      if (wreckT > 0) { lab.textContent = 'Wrecked: chain lost'; pts.textContent = lost.toLocaleString('en-GB'); mult.textContent = ''; tim.style.width = '0'; }
+      else { lab.textContent = T.labelT > 0 ? T.lastLabel : ''; pts.textContent = Math.round(T.chain * T.mult).toLocaleString('en-GB'); mult.textContent = '×' + T.mult; tim.style.width = (T.chain ? (T.timer / 3.2) * 100 : 0) + '%';
+        if (T.mult !== lastMult) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); lastMult = T.mult; } }
+    }
+    if (drv) { bar.style.width = (T.nitro * 100).toFixed(0) + '%'; const c = World.drivingCar; speedo.classList.toggle('boost', !!c?.boosting);
+      const v = Math.abs(World.speed), vmax = c?.spec.vmax || 20, k = c?.boosting ? 0.55 : Math.max(0, (v / vmax - 0.82) * 2.2);
+      if (!World.S.reduceMotion) { lines.style.opacity = String(Math.min(0.4, k)); lines.classList.toggle('on', k > 0.05); } }
+    else { lines.style.opacity = '0'; lines.classList.remove('on'); }
+    if (coarse) bb.hidden = !drv;
+  });
+  const hold = (on) => (e) => { e.preventDefault(); World.boostTouch = on; };
+  bb.addEventListener('pointerdown', hold(true)); bb.addEventListener('pointerup', hold(false)); bb.addEventListener('pointercancel', hold(false)); bb.addEventListener('pointerleave', hold(false));
+}
+
 /* ---- Doors ---- */
 let doorBusy = false;
 async function goThroughDoor() {
@@ -1091,7 +1121,7 @@ async function boot() {
     const drv = !!World.driving, canDrive = !drv && World.nearCar && !World.nearCase && OV.hidden;
     carP.hidden = !canDrive; speedo.hidden = !drv;
     const name = World.carName || ''; if (canDrive && name !== lastName) { lastName = name; carWho.textContent = `Drive the ${name}`; }
-    if (drv) { speedNum.textContent = String(Math.round(Math.abs(World.speed) * 3.6)); speedHint.textContent = World.exiting ? 'Stopping to get out…' : `F get out · Space handbrake · H ${/police|ambulance|fire/.test(World.carName) ? 'siren' : 'horn'} · Q radio`; }
+    if (drv) { speedNum.textContent = String(Math.round(Math.abs(World.speed) * 3.6)); speedHint.textContent = World.exiting ? 'Stopping to get out…' : `F get out · Space handbrake / drift · Shift nitro · H ${/police|ambulance|fire/.test(World.carName) ? 'siren' : 'horn'} · Q radio`; }
     if (coarse) { driveBtn.hidden = !(drv || canDrive) || !OV.hidden; driveBtn.textContent = drv ? 'Get out' : 'Drive'; }
   });
   $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
@@ -1115,7 +1145,7 @@ async function boot() {
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); $('#cash').onclick = showWallet;
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); setupThrills(coarse); $('#cash').onclick = showWallet;
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };

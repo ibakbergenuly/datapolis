@@ -1,3 +1,21 @@
+# Datapolis v0.26: driving thrills
+
+2 Dec 2026. Driving now rewards style.
+
+- **Combos** (`src/world/thrills.ts`): drifts, near-misses and stunt jumps add points to a running chain, with a multiplier up to ×8. The scoring follows the arcade pattern of games like Burnout and Project Gotham Racing.
+  - Keep doing stunts before the chain timer runs out (about 3 s) to keep the chain going.
+  - Crash and the chain is lost ("Wrecked").
+  - Let the timer run out and the chain is banked: you get cash (one D$ per 40 points) and nitro. Your best combo is saved.
+  - A big counter in the upper middle of the screen shows the chain, the multiplier and a timer bar.
+- **Drifting:** hold Space (handbrake) while steering above about 30 km/h. The tail swings out by a visible slip angle, the car turns faster and loses speed only gently, the rear wheels smoke and the tyres squeal. Points are speed × turn rate for as long as the drift lasts.
+- **Near-misses:** pass traffic at speed with less than 1.3 m between the bodies, without touching, for 150 to 600 points depending on how close and how fast. A unit test checks that wide or slow passes don't count.
+- **Nitro:** hold Shift (or N; a Nitro button on touch screens). You get twice the acceleration and a 30% higher top speed while the tank lasts, with a blue-orange exhaust flame and a roar. The tank refills slowly, and faster when you bank combos. Its gauge sits under the speedometer.
+- **Feel:**
+  - Screen shake uses Eiserloh's trauma model (GDC 2016): hits add trauma, and the shake is trauma squared, so small knocks stay small and big crashes rattle.
+  - Sparks fly from crashes and a dust puff marks each landing.
+  - The field of view widens with speed and more with nitro, and speed lines appear near top speed.
+  - All of this is off with reduced motion.
+
 # Datapolis v0.25: a living city (open-world stage 4 of 4)
 
 1 Dec 2026. Things happen on the streets: someone asks for a quick data decision, ramps send you flying, and the car has a radio.

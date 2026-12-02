@@ -23,6 +23,20 @@ export class Audio {
   }
   private eng: { o1: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null;
   /** Engine note while driving: speed in m/s, throttle -1..1. Off when on is false. */
+  private skid: { g: GainNode; f: BiquadFilterNode } | null = null; private nos: { g: GainNode } | null = null;
+  /** Tyre squeal while drifting (a narrow band of noise that wavers), and the roar of nitro. */
+  tyres(drift: number, boost: number) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime;
+    if (!this.skid && (drift > 0 || boost > 0)) {
+      const mk = (freq: number, q: number) => { const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = this.noise; src.loop = true; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; src.connect(f).connect(g).connect(this.master); src.start(); return { f, g }; };
+      this.skid = mk(1900, 9); this.nos = mk(420, 0.8);
+    }
+    if (!this.skid) return;
+    this.skid.g.gain.setTargetAtTime(this.enabled ? drift * 0.12 : 0, t, 0.06); this.skid.f.frequency.setTargetAtTime(1700 + Math.sin(t * 13) * 180 + drift * 300, t, 0.03);
+    this.nos!.g.gain.setTargetAtTime(this.enabled ? boost * 0.16 : 0, t, 0.1);
+  }
+  /** A combo cashed in: a rising arpeggio, longer for bigger chains. */
+  combo(mult: number) { for (let i = 0; i < Math.min(5, mult + 1); i++) this.tone(523 * 2 ** ((i * 4) / 12), 523 * 2 ** ((i * 4) / 12), 0.12, 0.05, 'triangle', i * 0.07); }
   engine(on: boolean, speed: number, throttle: number, low = 0) {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
     if (!this.eng) {

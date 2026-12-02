@@ -51,7 +51,10 @@
   <div id="surfBtns" class="hud" hidden><button class="btn" type="button" id="surfCp">Checkpoint</button><button class="btn" type="button" id="surfOut">Leave</button></div>
   <div id="fade" aria-hidden="true"></div>
   <div id="radioTag" class="hud sign" hidden aria-live="polite"><span class="rk">Radio</span><b id="radioName"></b><span id="radioSub"></span></div>
-  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span></div>
+  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span><span class="nitro" title="Nitro: hold Shift"><i id="nitroBar"></i></span></div>
+  <div id="combo" class="hud" hidden aria-live="off"><span class="clabel" id="comboLabel"></span><span class="cpts"><b id="comboPts">0</b><em id="comboMult">×1</em></span><span class="ctimer"><i id="comboTimer"></i></span></div>
+  <div id="speedLines" aria-hidden="true"></div>
+  <button id="boostBtn" class="hud btn" hidden>Nitro</button>
 
   <div id="bar" class="hud">
     <span id="keys" class="sign">WASD walk · Shift run · Space jump · drag to look · E talk · F drive</span>
