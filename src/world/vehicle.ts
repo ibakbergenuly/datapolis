@@ -154,7 +154,7 @@ export class Fleet {
 
 const SKIN = 0.02;
 const ROLL = 1.2, DRAG = 0.04, BRAKE = 20, BOUNDS = { x0: -350, x1: 242, z0: -242, z1: 220 };
-export type DriveInput = { throttle: number; steer: number; handbrake: boolean };
+export type DriveInput = { throttle: number; steer: number; handbrake: boolean; boost?: boolean };
 /** Things a vehicle must not pass through that are not in the physics world: traffic, and pedestrians (soft: just stop). */
 export type Obstacle = { x: number; z: number; r: number; soft?: boolean };
 /** A stunt ramp: its foot at (x, z), rising along yaw over len metres to height h, w wide. */
@@ -166,7 +166,9 @@ export class Car {
   hx: number; hy: number; hz: number; feet: number; wheelbase: number;
   yaw: number; prevYaw: number; v = 0; steer = 0; pitch = 0; roll = 0; siren = false;
   /** Stunt jumps: height above the road, vertical speed, and the launch point while in the air. */
-  air = 0; vy = 0; flying = false; rampPitch = 0; launch: { x: number; z: number; t: number; v: number; angle: number; ramp: number; h: number } | null = null;
+  air = 0; vy = 0; flying = false; rampPitch = 0;
+  /** Driving thrills (v0.26): drifting (the body swings out by slip radians), boosting, and the last yaw rate. */
+  drifting = false; slip = 0; boosting = false; yawRate = 0; driftHold = 0; launch: { x: number; z: number; t: number; v: number; angle: number; ramp: number; h: number } | null = null;
   pos = new THREE.Vector3(); prevPos = new THREE.Vector3(); view = new THREE.Vector3(); viewYaw = 0;
   constructor(public kind: Kind, public slot: number, phys: Physics, x: number, z: number, yaw: number) {
     const s = (this.spec = SPECS[kind]);
@@ -236,16 +238,26 @@ export class Garage {
     c.prevPos.copy(c.pos); c.prevYaw = c.yaw;
     if (c.flying) { inp = { throttle: 0, steer: 0, handbrake: false }; }
     const s = c.spec, t = inp.throttle, vrev = s.heavy ? 4 : 6; let v = c.v; const v0 = v;
-    if (t > 0.05) v += (v < -0.3 ? BRAKE : s.acc * Math.max(0, 1 - v / s.vmax)) * t * dt;
+    // nitro: twice the push and a higher ceiling while it lasts
+    c.boosting = !!inp.boost && !c.flying && v > -0.5; const acc0 = c.boosting ? s.acc * 2 : s.acc, vmax = c.boosting ? s.vmax * 1.3 : s.vmax;
+    if (c.boosting) v += acc0 * Math.max(0, 1 - v / vmax) * dt;
+    else if (t > 0.05) v += (v < -0.3 ? BRAKE : acc0 * Math.max(0, 1 - v / vmax)) * t * dt;
     else if (t < -0.05) v -= (v > 0.3 ? BRAKE : s.acc * 0.6 * Math.max(0, 1 + v / vrev)) * -t * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (ROLL + DRAG * v * v) * dt);
-    if (inp.handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), 12 * dt);
+    // drifting: handbrake while steering at speed kicks the tail out; it bleeds speed gently, not a full stop
+    const driftIn = inp.handbrake && Math.abs(inp.steer) > 0.3 && v > 8 && !s.heavy;
+    c.driftHold = driftIn ? 0.45 : Math.max(0, c.driftHold - dt); c.drifting = c.driftHold > 0 && v > 6 && Math.abs(inp.steer) > 0.15;
+    if (inp.handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (driftIn ? 3.5 : 12) * dt);
     if (c.flying) v = v0; // no grip in the air: the car keeps its speed until it lands
     // steering: quick at low speed, gentler at high speed
     const want = inp.steer * (s.heavy ? 0.55 : 0.6) / (1 + Math.abs(v) / 11);
     c.steer += (want - c.steer) * Math.min(1, dt * (s.heavy ? 4 : 7));
     let yawRate = -v * Math.tan(c.steer) / c.wheelbase;
     if (inp.handbrake && Math.abs(v) > 5 && !s.heavy) yawRate *= 1.45;
+    if (c.drifting) yawRate *= 1.25;
+    c.yawRate = yawRate;
+    // the visible body angle in a drift: tail out, into the turn (motion still follows the travel direction)
+    c.slip += ((c.drifting ? THREE.MathUtils.clamp(yawRate * 0.42, -0.6, 0.6) : 0) - c.slip) * Math.min(1, dt * (c.drifting ? 5 : 3));
     const yaw = c.yaw + yawRate * dt;
     // traffic and people (not in the physics world): segment-vs-circle along the body
     const fx = Math.sin(yaw), fz = Math.cos(yaw), dir = Math.sign(v) || 1;
@@ -319,7 +331,7 @@ export class Garage {
       this.flash.position.set(c.view.x, c.view.y + 0.07, c.view.z); this.flash.rotation.y = c.viewYaw; this.flash.scale.set(c.hx / 1.1 + 0.4, 1, c.hz / 2.5);
     }
   }
-  private place(c: Car) { this.fleet.set(c.slot, c.view.x, c.view.y, c.view.z, c.viewYaw, c.pitch, c.roll); }
+  private place(c: Car) { this.fleet.set(c.slot, c.view.x, c.view.y, c.view.z, c.viewYaw + (c === this.driving ? c.slip : 0), c.pitch, c.roll); }
   /** Vehicle positions for the minimap. */
   spots() { return this.cars.map((c) => ({ x: c.view.x, z: c.view.z, yaw: c.viewYaw, w: c.spec.w, l: c.spec.l, kind: c.kind, driving: c === this.driving })); }
 }
