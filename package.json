@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/package-artifact.mjs",
+    "export:web": "node scripts/export-web.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test/unit",
     "test:unit": "node --test \"test/unit/*.test.ts\""
   },
