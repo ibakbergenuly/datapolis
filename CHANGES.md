@@ -1,3 +1,18 @@
+# Datapolis v0.27: story missions, Act 1 "The Leak"
+
+3 Dec 2026. A story to follow. Someone calling themselves Null is selling the city's data. Deputy Director Hale, waiting by the Bureau's doors under a yellow M, sends you after them over three missions. Each mission mixes driving with a data puzzle, and the last one has a twist you can spot early if you read the numbers carefully.
+
+- **Mission 1, "Something's Leaking"** (pays D$ 400): drive to the Data Centre against the clock. The sysadmin shows yesterday's server logins hour by hour, with each hour's 4-week average. Which hour is out of line? Not the busiest one: the answer is 03:00, about 18 standard deviations above its own normal (a Poisson spread of √mean). Then tail the people-carrier that leaves: stay between 14 and 110 m for 70 s. Too close and they spot you; too far and you lose them.
+- **Mission 2, "Hot Drive"** (pays D$ 500): drive to the harbour warehouse and grab the drive. Two black SUVs come after you, routed through the street graph. Get back to the Bureau within 2.5 minutes, or shake them off for 12 s. A damage meter fills as you get hit, and the mission fails when it's full.
+- **Mission 3, "Null"** (pays D$ 800): three radio receivers heard Null's last upload, and signal strength gives a distance from each. Click where the circles cross. You're scored against the least-squares point, found by Gauss–Newton steps, the same idea behind GPS. Then race to Old Town and box in Null's car. The twist links back to the badge from the login logs in Mission 1.
+- **How it plays:**
+  - Short cut-scene camera moves.
+  - Dialogue one line at a time at the bottom of the screen (click, E or Space for the next line), voiced by the browser's speech synthesiser with a different pitch for each character when sound is on.
+  - A mission panel with timers, gap, damage and catch meters, and a yellow GPS line.
+  - A failed mission offers "Try again".
+  - Jobs, patrols and street events step aside while a mission runs.
+- **Engine** (`src/world/missions.ts`): missions are scripts of stages: go to, talk, puzzle, tail, escape, chase. Tail and chase cars wander the street graph without U-turns, and they wait while you find a car.
+
 # Datapolis v0.26: driving thrills
 
 2 Dec 2026. Driving now rewards style.

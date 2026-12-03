@@ -153,6 +153,16 @@ body:has(#chaseHud:not([hidden])) #notify, body:has(#jobHud:not([hidden])) #noti
 #speedLines.on { animation: lines .18s linear infinite; } @keyframes lines { 50% { transform: rotate(.9deg) scale(1.02); } }
 #boostBtn { right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(210px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #2b6cff, #1d4fc4); color: #fff; }
 @media (prefers-reduced-motion: reduce) { #speedLines { display: none; } }
+/* story missions (v0.27) */
+#missionHud { top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 14px 9px; display: grid; gap: 5px; justify-items: center; width: min(440px, calc(100vw - 32px)); border-top: 3px solid #ffc531; }
+#missionHud .rk { font: 700 10.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #ffc531; }
+#missionHud .jt { font-family: var(--f-display); font-weight: 700; font-size: 19px; line-height: 1.15; text-align: center; } #missionHud .js { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#missionHud .mbar { width: 100%; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; } #missionHud .mbar i { display: block; height: 100%; background: #3fd69a; }
+#missionHud .mbar i.hot, #missionHud .mbar i.far { background: #ff6f61; } #missionHud .mbar i.dmg { background: linear-gradient(90deg, #ffc531, #ff6f61); } #missionHud .mbar i.box { background: linear-gradient(90deg, #2b6cff, #ff3344); }
+body:has(#missionHud:not([hidden])) #objective, body:has(#dialog:not([hidden])) #objective { display: none; }
+body:has(#missionHud:not([hidden])) #notify { top: auto; bottom: calc(250px + env(safe-area-inset-bottom, 0px)); }
+#dialog { left: 50%; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); display: grid; gap: 6px; padding: 14px 20px 12px; background: rgba(8,12,20,.86); border: 1px solid var(--line); border-left: 4px solid #ffc531; border-radius: 12px; cursor: pointer; pointer-events: auto; animation: rise .25s ease-out; z-index: 6; }
+#dialog .who { font: 700 11px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #ffc531; } #dialog .text { font-size: 17px; line-height: 1.45; color: var(--paper); } #dialog .more { justify-self: end; font-size: 11px; color: var(--muted); }
 #raceCount { left: 50%; top: 38%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--signal); text-shadow: 0 4px 30px rgba(0,0,0,.55); pointer-events: none; }
 #raceBtn { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
 .race-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
