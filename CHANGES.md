@@ -1,3 +1,15 @@
+# Datapolis v0.28: city emergencies
+
+3 Dec 2026. Every 7 to 10 minutes of free play, when you're not in a mission, job, chase or race, the city has an emergency. Each one changes the world, asks you one data decision, then gives you a timed drive. Pick wrong and you get there with less time. Ignore it and it runs its course without you.
+
+- **Flash-flood warning** (pays D$ 350; `src/world/emergency.ts`):
+  - The storm brings rain around you, lightning flashes with thunder that arrives later and softer when the strike is far, greyer fog, dimmer light and slippery roads: weaker brakes, slower steering and easier drifts.
+  - The decision: five rain gauges report every 10 minutes. Which drains top 50 cm first? Fit each gauge's trend by least squares and extrapolate. The highest reading right now is never the first to flood; the steepest trend is.
+  - Then drive sandbags there.
+- **Blackout** (pays D$ 350): night falls and the street lights and windows go dark. The decision: four substations' load over the last half hour. One failed and stayed down, a change point; another only dipped once, an outlier. The explanation covers the idea behind change-point detection (CUSUM). Then drive to the failed substation to reset it.
+- **Harbour flood** (pays D$ 400): water rises over the east end of Harbour Road, and cars in it slow down and lose grip. The decision: a day of tide-gauge readings. How high will the next high tide reach? Split the series into a 12.4-hour tide plus a rising surge. Copying the last high tide misses the trend. Then shut the flood gates.
+- **Charts:** line labels no longer overlap.
+
 # Datapolis v0.27: story missions, Act 1 "The Leak"
 
 3 Dec 2026. A story to follow. Someone calling themselves Null is selling the city's data. Deputy Director Hale, waiting by the Bureau's doors under a yellow M, sends you after them over three missions. Each mission mixes driving with a data puzzle, and the last one has a twist you can spot early if you read the numbers carefully.

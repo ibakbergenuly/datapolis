@@ -642,7 +642,7 @@ function showSurfResult(r, isBest, prev) {
 }
 
 /* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
-const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', combo: 'Driving combos', story: 'Story missions', start: 'Starting money' };
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', combo: 'Driving combos', story: 'Story missions', emergency: 'City emergencies', start: 'Starting money' };
 const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
 function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
 /** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
@@ -1088,6 +1088,7 @@ function setupMissions(coarse) {
     if (s.type === 'tail' || s.type === 'escape' || s.type === 'chase' || s.type === 'goto') toast(s.text);
   };
   M.onDone = (m) => {
+    if (m.em) { const e = EM; EM = null; e?.E.end(true); pay(m.pay, 'emergency', m.title); notify({ kicker: 'Emergency over', title: `${m.title}: handled in time`, icon: '✓', kind: 'find' }); return; }
     SAVE.story.done = [...new Set([...SAVE.story.done, m.id])]; persist(); pay(m.pay, 'story', `Mission ${m.no}: ${m.title}`);
     const nx = nextMission();
     const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, `MISSION ${m.no} · COMPLETE`), h('h1', {}, m.title), h('p', {}, `Paid ${fmtCash(m.pay)}.`),
@@ -1096,6 +1097,7 @@ function setupMissions(coarse) {
     setTimeout(() => openOverlay(box, true), 600);
   };
   M.onFail = (m, why) => {
+    if (m.em) { const e = EM; EM = null; e?.E.end(false); dlg.hidden = true; toast(`${m.title}: ${why}`); return; }
     dlg.hidden = true; speechSynthesis?.cancel?.();
     const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, `MISSION ${m.no} · FAILED`), h('h1', {}, why),
       h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Later'), h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); M.start(m); } }, 'Try again')));
@@ -1107,7 +1109,7 @@ function setupMissions(coarse) {
     nearMission = !active && nx && OV.hidden && Math.hypot(p.position.x - 13, p.position.z + 2.5) < (World.driving ? 7 : 3) && (!World.driving || Math.abs(World.speed) < 3) ? nx : null;
     hud.hidden = !active || !OV.hidden || !dlg.hidden || M.waiting;
     if (!hud.hidden) {
-      const s = M.stage, m = M.m; $('#misK').textContent = `Mission ${m.no} · ${m.title}`; $('#misT').textContent = M.text;
+      const s = M.stage, m = M.m; $('#misK').textContent = m.em ? `Emergency · ${m.title}` : `Mission ${m.no} · ${m.title}`; $('#misT').textContent = M.text;
       let sub = '', bar = -1, cls = '';
       if (M.limit) sub = `${fmtClock(Math.max(0, M.limit - M.t))} left`;
       if (s.type === 'goto' && M.gps.length) sub = (sub ? sub + ' · ' : '') + fmtM(M.target ? Math.hypot(p.position.x - M.target[0], p.position.z - M.target[1]) : 0);
@@ -1183,6 +1185,93 @@ const PUZZLES = {
     openOverlay(h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'RADIO RECEIVERS · LAST UPLOAD'), h('h1', {}, 'Where are the circles crossing?'), cv, out), true);
   },
 };
+
+/* ---- City emergencies (v0.28): storm, blackout, harbour flood ---- */
+// Each starts with a world effect, asks one data decision, then a timed drive. Run through the mission engine.
+let EM = null;
+const EM_PLACES = {
+  gauges: [{ name: 'Riverside', at: [1.6, 195] }, { name: 'Linear Lane', at: [-58.4, 30] }, { name: 'Bayes Bay', at: [61.6, -30] }, { name: 'Old Town', at: [-238.4, -150] }, { name: 'Tech Park', at: [120, -177.6] }],
+  subs: [{ name: 'Northgate', at: [-150, -117.6] }, { name: 'Harbour', at: [180, -114.4] }, { name: 'Old Town', at: [-298.4, -30] }, { name: 'Riverside', at: [-118.4, 190] }],
+  gates: { name: 'the harbour flood gates', at: [228, -117.6] },
+};
+const EMERGENCIES = {
+  storm: { title: 'Flash-flood warning', alert: 'A storm is sitting over the city and the drains are filling. Five rain gauges report every ten minutes. Where will the water top 50 cm first? Get sandbags there.', puzzle: 'em-gauges', pay: 350, start: () => { World.weather.storm = true; }, end: (ok) => setTimeout(() => { World.weather.storm = false; }, ok ? 25000 : 60000) },
+  blackout: { title: 'Blackout', alert: 'The lights just went out across the city. One of four substations has failed; reset it before the backup batteries run down.', puzzle: 'em-subs', pay: 350, start: () => { if (World.gameHour > 6 && World.gameHour < 19.5) World.sleepTo(20); World.blackout = true; }, end: (ok) => setTimeout(() => { World.blackout = false; }, ok ? 0 : 45000) },
+  flood: { title: 'Harbour flood', alert: 'A storm surge is pushing up the harbour. The tide gauge has a day of readings. How high will the next high tide reach? Then shut the flood gates.', puzzle: 'em-tide', pay: 400, start: () => { World.flood.target = 0.45; }, end: (ok) => setTimeout(() => { World.flood.target = 0; }, ok ? 0 : 60000) },
+};
+function setupEmergencies() {
+  let next = 240 + Math.random() * 60; const order = ['storm', 'blackout', 'flood']; let k = Math.floor(Math.random() * 3);
+  World.frameHooks.push((dt) => {
+    if (EM || !OV.hidden) return;
+    const busy = World.missions?.m || (World.jobs && World.jobs.mode !== 'off') || World.pursuit?.patrol || World.race?.active || World.surf?.active || RUN;
+    if (busy) return; next -= dt; if (next > 0) return;
+    next = 420 + Math.random() * 180; startEmergency(order[k++ % 3]);
+  });
+  World.emergencyNow = (kind) => startEmergency(kind || order[k++ % 3]);
+}
+function startEmergency(kind) {
+  const E = EMERGENCIES[kind]; E.start(); World.audio?.siren?.(false); World.audio?.ping?.();
+  const m = { id: 'em-' + kind, no: '!', em: kind, title: E.title, blurb: E.alert, pay: E.pay, giver: [0, 0], stages: [{ type: 'puzzle', id: E.puzzle }, { type: 'goto', to: [0, 0], r: 9, limit: 150, text: '', drive: true }] };
+  EM = { kind, m, E };
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no', style: 'color:#ff6f61' }, 'CITY EMERGENCY'), h('h1', {}, E.title), h('p', {}, E.alert), h('p', { class: 'sub' }, `Pays ${fmtCash(E.pay)} if you make it in time.`),
+    h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: () => { closeOverlay(); E.end(false); EM = null; toast('Someone else will have to deal with it.'); } }, 'Ignore'), h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); if (World.jobs?.mode !== 'off') World.jobs.stop(''); World.pursuit?.stopAll(''); World.missions.start(m); } }, 'Respond')));
+  openOverlay(box, true);
+}
+/** The puzzle sets where to drive: the right place, with less time if the call was wrong. */
+function emTarget(place, ok, verb) { const g = EM.m.stages[1]; g.to = place.at; g.text = `${verb} ${place.name}`; g.limit = ok ? 150 : 100; }
+const emModal = (kicker, title, body, opts, answer, why, onPick) => {
+  const out = h('div', {}), m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no', style: 'color:#ff6f61' }, kicker), h('h1', {}, title), body, out);
+  out.append(h('div', { class: 'choices' }, opts.map((o, i) => h('button', { class: 'btn', type: 'button', onclick: () => { const ok = i === answer; onPick(ok); out.replaceChildren(h('div', { class: 'eyebrow' }, ok ? 'Right call' : `Not quite: “${opts[answer]}”. You lose time getting there.`), note('', why), h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); onPick.done(); } }, 'Go'))); } }, o))));
+  openOverlay(m, true);
+};
+const lineChart = (series, w = 880, hh = 240, opts = {}) => {
+  const cv = h('canvas', { width: w, height: hh, style: 'width:100%;height:auto;border-radius:10px;background:#141c28' }), g = cv.getContext('2d'), all = series.flatMap((s) => s.y), lo = opts.lo ?? Math.min(...all), hi = opts.hi ?? Math.max(...all), n = Math.max(...series.map((s) => s.y.length));
+  const X = (i) => 40 + (i / (n - 1)) * (w - 60), Y = (v) => hh - 24 - ((v - lo) / (hi - lo || 1)) * (hh - 44);
+  if (opts.line != null) { g.strokeStyle = '#ff6f61'; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(40, Y(opts.line)); g.lineTo(w - 20, Y(opts.line)); g.stroke(); g.setLineDash([]); }
+  series.forEach((s) => { g.strokeStyle = s.col; g.lineWidth = 2.5; g.beginPath(); s.y.forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)))); g.stroke(); });
+  // labels at the right-hand end, nudged apart so they never overlap
+  const labs = series.map((s) => ({ s, y: Y(s.y[s.y.length - 1]) })).sort((a, b) => a.y - b.y); for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 16);
+  g.font = '600 13px system-ui'; g.textAlign = 'right'; labs.forEach((l) => { g.fillStyle = l.s.col; g.fillText(l.s.name, w - 22, l.y - 6); }); g.textAlign = 'left';
+  return cv;
+};
+Object.assign(PUZZLES, {
+  /** Five rain gauges: which crosses 50 cm first? Fit each one's trend (least squares) and extrapolate. */
+  'em-gauges'(done) {
+    const P = EM_PLACES.gauges, cols = ['#62b2f5', '#3fd69a', '#ffc531', '#cc79a7', '#ff9f43'];
+    const first = Math.floor(Math.random() * 5), cur = P.map(() => 22 + Math.random() * 12), rate = P.map(() => 0.6 + Math.random() * 0.8);
+    let hiCur = cur.indexOf(Math.max(...cur)); if (hiCur === first) { hiCur = (first + 1) % 5; cur[hiCur] = Math.max(...cur) + 4; }
+    cur[hiCur] = Math.max(cur[hiCur], 36); rate[hiCur] = 0.35; cur[first] = 26 + Math.random() * 4; rate[first] = 2.6 + Math.random() * 0.6; // the highest now is rising slowly; the first to flood is lower but rising fast
+    const series = P.map((p, i) => ({ name: p.name, col: cols[i], y: Array.from({ length: 7 }, (_, t) => +(cur[i] - rate[i] * (6 - t) + (Math.random() - 0.5) * 1.2).toFixed(1)) }));
+    const fit = series.map((s) => { const n = s.y.length, xb = (n - 1) / 2, yb = s.y.reduce((a, b) => a + b, 0) / n; let sxy = 0, sxx = 0; s.y.forEach((v, t) => { sxy += (t - xb) * (v - yb); sxx += (t - xb) ** 2; }); const b = sxy / sxx, now = yb + b * (n - 1 - xb); return { b, now, eta: (50 - now) / Math.max(1e-6, b) * 10 }; });
+    const ans = fit.reduce((bi, f, i) => (f.eta < fit[bi].eta ? i : bi), 0);
+    emModal('STORM · RAIN GAUGES', 'Where does the water top 50 cm first?', h('div', {}, lineChart(series, 880, 260, { line: 50, lo: 0, hi: 55 }), h('p', { class: 'sub' }, 'Water depth in drains, cm, every 10 minutes for the last hour. The dashed line is 50 cm.')),
+      P.map((p) => p.name), ans,
+      `Fit a straight line to each gauge (least squares) and extrapolate: time to 50 cm = (50 − level now) ÷ rise per reading. ${P[ans].name} rises ${fit[ans].b.toFixed(1)} cm every 10 minutes and gets there in about ${Math.round(fit[ans].eta)} minutes. ${P[hiCur].name} is highest right now but rising only ${fit[hiCur].b.toFixed(1)} cm per reading, so about ${Math.round(fit[hiCur].eta)} minutes. The highest level now is not the first to flood: the trend is.`,
+      Object.assign((ok) => emTarget(P[ans], ok, 'Get sandbags to'), { done }));
+  },
+  /** Four substations: which has failed? A lasting drop in the mean (a change point), not a one-off dip. */
+  'em-subs'(done) {
+    const P = EM_PLACES.subs, cols = ['#62b2f5', '#3fd69a', '#ffc531', '#cc79a7'], bad = Math.floor(Math.random() * 4), spike = (bad + 1 + Math.floor(Math.random() * 3)) % 4, cp = 19 + Math.floor(Math.random() * 4);
+    const series = P.map((p, i) => ({ name: p.name, col: cols[i], y: Array.from({ length: 30 }, (_, t) => { let v = 60 + i * 6 + Math.sin(t / 4 + i) * 3 + (Math.random() - 0.5) * 6; if (i === bad && t >= cp) v = 10 + (Math.random() - 0.5) * 4; if (i === spike && t === 22) v = 6; return +v.toFixed(1); }) }));
+    emModal('BLACKOUT · SUBSTATION LOAD', 'Which substation has failed?', h('div', {}, lineChart(series, 880, 280, { lo: 0 }), h('p', { class: 'sub' }, 'Load on each substation, MW, one reading a minute for the last half hour.')),
+      P.map((p) => p.name), bad,
+      `${P[bad].name} drops at minute ${cp} and stays down: the mean of the series shifts and does not come back. That is a change point. ${P[spike].name} dips once at minute 22 and recovers the next minute: a one-off outlier, like a meter glitch. Change-point methods such as CUSUM add up the deviations from the old mean: a lasting shift piles them up, a single spike does not.`,
+      Object.assign((ok) => emTarget(P[bad], ok, 'Reset the substation in'), { done }));
+  },
+  /** The tide: periodic (12.4 h) plus a rising surge. Predict the next high tide's height. */
+  'em-tide'(done) {
+    const amp = 0.62, per = 12.42, ph = Math.random() * 6, tr = 0.028, base = 1.1;
+    const y = Array.from({ length: 25 }, (_, t) => +(base + tr * t + amp * Math.sin((2 * Math.PI * t) / per + ph) + (Math.random() - 0.5) * 0.06).toFixed(2));
+    let tp = 25; while (Math.cos((2 * Math.PI * tp) / per + ph) > 0.05 || Math.sin((2 * Math.PI * tp) / per + ph) < 0.9) tp += 0.05; // the next crest after now
+    const pred = base + tr * tp + amp, prev = tp - per, lastPeak = Math.max(...y.filter((_, t) => Math.abs(t - prev) <= 2.5)), dayMax = Math.max(...y);
+    const opts = [`${lastPeak.toFixed(2)} m, like the last high tide`, `${pred.toFixed(2)} m`, `${(pred + 0.45).toFixed(2)} m`, `${(y.reduce((a, b) => a + b, 0) / y.length).toFixed(2)} m, the day’s average`].map((o, i) => ({ o, i })).sort(() => Math.random() - 0.5);
+    const ans = opts.findIndex((q) => q.i === 1);
+    emModal('HARBOUR · TIDE GAUGE', 'How high will the next high tide reach?', h('div', {}, lineChart([{ name: 'Tide gauge', col: '#62b2f5', y }], 880, 240, { line: 2.0 }), h('p', { class: 'sub' }, 'Water level, metres, every hour for the last day. The harbour wall is 2.0 m (dashed).')),
+      opts.map((q) => q.o), ans,
+      `Split the series into its parts: a tide that repeats every 12.4 hours (amplitude about ${amp.toFixed(2)} m) and a surge that has been lifting the whole curve by about ${(tr * 100).toFixed(1)} cm an hour. The next crest is the tide’s peak on top of the trend at that time: ${pred.toFixed(2)} m, ${pred > 2 ? 'over' : 'close to'} the wall. Copying the last high tide (${lastPeak.toFixed(2)} m) misses the ${(tr * per * 100).toFixed(0)} cm the surge adds over one tidal cycle, and the day’s average ignores the tide altogether. The day’s highest reading so far was ${dayMax.toFixed(2)} m.`,
+      Object.assign((ok) => emTarget(EM_PLACES.gates, ok, 'Shut'), { done }));
+  },
+});
 
 /* ---- Doors ---- */
 let doorBusy = false;
@@ -1264,7 +1353,7 @@ async function boot() {
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); setupThrills(coarse); setupMissions(coarse); $('#cash').onclick = showWallet;
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); setupThrills(coarse); setupMissions(coarse); setupEmergencies(); $('#cash').onclick = showWallet;
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };

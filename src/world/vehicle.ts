@@ -199,6 +199,8 @@ export class Garage {
   private pool: THREE.Mesh; private flash: THREE.Mesh; private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
   /** Impact speed of the last hit this step (for sound), 0 if none. */
   hit = 0;
+  /** Road grip in (0, 1]: rain and flood water make braking weaker and steering slower to bite (emergency.ts). */
+  grip = 1;
   ramps: Ramp[] = []; onLand: ((l: Landing) => void) | null = null; onLaunch: (() => void) | null = null;
   constructor(scene: THREE.Scene, private phys: Physics, private fleet: Fleet, firstSlot: number) {
     CAR_SPOTS.forEach((s, i) => { const c = new Car(s.kind, firstSlot + i, phys, s.x, s.z, s.yaw); this.cars.push(c); this.place(c); });
@@ -242,16 +244,16 @@ export class Garage {
     c.boosting = !!inp.boost && !c.flying && v > -0.5; const acc0 = c.boosting ? s.acc * 2 : s.acc, vmax = c.boosting ? s.vmax * 1.3 : s.vmax;
     if (c.boosting) v += acc0 * Math.max(0, 1 - v / vmax) * dt;
     else if (t > 0.05) v += (v < -0.3 ? BRAKE : acc0 * Math.max(0, 1 - v / vmax)) * t * dt;
-    else if (t < -0.05) v -= (v > 0.3 ? BRAKE : s.acc * 0.6 * Math.max(0, 1 + v / vrev)) * -t * dt;
+    else if (t < -0.05) v -= (v > 0.3 ? BRAKE * this.grip : s.acc * 0.6 * Math.max(0, 1 + v / vrev)) * -t * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (ROLL + DRAG * v * v) * dt);
     // drifting: handbrake while steering at speed kicks the tail out; it bleeds speed gently, not a full stop
-    const driftIn = inp.handbrake && Math.abs(inp.steer) > 0.3 && v > 8 && !s.heavy;
+    const driftIn = inp.handbrake && Math.abs(inp.steer) > 0.3 && v > 8 * this.grip && !s.heavy;
     c.driftHold = driftIn ? 0.45 : Math.max(0, c.driftHold - dt); c.drifting = c.driftHold > 0 && v > 6 && Math.abs(inp.steer) > 0.15;
     if (inp.handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (driftIn ? 3.5 : 12) * dt);
     if (c.flying) v = v0; // no grip in the air: the car keeps its speed until it lands
     // steering: quick at low speed, gentler at high speed
     const want = inp.steer * (s.heavy ? 0.55 : 0.6) / (1 + Math.abs(v) / 11);
-    c.steer += (want - c.steer) * Math.min(1, dt * (s.heavy ? 4 : 7));
+    c.steer += (want - c.steer) * Math.min(1, dt * (s.heavy ? 4 : 7) * (0.45 + 0.55 * this.grip));
     let yawRate = -v * Math.tan(c.steer) / c.wheelbase;
     if (inp.handbrake && Math.abs(v) > 5 && !s.heavy) yawRate *= 1.45;
     if (c.drifting) yawRate *= 1.25;
