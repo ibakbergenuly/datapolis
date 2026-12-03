@@ -91,6 +91,8 @@ class Post {
 }
 
 export class Renderer {
+  /** Weather (emergency.ts): storm darkness in [0, 1] and a lightning flash that decays. */
+  storm = 0; flash = 0;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xcfe3ff, 0x6b6250, 0.6);
   atm: Atmosphere; sky: THREE.Mesh; stars: THREE.Points; pmrem: THREE.PMREMGenerator; envRT: THREE.WebGLRenderTarget | null = null;
@@ -187,9 +189,10 @@ export class Renderer {
     this.sun.intensity = moon ? 0.75 * this.night : 0.3 + 2.2 * this.day;
     this.hemi.intensity = 0.28 + 0.1 * this.day; this.hemi.color.set(moon ? 0x4a5f8a : 0xc4dcff);
     const fog = new THREE.Color(0x0c1526).lerp(new THREE.Color(0xc4d3de), this.day).lerp(new THREE.Color(0xe3b48c), Math.max(dusk * 0.55, warm * 0.35));
-    (this.scene.fog as THREE.FogExp2).color.copy(fog);
+    // a storm (emergency.ts) greys the fog and dims the light; lightning briefly lifts it
+    (this.scene.fog as THREE.FogExp2).color.copy(fog).lerp(new THREE.Color(0x5d6670).multiplyScalar(0.3 + 0.7 * this.day), this.storm * 0.7);
     (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, this.night - 0.3);
-    this.renderer.toneMappingExposure = 0.6 + 0.3 * this.night;
+    this.renderer.toneMappingExposure = (0.6 + 0.3 * this.night) * (1 - this.storm * 0.32) + this.flash * 1.4;
     // environment lighting from the sky, refreshed when the sun has moved a little
     if (PRESETS[this.quality].env && Math.abs(ang - this.lastEnvAngle) > 0.06) this.refreshEnv(skyDir, ang);
     else if (!PRESETS[this.quality].env && this.lastEnvAngle === -9) this.refreshEnv(new THREE.Vector3(0.3, 0.6, 0.3).normalize(), 0.9);

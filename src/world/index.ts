@@ -27,6 +27,7 @@ import { Pursuit } from './pursuit';
 import { Radio } from './radio';
 import { Thrills, Particles } from './thrills';
 import { Missions, ACT1 } from './missions';
+import { Weather, Flood } from './emergency';
 import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
@@ -69,7 +70,9 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null; let missions: Missions | null = null, missionShot = false; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null, tune = 1; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+let field: FieldWork | null = null; let race: Race | null = null; let missions: Missions | null = null, missionShot = false;
+/** City emergencies (emergency.ts): storm weather, a blackout, a flood over the east end of Harbour Road. */
+let weather: Weather | null = null, flood: Flood | null = null, blackout = false; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null, tune = 1; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 /** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
@@ -188,6 +191,8 @@ function buildCars(r: any) {
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
   sparks = new Particles(R.scene, 600, true); smoke = new Particles(R.scene, 360, false);
+  weather = new Weather(R.scene); weather.onFlash = () => { if (!S.reduceMotion) R.flash = 0.7; }; weather.onThunder = (d) => audio.thunder(d);
+  flood = new Flood(R.scene, 150, 236, -134, -98);
   buildRamps();
   race = new Race({
     scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
@@ -608,7 +613,12 @@ function loop(now: number) {
     if (clockT - lastLook > 1.6 && Math.abs(c.v) > 0.6) { let d = c.viewYaw + Math.PI - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * (1.2 + Math.abs(c.v) * 0.12)); S.pitch += (0.26 - S.pitch) * Math.min(1, dt * 1.5); }
   }
   const night = R.updateSky(dt, S.reduceMotion);
-  city.lampsNight(night); city.update(dt, clockT, night, player.root.position, R.camera.position); surf?.update(dt, clockT);
+  city.lampsNight(blackout ? 0 : night);
+  if (weather) {
+    weather.update(dt, R.camera.position); R.storm = weather.level; R.flash = Math.max(0, R.flash - dt * 5); audio.rain(weather.level);
+    if (!surf?.active) (R.scene.fog as THREE.FogExp2).density = 0.0062 + 0.009 * weather.level;
+  }
+  if (flood) { flood.update(dt, clockT); const c = garage?.driving; garage.grip = 1 - 0.4 * (weather?.level ?? 0); if (c && flood.inside(c.pos.x, c.pos.z)) { garage.grip = 0.45; c.v *= 1 - dt * 0.9 * Math.min(1, flood.level / 0.3); } } city.update(dt, clockT, night, player.root.position, R.camera.position); surf?.update(dt, clockT);
   field?.update(dt, player.root.position, !!garage.driving);
   updateCitizens(dt); updateCrowd(dt); updateContact(night); updateCars(dt); updateFx(dt, night);
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
@@ -770,6 +780,8 @@ export const World = {
   },
   /** A kerbside spot near (x, z) for a street event: where a person can stand. */
   streetSpot: (x: number, z: number, rmin = 25, rmax = 60) => { const k = jobs!.kerb([x, z], rmin, rmax); return { x: k.stand[0], z: k.stand[1], yaw: k.yaw }; },
+  /** City emergencies (emergency.ts). */
+  get weather() { return weather; }, get flood() { return flood; }, get blackout() { return blackout; }, set blackout(v: boolean) { blackout = v; },
   /** Story missions (missions.ts). */
   get missions() { return missions; }, act1: ACT1,
   /** Driving thrills: combo chain and nitro; touch boost. */

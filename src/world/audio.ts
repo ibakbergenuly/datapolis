@@ -35,6 +35,19 @@ export class Audio {
     this.skid.g.gain.setTargetAtTime(this.enabled ? drift * 0.12 : 0, t, 0.06); this.skid.f.frequency.setTargetAtTime(1700 + Math.sin(t * 13) * 180 + drift * 300, t, 0.03);
     this.nos!.g.gain.setTargetAtTime(this.enabled ? boost * 0.16 : 0, t, 0.1);
   }
+  private rainG: GainNode | null = null;
+  /** Rain on the city: a soft hiss of high noise, louder with the storm. */
+  rain(level: number) {
+    const c = this.ctx; if (!c) return;
+    if (!this.rainG && level > 0) { const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = this.noise; src.loop = true; f.type = 'highpass'; f.frequency.value = 2400; g.gain.value = 0; src.connect(f).connect(g).connect(this.master); src.start(); this.rainG = g; }
+    this.rainG?.gain.setTargetAtTime(this.enabled ? level * 0.09 : 0, c.currentTime, 0.5);
+  }
+  /** Thunder: a crack, then a long low rumble (distance delays and softens it). */
+  thunder(dist = 0.5) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime + dist * 1.5;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = this.noise; src.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(900 - dist * 500, t); f.frequency.exponentialRampToValueAtTime(90, t + 3.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * (1 - dist * 0.5), t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 4); src.connect(f).connect(g).connect(this.master); src.start(t); src.stop(t + 4.1);
+  }
   /** A combo cashed in: a rising arpeggio, longer for bigger chains. */
   combo(mult: number) { for (let i = 0; i < Math.min(5, mult + 1); i++) this.tone(523 * 2 ** ((i * 4) / 12), 523 * 2 ** ((i * 4) / 12), 0.12, 0.05, 'triangle', i * 0.07); }
   engine(on: boolean, speed: number, throttle: number, low = 0) {
