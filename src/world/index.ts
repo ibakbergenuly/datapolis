@@ -26,6 +26,7 @@ import { Jobs, DEPOT, marker } from './jobs';
 import { Pursuit } from './pursuit';
 import { Radio } from './radio';
 import { Thrills, Particles } from './thrills';
+import { Missions, ACT1 } from './missions';
 import { RoadGraph } from './roadgraph';
 import { SurfPark, PORTAL } from './surf';
 import { ContactShadows, Gaze } from './motion';
@@ -68,7 +69,7 @@ let vlib: VehicleLib | null = null, fleet: Fleet, citykit: CityKit | null = null
 /** Drivable vehicles. */
 let garage: Garage; let carNear = false, exiting = false, lastLook = -9, walkDist = 10, throttleIn = 0; const obstacles: Obstacle[] = [];
 let confetti: THREE.InstancedMesh, confettiP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
-let field: FieldWork | null = null; let race: Race | null = null; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null, tune = 1; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+let field: FieldWork | null = null; let race: Race | null = null; let missions: Missions | null = null, missionShot = false; let jobs: Jobs | null = null, graph: RoadGraph | null = null, frameHit = 0, pursuit: Pursuit | null = null, tune = 1; let surf: SurfPark | null = null; const upV = new THREE.Vector3(0, 1, 0), leanQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
 let beam: THREE.Mesh, objectiveId: string | null = null, beacons: THREE.InstancedMesh, rings: THREE.InstancedMesh;
 let shadowTex: THREE.Texture;
 /** Soft occlusion under everybody's feet (motion.ts); player lean into turns (radians, smoothed). */
@@ -204,6 +205,14 @@ function buildCars(r: any) {
     // the game clock: sunrise (t = 0) at 06:00, sunset (t = 0.72) at 20:00
     day: () => (R.t < 0.72 ? 6 + (R.t / 0.72) * 14 : 20 + ((R.t - 0.72) / 0.28) * 10) / 24,
   }, Math.floor(Math.random() * 1e9));
+  missions = new Missions({
+    scene: R.scene, get graph() { return roadGraph(); },
+    traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
+    src: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
+    marker: (x, z, color) => { const m = marker(color, ''); m.position.set(x, 0.02, z); m.visible = true; R.scene.add(m); return m; },
+    shot: (sh) => { if (sh) { const f = new THREE.Vector3(...sh.from), t = new THREE.Vector3(...sh.to); rig.play(() => f, () => t, 1.1, true); missionShot = true; } else if (missionShot) { missionShot = false; rig.release(0.9); } },
+    sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare() },
+  });
   pursuit = new Pursuit({
     scene: R.scene, get graph() { return roadGraph(); },
     traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
@@ -326,6 +335,7 @@ function gatherObstacles() {
   for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
   if (race?.active) for (const o of race.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
   if (pursuit) for (const o of pursuit.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
+  if (missions) for (const o of missions.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
   for (const h of [...extras, ...queue]) { const q = h.root.position; if (h.root.visible && near(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, r: 0.35, soft: true }); }
 }
 /** A new body for one of PLAYER_CHOICES (its model loaded on first use), or null if it cannot load. */
@@ -581,6 +591,7 @@ function loop(now: number) {
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
   if (!S.paused) { boostOn = thrills.update(dt, garage.driving, carData, frameHit, boostHeld()); thrillFx(dt, frameHit); }
+  if (!S.paused) missions?.update(dt, garage.driving, player.root.position, frameHit);
   if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
   for (const p of streeters) { p.h.update(dt); const k = 1 + Math.sin(clockT * 3) * 0.08; (p.m.userData.ring as THREE.Mesh).scale.set(0.45 * k, 1, 0.45 * k); }
   if (!S.paused && pursuit) {
@@ -751,14 +762,16 @@ export const World = {
   /** In-car radio (radio.ts): Q cycles the stations while driving. */
   radio, radioCycle: () => { if (!garage?.driving) return null; audio.unlock(); return radio.cycle(); },
   /** A person standing at (x, z) with a "!" over them, for a street event. Returns a function that removes them. */
-  streetPerson: (x: number, z: number, yaw: number) => {
+  streetPerson: (x: number, z: number, yaw: number, mark = true) => {
     const h = passerBy(DS.rng(Math.floor(Math.random() * 1e9))); h.root.position.set(x, 0.14, z); h.root.rotation.y = yaw; h.set('talk', 0); R.scene.add(h.root);
-    const m = marker(0xff9f43, '!'); m.position.set(x, 0.14, z); m.visible = true; (m.userData.beam as THREE.Mesh).visible = false; m.children.forEach((o) => { if ((o as THREE.Sprite).isSprite) { o.position.y = 2.7; o.scale.setScalar(0.9); } }); R.scene.add(m);
+    const m = marker(0xff9f43, '!'); m.position.set(x, 0.14, z); m.visible = mark; (m.userData.beam as THREE.Mesh).visible = false; m.children.forEach((o) => { if ((o as THREE.Sprite).isSprite) { o.position.y = 2.7; o.scale.setScalar(0.9); } }); R.scene.add(m);
     const e = { h, m }; streeters.push(e);
     return () => { h.root.removeFromParent(); m.removeFromParent(); const i = streeters.indexOf(e); if (i >= 0) streeters.splice(i, 1); };
   },
   /** A kerbside spot near (x, z) for a street event: where a person can stand. */
   streetSpot: (x: number, z: number, rmin = 25, rmax = 60) => { const k = jobs!.kerb([x, z], rmin, rmax); return { x: k.stand[0], z: k.stand[1], yaw: k.yaw }; },
+  /** Story missions (missions.ts). */
+  get missions() { return missions; }, act1: ACT1,
   /** Driving thrills: combo chain and nitro; touch boost. */
   thrills, set boostTouch(v: boolean) { S.boostTouch = v; },
   /** Stunt ramps (for the map). */

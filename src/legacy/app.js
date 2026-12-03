@@ -416,7 +416,7 @@ function updateWorldLabels() {
     const show = !hide && d < 26 && s.on; el.style.opacity = show ? String(Math.min(1, (26 - d) / 6)) : '0';
     if (show) { el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; const r = SAVE.cases[id]; el.querySelector('.st').textContent = r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : ''; }
   }
-  const n = nextCase(), mk = $('#objMarker'), sus = World.pursuit?.suspect, jt = sus ? [sus.x, sus.z] : World.jobs?.target(), ft = jt || World.fieldTarget?.();
+  const n = nextCase(), mk = $('#objMarker'), sus = World.pursuit?.suspect, mp = World.missions?.pointer?.(), jt = mp || (sus ? [sus.x, sus.z] : World.jobs?.target()), ft = jt || World.fieldTarget?.();
   if ((!n && !ft) || hide) { mk.hidden = true; return; }
   const cz = ft ? { pos: ft } : World.citizens[n.id], d = Math.hypot(p.position.x - cz.pos[0], p.position.z - cz.pos[1]);
   if (d < (ft ? 4 : 12)) { mk.hidden = true; return; }
@@ -452,6 +452,10 @@ function drawMinimap(cv) {
     if (D) { g.fillStyle = '#ff9f43'; g.fillRect(D.x - 3, D.z - 3, 6, 6); }
     (World.ramps || []).forEach((r, i) => { if ((SAVE.stunts || []).includes(i)) return; g.save(); g.translate(r.x, r.z); g.rotate(-r.yaw); g.fillStyle = '#ffc531'; g.beginPath(); g.moveTo(0, r.len + 3); g.lineTo(-3, -1); g.lineTo(3, -1); g.closePath(); g.fill(); g.restore(); });
     { const se = World.streetEv; if (se) { g.fillStyle = '#ff9f43'; g.beginPath(); g.arc(se.spot.x, se.spot.z, 4.5 + Math.sin(t * 5), 0, 7); g.fill(); } }
+    { const MS = World.missions; if (MS?.gps?.length > 1) { g.strokeStyle = '#ffc531'; g.lineWidth = 3.4; g.lineJoin = 'round'; g.beginPath(); g.moveTo(MS.gps[0][0], MS.gps[0][1]); MS.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
+      const mp = MS?.pointer(); if (mp) { g.fillStyle = MS.stage?.type === 'chase' || MS.stage?.type === 'tail' ? '#ff3344' : '#ffc531'; g.beginPath(); g.arc(mp[0], mp[1], 5 + Math.sin(t * 6), 0, 7); g.fill(); }
+      MS?.drivers?.forEach((d) => { g.fillStyle = MS.stage?.type === 'escape' ? '#111' : '#ff3344'; g.beginPath(); g.arc(d.x, d.z, 3.6, 0, 7); g.fill(); });
+      if (!MS?.m && nextMission()) { g.fillStyle = '#ffc531'; g.beginPath(); g.arc(13, -2.5, 5, 0, 7); g.fill(); } }
     const PS = World.pursuit;
     if (PS) { PS.cameras.forEach((c) => { g.fillStyle = '#ffc531'; g.fillRect(c.x - 1.6, c.z - 1.6, 3.2, 3.2); });
       if (PS.gps.length > 1) { g.strokeStyle = '#ff6f61'; g.lineWidth = 3.2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(PS.gps[0][0], PS.gps[0][1]); PS.gps.forEach((q) => g.lineTo(q[0], q[1])); g.stroke(); }
@@ -638,7 +642,7 @@ function showSurfResult(r, isBest, prev) {
 }
 
 /* ---- Wallet: cash earned from cases, races, the Surf Park, Data Cards and side jobs ---- */
-const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', combo: 'Driving combos', start: 'Starting money' };
+const CASH_SOURCES = { case: 'Cases', race: 'Grand Prix', surf: 'Surf Park', find: 'Data Cards', taxi: 'Taxi fares', courier: 'Courier runs', chase: 'Police chases', fine: 'Fines', shop: 'Shopping', invest: 'Trading (cash in and out)', street: 'Street questions', stunt: 'Stunt jumps', combo: 'Driving combos', story: 'Story missions', start: 'Starting money' };
 const fmtCash = (n) => 'D$ ' + Math.round(n).toLocaleString('en-GB');
 function wallet() { if (SAVE.cash == null) { SAVE.cash = 200; SAVE.ledger = [{ t: Date.now(), src: 'start', label: 'Welcome to Datapolis', amt: 200 }]; } return SAVE; }
 /** Money in: saved with progress, logged in the ledger, shown as a pop-up by the cash counter. */
@@ -865,12 +869,13 @@ function setupShops(coarse) {
   World.frameHooks.push(() => {
     const p = World.player; if (!p) return; const drv = World.driving;
     nearVenue = !OV.hidden || World.nearCase || World.S.talking ? null : VENUES.find((v) => (v.car ? drv && Math.abs(World.speed) < 3 && Math.hypot(p.position.x - v.x, p.position.z - v.z) < 7 : !drv && Math.hypot(p.position.x - v.x, p.position.z - v.z) < 2.6)) || null;
+    if (nearMission) { pr.hidden = false; $('#venueWho').textContent = `Mission ${nearMission.no}: ${nearMission.title}`; $('#venueWhat').textContent = 'Act 1 · The Leak · talk to Hale'; if (coarse) { const b = $('#venueBtn'); b.hidden = false; b.textContent = 'Start'; } return; }
     const st = !nearVenue && OV.hidden && !World.nearCase ? World.streetNear : null;
     if (st) { pr.hidden = false; $('#venueWho').textContent = `Talk to the ${st.q.who.toLowerCase()}`; $('#venueWhat').textContent = st.q.title; if (coarse) { const b = $('#venueBtn'); b.hidden = false; b.textContent = 'Talk'; } return; }
     pr.hidden = !nearVenue; if (nearVenue) { $('#venueWho').textContent = nearVenue.name; $('#venueWhat').textContent = nearVenue.id === 'home' && SAVE.shop.home ? 'Your apartment · sleep until morning' : nearVenue.what; }
     if (coarse) { const b = $('#venueBtn'); b.hidden = !nearVenue; if (nearVenue) b.textContent = nearVenue.car ? 'Tune' : 'Enter'; }
   });
-  $('#venueBtn').onclick = () => (nearVenue ? openVenue() : World.streetAsk?.());
+  $('#venueBtn').onclick = () => (nearMission ? World.missionStart() : nearVenue ? openVenue() : World.streetAsk?.());
   setupMarket();
 }
 function openVenue() { const v = nearVenue; if (!v) return; ({ tune: showTuning, clothes: showOutfits, home: showHome, trade: showTrading })[v.id](); }
@@ -1066,6 +1071,119 @@ function setupThrills(coarse) {
   bb.addEventListener('pointerdown', hold(true)); bb.addEventListener('pointerup', hold(false)); bb.addEventListener('pointercancel', hold(false)); bb.addEventListener('pointerleave', hold(false));
 }
 
+/* ---- Story missions (v0.27): Act 1, "The Leak" (src/world/missions.ts) ---- */
+const VOICES = { 'Deputy Director Hale': { pitch: 0.75, rate: 0.95 }, Null: { pitch: 0.5, rate: 0.85 }, You: { pitch: 1.05, rate: 1.02 } };
+let nearMission = null;
+function nextMission() { const done = SAVE.story?.done || []; return World.act1.find((m) => !done.includes(m.id)) || null; }
+function setupMissions(coarse) {
+  const M = World.missions; if (!M) return;
+  SAVE.story = SAVE.story || { done: [], sharp: 0 };
+  const giver = World.addMarker(13, -2.5, 0xffc531, 'M', true);
+  // Deputy Director Hale waits by the Bureau's doors while there is work to hand out
+  let hale = null; const haleOn = (on) => { if (on && !hale) hale = World.streetPerson(15.5, -4.2, 0, false); if (!on && hale) { hale(); hale = null; } };
+  const hud = $('#missionHud'), dlg = $('#dialog');
+  M.onStage = (s, m) => {
+    if (s.type === 'talk') talk(s.lines, () => M.advance());
+    if (s.type === 'puzzle') PUZZLES[s.id](() => M.advance());
+    if (s.type === 'tail' || s.type === 'escape' || s.type === 'chase' || s.type === 'goto') toast(s.text);
+  };
+  M.onDone = (m) => {
+    SAVE.story.done = [...new Set([...SAVE.story.done, m.id])]; persist(); pay(m.pay, 'story', `Mission ${m.no}: ${m.title}`);
+    const nx = nextMission();
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, `MISSION ${m.no} · COMPLETE`), h('h1', {}, m.title), h('p', {}, `Paid ${fmtCash(m.pay)}.`),
+      h('p', { class: 'sub' }, nx ? `Next: Mission ${nx.no}, “${nx.title}”. Hale is waiting at the Bureau (the yellow M).` : 'That is the end of Act 1. The city sleeps a little easier. For now.'),
+      h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeOverlay }, 'Continue')));
+    setTimeout(() => openOverlay(box, true), 600);
+  };
+  M.onFail = (m, why) => {
+    dlg.hidden = true; speechSynthesis?.cancel?.();
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, `MISSION ${m.no} · FAILED`), h('h1', {}, why),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Later'), h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); M.start(m); } }, 'Try again')));
+    setTimeout(() => openOverlay(box, true), 400);
+  };
+  World.frameHooks.push(() => {
+    const p = World.player; if (!p) return; const nx = nextMission(), active = !!M.m;
+    giver.visible = !!nx && !active; haleOn(!!nx && (!active || M.m?.id !== 'm3' || M.i < 1));
+    nearMission = !active && nx && OV.hidden && Math.hypot(p.position.x - 13, p.position.z + 2.5) < (World.driving ? 7 : 3) && (!World.driving || Math.abs(World.speed) < 3) ? nx : null;
+    hud.hidden = !active || !OV.hidden || !dlg.hidden || M.waiting;
+    if (!hud.hidden) {
+      const s = M.stage, m = M.m; $('#misK').textContent = `Mission ${m.no} · ${m.title}`; $('#misT').textContent = M.text;
+      let sub = '', bar = -1, cls = '';
+      if (M.limit) sub = `${fmtClock(Math.max(0, M.limit - M.t))} left`;
+      if (s.type === 'goto' && M.gps.length) sub = (sub ? sub + ' · ' : '') + fmtM(M.target ? Math.hypot(p.position.x - M.target[0], p.position.z - M.target[1]) : 0);
+      if (s.type === 'tail') { sub = `${Math.round(M.gap)} m · ${fmtClock(Math.max(0, s.dur - M.t))} to go`; bar = Math.min(1, M.gap / s.far); cls = M.gap < s.near ? 'hot' : M.gap > s.far ? 'far' : 'ok'; if (M.spotted > 0.3) sub = 'Too close: they’re looking in the mirror!'; if (M.lost > 0.3) sub = 'Falling behind!'; }
+      if (s.type === 'escape') { sub = `${fmtClock(Math.max(0, s.limit - M.t))} left · car damage ${Math.round(M.damage)}%`; bar = M.damage / 100; cls = 'dmg'; if (M.lost > 0.5) sub = `Lost them? ${Math.ceil(12 - M.lost)} s…`; }
+      if (s.type === 'chase') { sub = M.gap > 45 ? `${fmtM(M.gap)} ahead` : M.meter > 0 ? 'Boxing them in' : `${Math.round(M.gap)} m: get closer`; bar = M.meter; cls = 'box'; }
+      $('#misS').textContent = sub; const b = $('#misBar'); b.parentElement.hidden = bar < 0; b.style.width = Math.max(0, bar) * 100 + '%'; b.className = cls;
+    }
+  });
+  World.missionStart = () => { const m = nearMission; if (!m) return; if (World.jobs?.mode !== 'off') World.jobs.stop(''); World.pursuit?.stopAll('');
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, `ACT 1 · THE LEAK · MISSION ${m.no} OF ${World.act1.length}`), h('h1', {}, m.title), h('p', {}, m.blurb), h('p', { class: 'sub' }, `Pays ${fmtCash(m.pay)}.`),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Not now'), h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); M.start(m); } }, 'Start mission')));
+    openOverlay(box, true); };
+}
+/** Dialogue: one line at a time at the bottom of the screen, voiced by the browser when sound is on. Click, E, Space or Enter for the next line. */
+function talk(lines, done) {
+  const dlg = $('#dialog'); let i = 0;
+  const say = () => {
+    if (i >= lines.length) { dlg.hidden = true; document.removeEventListener('keydown', key, true); dlg.onclick = null; done(); return; }
+    const L = lines[i]; $('#dlgWho').textContent = L.who; $('#dlgText').textContent = L.text; dlg.hidden = false;
+    if (SAVE.settings.sound !== false && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(L.text), v = VOICES[L.who] || (/Ines/.test(L.who) ? { pitch: 1.25, rate: 1.05 } : { pitch: 1, rate: 1 }); u.pitch = v.pitch; u.rate = v.rate; const en = speechSynthesis.getVoices().find((x) => /en[-_]GB/i.test(x.lang)); if (en) u.voice = en; speechSynthesis.speak(u); }
+  };
+  const nextLine = () => { i++; say(); };
+  const key = (e) => { if (!OV.hidden) return; if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) nextLine(); } };
+  document.addEventListener('keydown', key, true); dlg.onclick = nextLine; say();
+}
+const PUZZLES = {
+  /** Which hour's logins are unusual? Judge each hour against its own normal level, not against the busiest hour. */
+  logins(done) {
+    const normal = Array.from({ length: 24 }, (_, hr) => Math.round(4 + 46 * Math.exp(-((hr - 13) ** 2) / 18))), odd = 3;
+    const pois = (m) => { let L = Math.exp(-m), k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; };
+    const today = normal.map((m, hr) => (hr === odd ? m * 9 + 4 : Math.max(0, Math.round(m + (Math.random() - 0.5) * 2 * Math.sqrt(m) * 0.8))));
+    void pois; const peak = today.indexOf(Math.max(...today.filter((_, i) => i !== odd)));
+    const opts = [...new Set([odd, peak, 8, 20])].slice(0, 4).sort((a, b) => a - b);
+    const cv = h('canvas', { width: 880, height: 300, style: 'width:100%;height:auto;border-radius:10px;background:#141c28' }), g = cv.getContext('2d'), mx = Math.max(...today, ...normal) * 1.1;
+    g.font = '13px system-ui'; g.fillStyle = '#8b97a8'; for (let hr = 0; hr < 24; hr += 3) g.fillText(String(hr).padStart(2, '0') + ':00', 30 + hr * 35, 292);
+    today.forEach((v, hr) => { const x = 30 + hr * 35, y = 270 - (v / mx) * 250; g.fillStyle = '#62b2f5'; g.fillRect(x, y, 26, 270 - y); });
+    g.strokeStyle = '#ffc531'; g.lineWidth = 3; g.beginPath(); normal.forEach((v, hr) => { const x = 43 + hr * 35, y = 270 - (v / mx) * 250; hr ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    const out = h('div', {});
+    const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'DATA CENTRE · SERVER LOGINS'), h('h1', {}, 'Which hour is out of line?'), cv,
+      h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#62b2f5' }), 'logins yesterday, by hour'), h('span', {}, h('i', { style: 'background:#ffc531' }), 'the usual number at that hour (4-week average)')),
+      out);
+    out.append(h('div', { class: 'choices' }, opts.map((hr) => h('button', { class: 'btn', type: 'button', onclick: () => {
+      const ok = hr === odd; if (ok) { SAVE.story.sharp = (SAVE.story.sharp || 0) + 1; persist(); }
+      const z = (today[odd] - normal[odd]) / Math.sqrt(normal[odd]);
+      out.replaceChildren(h('div', { class: 'eyebrow' }, ok ? 'Spot on' : `Not that one: it was ${String(odd).padStart(2, '0')}:00`),
+        note('', `Judge each hour against its own normal, not against the busiest hour. ${String(peak).padStart(2, '0')}:00 has the most logins, but that hour is always busy. At 03:00 there were ${today[odd]} logins where ${normal[odd]} is usual. For counts like these the natural spread is about √${normal[odd]} ≈ ${Math.sqrt(normal[odd]).toFixed(1)}, so that is z ≈ ${z.toFixed(0)} standard deviations out. The badge on all of them: B-0417.`),
+        h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); done(); } }, 'Continue')));
+    } }, `${String(hr).padStart(2, '0')}:00`))));
+    openOverlay(m, true);
+  },
+  /** Trilateration: three receivers, three noisy distances; click where the transmitter must be. The best answer is
+   *  the least-squares point (minimising the squared misfit of all three distances), found by Gauss–Newton. */
+  trilat(done) {
+    const T = World.act1[2] ? [-237.6, -88] : [0, 0], R = [[-300, -45], [-175, -60], [-262, -172]];
+    const d = R.map((r) => Math.hypot(r[0] - T[0], r[1] - T[1]) * (1 + (Math.random() - 0.5) * 0.08));
+    let e = [-240, -80]; for (let it = 0; it < 30; it++) { let a = 0, b = 0, c = 0, gx = 0, gy = 0; R.forEach((r, k) => { const dx = e[0] - r[0], dy = e[1] - r[1], n = Math.hypot(dx, dy) || 1, res = n - d[k], jx = dx / n, jy = dy / n; a += jx * jx; b += jx * jy; c += jy * jy; gx += jx * res; gy += jy * res; }); const det = a * c - b * b; if (Math.abs(det) < 1e-9) break; e = [e[0] - (c * gx - b * gy) / det, e[1] - (a * gy - b * gx) / det]; }
+    const W = 880, H = 440, x0 = -345, z0 = -225, sc = 2.2, P = (x, z) => [(x - x0) * sc, (z - z0) * sc], U = (px, py) => [px / sc + x0, py / sc + z0];
+    const cv = h('canvas', { width: W, height: H, style: 'width:100%;height:auto;border-radius:10px;background:#141c28;cursor:crosshair' }), g = cv.getContext('2d');
+    const draw = (click) => {
+      g.clearRect(0, 0, W, H); g.strokeStyle = '#2c3a4f'; g.lineWidth = ROAD_W * sc; ROADS_H.forEach((r) => { g.beginPath(); g.moveTo(...P(r.x0, r.z)); g.lineTo(...P(r.x1, r.z)); g.stroke(); }); ROADS_V.forEach((r) => { g.beginPath(); g.moveTo(...P(r.x, r.z0)); g.lineTo(...P(r.x, r.z1)); g.stroke(); });
+      R.forEach((r, k) => { const [x, y] = P(...r); g.strokeStyle = 'rgba(98,178,245,.55)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, d[k] * sc, 0, 7); g.stroke(); g.fillStyle = '#62b2f5'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.fillStyle = '#e8eef6'; g.font = '600 14px system-ui'; g.fillText(`${'ABC'[k]}: ${Math.round(d[k])} m`, x + 12, y - 10); });
+      if (click) { const [x, y] = P(...click); g.fillStyle = '#ffc531'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); const [ex, ey] = P(...e); g.strokeStyle = '#3fd69a'; g.lineWidth = 3; g.beginPath(); g.arc(ex, ey, 10, 0, 7); g.stroke(); }
+    };
+    draw(null); const out = h('div', { class: 'sub' }, 'Click where you think the transmitter is.');
+    cv.onclick = (ev) => {
+      if (cv.dataset.done) return; cv.dataset.done = '1'; const r = cv.getBoundingClientRect(), click = U(((ev.clientX - r.left) / r.width) * W, ((ev.clientY - r.top) / r.height) * H); draw(click);
+      const err = Math.hypot(click[0] - e[0], click[1] - e[1]), ok = err < 30; if (ok) { SAVE.story.sharp = (SAVE.story.sharp || 0) + 1; persist(); }
+      out.replaceChildren(h('div', { class: 'eyebrow' }, ok ? `Within ${Math.round(err)} m of the best estimate` : `${Math.round(err)} m from the best estimate`),
+        note('', 'Each distance puts the transmitter somewhere on a circle. With perfect measurements the three circles meet at one point; real signal strengths are noisy, so they almost never do. The best guess is the point that fits all three distances as well as possible: the least-squares point (green), which minimises the sum of squared differences between its distances and the measured ones. It is found by Gauss–Newton steps, the same idea behind GPS. Null is just east of it, on the road through Old Town.'),
+        h('div', { class: 'controls' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: () => { closeOverlay(); done(); } }, 'Go there')));
+    };
+    openOverlay(h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'RADIO RECEIVERS · LAST UPLOAD'), h('h1', {}, 'Where are the circles crossing?'), cv, out), true);
+  },
+};
+
 /* ---- Doors ---- */
 let doorBusy = false;
 async function goThroughDoor() {
@@ -1132,20 +1250,21 @@ async function boot() {
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
     else if (e.code === 'KeyE' && !e.repeat && World.nearPortal) enterSurf();
+    else if (e.code === 'KeyE' && !e.repeat && nearMission) World.missionStart();
     else if (e.code === 'KeyE' && !e.repeat && nearVenue) openVenue();
     else if (e.code === 'KeyE' && !e.repeat && World.streetNear) World.streetAsk();
     if (e.code === 'KeyQ' && !e.repeat && World.driving) World.showRadio?.();
     if (World.surf?.active && !e.repeat) { if (e.code === 'KeyR') World.surfRespawn(); if (e.code === 'KeyT') World.surfRestart(); if (e.code === 'KeyX') leaveSurf(); if (e.code === 'KeyL') { SAVE.surf.lens = !SAVE.surf.lens; persist(); } if (e.code === 'KeyG') { World.surf.assist = !World.surf.assist; toast(World.surf.assist ? 'Assist on: the camera aims for you' : 'Assist off: aim with the mouse (or ← →)'); } }
     if (e.code === 'KeyF' && !e.repeat && !World.S.talking) World.toggleCar?.();
     if (e.code === 'KeyR' && !e.repeat && World.driving && (World.raceCanStart || World.race?.active)) World.raceStart();
-    if (e.code === 'KeyT' && !e.repeat && World.driving && !World.surf?.active) { if (World.carKind === 'police') World.patrolToggle(); else World.jobToggle(); }
+    if (e.code === 'KeyT' && !e.repeat && World.driving && !World.surf?.active && !World.missions?.m) { if (World.carKind === 'police') World.patrolToggle(); else World.jobToggle(); }
     if (/^Digit[123]$/.test(e.code) && World.jobs?.mode === 'taxi') World.jobChoose(+e.code.slice(5) - 1);
     if (e.code === 'KeyM') showMap(); if (e.code === 'KeyJ') showJournal();
   });
   const mm = $('#minimap'); let acc = 0, keysT = 0; World.frameHooks.push((dt) => { acc += dt; keysT += dt; if (keysT > 40) $('#keys').classList.add('fade'); updateWorldLabels(); if (acc > 0.1) { acc = 0; drawMinimap(mm); updateObjective(); if (World.S.perf) { const i = World.info(); $('#perf').hidden = false; $('#perf').textContent = `${i.fps} fps · cpu ${i.cpuMs} ms\n${i.calls} draw calls · ${(i.tris / 1000).toFixed(0)}k tris\n${i.geometries} geos · ${i.textures} tex · ${i.programs} shaders\nquality ${i.quality} · crowd ${i.crowd}`; } else $('#perf').hidden = true; } });
   SAVE.finds = SAVE.finds || []; World.setCollected?.(SAVE.finds);
   const hoodSeen = {}; World.listeners.area?.push((hd) => { if (hd && Date.now() - (hoodSeen[hd.id] || 0) > 90000) { hoodSeen[hd.id] = Date.now(); notify({ kicker: 'Now entering', title: hd.name, icon: '⌂', kind: 'travel' }); } });
-  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); setupThrills(coarse); $('#cash').onclick = showWallet;
+  setupRace(coarse); setupSurf(coarse); setupJobs(coarse); setupPursuit(coarse); setupShops(coarse); setupStreet(); setupStunts(); setupRadio(); setupThrills(coarse); setupMissions(coarse); $('#cash').onclick = showWallet;
   World.listeners.collect?.push((id) => { if (!SAVE.finds.includes(id)) { SAVE.finds.push(id); persist(); updateHUD(); pay(50, 'find', 'Data Card found'); const f = FINDS[id]; notify({ kicker: `Data Card ${SAVE.finds.length}/12 · ${f.year}`, title: f.title, icon: '◆', kind: 'find' }); } });
   const snd = SAVE.settings.sound !== false; World.audio?.setEnabled(snd, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(snd));
   $('#btnSound').onclick = () => { const on = $('#btnSound').getAttribute('aria-pressed') !== 'true'; SAVE.settings.sound = on; persist(); World.audio?.unlock(); World.audio?.setEnabled(on, SAVE.settings.volume ?? 0.7); $('#btnSound').setAttribute('aria-pressed', String(on)); };
