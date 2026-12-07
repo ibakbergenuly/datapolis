@@ -65,7 +65,7 @@ export async function loadCharacter(base: string, name: string, people: PeopleLi
 /** Whether characters/<name> is deployed (as .glb.js or .glb): the Mixamo character files are not in every build. */
 export async function hasCharacter(base: string, name: string): Promise<boolean> {
   for (const ext of ['glb.js', 'glb']) {
-    try { const res = await fetch(new URL(`characters/${name}.${ext}`, base).href, { method: 'HEAD' }); if (res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')) return true; } catch { /* offline or blocked */ }
+    try { const res = await fetch(new URL(`characters/${name}.${ext}`, base).href, { method: 'HEAD' }); if (res.status === 405 || res.status === 501) return true; /* host refuses HEAD: let loadCharacter try */ if (res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')) return true; } catch { /* offline or blocked */ }
   }
   return false;
 }

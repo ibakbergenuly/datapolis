@@ -30986,7 +30986,7 @@ async function lb(e, t, n) {
 async function ub(e, t) {
 	for (let n of ["glb.js", "glb"]) try {
 		let r = await fetch(new URL(`characters/${t}.${n}`, e).href, { method: "HEAD" });
-		if (r.ok && !(r.headers.get("content-type") ?? "").includes("text/html")) return !0;
+		if (r.status === 405 || r.status === 501 || r.ok && !(r.headers.get("content-type") ?? "").includes("text/html")) return !0;
 	} catch {}
 	return !1;
 }
