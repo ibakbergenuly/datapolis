@@ -15,7 +15,7 @@ import { loadCityKit, type CityKit } from './citykit';
 import { loadNature, type NatureKit } from './nature';
 import { loadTexKit, type TexKit } from './kits';
 import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
-import { loadCitizens, loadCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
+import { loadCitizens, loadCharacter, hasCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib, type Ramp, type Landing } from './vehicle';
 import { mergeParts, M } from './geom';
@@ -360,6 +360,13 @@ async function portrait(id: string, w = 240, h = 300): Promise<string> {
   const sc = new THREE.Scene(); sc.environment = R.scene.environment; sc.add(new THREE.HemisphereLight(0xeef4ff, 0x5a6270, 2.4)); const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(1.5, 3, 3); sc.add(key, b.root);
   const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 50); cam.position.set(0.55, 1.15, 4.6); cam.lookAt(0, 0.92, 0);
   r.render(sc, cam); const url = r.domElement.toDataURL('image/webp', 0.86); r.dispose(); return url;
+}
+const deployed = new Map<string, Promise<boolean>>();
+/** Whether a PLAYER_CHOICES character can load in this build, so the picker can hide the rest. */
+function characterAvailable(id: string): Promise<boolean> {
+  const choice = PLAYER_CHOICES.find((c) => c.id === id); if (!choice) return Promise.resolve(false);
+  if (!choice.model || citizenLib?.[choice.model]) return Promise.resolve(true);
+  let ok = deployed.get(choice.model); if (!ok) deployed.set(choice.model, ok = hasCharacter(document.baseURI, choice.model)); return ok;
 }
 /** Swap the player's body for a chosen character (PLAYER_CHOICES). */
 async function setPlayerCharacter(id: string): Promise<boolean> {
@@ -823,7 +830,7 @@ export const World = {
   /** The Bureau office: is the player inside, is a door in reach ('enter' | 'exit'), and go through it. */
   get indoors() { return indoors; }, get nearDoor() { return nearDoor; }, useDoor,
   /** Characters the player can choose, the current choice, and the swap. */
-  playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, portrait,
+  playerChoices: PLAYER_CHOICES, get playerCharacter() { return playerChoice; }, setPlayerCharacter, characterAvailable, portrait,
   /** Debug: the vehicle meshes. */
   get fleet() { return fleet; },
   /** Debug: where the bench sitters are. */
