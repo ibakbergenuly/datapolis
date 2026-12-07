@@ -116,9 +116,11 @@ function showCharacterPicker(first = false) {
     const b = h('button', { class: 'pick-card', type: 'button', 'aria-pressed': String(c.id === pick), 'data-id': c.id },
       h('img', { src: new URL(`portraits/${c.id}.webp`, document.baseURI).href, alt: '', width: 120, height: 150, loading: 'lazy' }),
       h('span', { class: 'pick-name' }, c.name), h('span', { class: 'pick-job' }, c.job));
-    b.onclick = () => { pick = c.id; cards.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === pick))); label(); };
+    b.onclick = () => { pick = c.id; press(); label(); };
     return b;
   });
+  const press = () => cards.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === pick)));
+  choices.forEach((c, i) => World.characterAvailable?.(c.id).then((ok) => { if (ok) return; cards[i].style.display = 'none'; if (pick === c.id) { pick = 'analyst'; press(); label(); } }));
   label();
   const note = h('p', { class: 'sub', id: 'pickNote' }, 'Your character is how you look in the city. Professions will shape your story in a later update.');
   go.onclick = async () => {

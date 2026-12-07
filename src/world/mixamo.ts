@@ -62,6 +62,13 @@ export async function loadCharacter(base: string, name: string, people: PeopleLi
   const lib = await modelsFrom(await fetchGlb(base, `characters/${name}`), people), m = Object.values(lib)[0];
   if (!m) throw new Error(`characters/${name}.glb has no character`); return m;
 }
+/** Whether characters/<name> is deployed (as .glb.js or .glb): the Mixamo character files are not in every build. */
+export async function hasCharacter(base: string, name: string): Promise<boolean> {
+  for (const ext of ['glb.js', 'glb']) {
+    try { const res = await fetch(new URL(`characters/${name}.${ext}`, base).href, { method: 'HEAD' }); if (res.status === 405 || res.status === 501) return true; /* host refuses HEAD: let loadCharacter try */ if (res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')) return true; } catch { /* offline or blocked */ }
+  }
+  return false;
+}
 async function modelsFrom(buf: ArrayBuffer, people: PeopleLib): Promise<CitizenLib> {
   if (!people.ual) throw new Error('people.glb has no animation library');
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '');
