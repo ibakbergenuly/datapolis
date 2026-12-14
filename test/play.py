@@ -31,8 +31,18 @@ async def main():
     print('info', await pg.evaluate('__dp.World.info()'))
     ev=pg.evaluate
     async def nxt(): await pg.click('#nextStep'); await pg.wait_for_timeout(150)
-    async def answer_prediction(i=0):
+    async def answer_prediction(i=0, check_locked=False):
       await pg.wait_for_selector(f'#teach-answer-{i}', timeout=90000)
+      if check_locked:
+        for key in ['Escape', 'KeyM', 'KeyJ']:
+          await pg.keyboard.press(key); await pg.wait_for_timeout(100)
+          assert await pg.is_visible('[data-teach]'), f'{key} dismissed the prediction modal'
+        await pg.evaluate("document.querySelector('#btnMap').click()")
+        assert await pg.is_visible('[data-teach]'), 'showMap replaced the prediction modal'
+        await pg.evaluate("document.querySelector('#btnJournal').click()")
+        assert await pg.is_visible('[data-teach]'), 'showJournal replaced the prediction modal'
+        await pg.locator('#overlay').click(position={'x': 2, 'y': 2})
+        assert await pg.is_visible('[data-teach]'), 'backdrop click dismissed the prediction modal'
       await pg.click(f'#teach-answer-{i}')
       prediction_answers.append(i)
     # the dossier slides in with a CSS animation; on a slow renderer it is still moving when we read plot positions
@@ -103,7 +113,7 @@ async def main():
     xy=await ev("""(()=>{const s=__dp.RUN().st; const c=document.querySelector('#caseMain canvas.plot'); const r=c.getBoundingClientRect(); const ys=s.train.map(p=>p[1]); const y0=Math.min(...ys)-200,y1=Math.max(...ys)+300; const pt=s.train[s.oi]; const X=r.left+54+(pt[0]/3.1)*(r.width-68); const Y=r.top+250-38-((pt[1]-y0)/(y1-y0))*(250-50); return [X,Y]})()""")
     await pg.mouse.click(xy[0], xy[1]); await pg.wait_for_timeout(100); await pg.screenshot(path=OUT+'/10-rent-typo.png'); await nxt()
     await pg.click('#lockEye'); await nxt()
-    await pg.click('#gdRun'); await answer_prediction(); await pg.wait_for_timeout(2500); await pg.screenshot(path=OUT+'/11-rent-diverge.png')
+    await pg.click('#gdRun'); await answer_prediction(check_locked=True); await pg.wait_for_timeout(2500); await pg.screenshot(path=OUT+'/11-rent-diverge.png')
     await setrange('#lrSlider', -0.8); await pg.click('#gdReset'); await pg.click('#gdRun'); await answer_prediction(); await pg.wait_for_timeout(7000); await pg.screenshot(path=OUT+'/12-rent-gd.png')
     print('gd ready', await ev("!document.querySelector('#nextStep').disabled")); await nxt()
     await setrange('#degSlider', 1); await pg.click('#lockPoly'); await answer_prediction(); await pg.screenshot(path=OUT+'/13-rent-poly.png'); await nxt()
@@ -112,6 +122,11 @@ async def main():
     await ev("__dp.openCase('camera')"); await pg.wait_for_timeout(200); await pg.screenshot(path=OUT+'/14-pass.png'); await pg.click('#passContinue'); await pg.wait_for_timeout(200); await concept()
     await pg.click('#opt-why-0'); await nxt(); await pg.click('#opt-metric-0'); await nxt(); await setrange('#thrSlider', 0.5); await pg.screenshot(path=OUT+'/15-cam-thr.png'); await pg.click('#lockThr'); await answer_prediction(); await nxt()
     await pg.click('#opt-curves-0'); await pg.click('#opt-leak-0'); await nxt(); await decide(1); await finish('camera')
+    if os.environ.get('DP_STOP_AFTER_CAMERA') == '1':
+      assert len(prediction_answers) == 4, f'expected 4 prediction modals, answered {len(prediction_answers)}'
+      print('prediction modals answered', len(prediction_answers))
+      await b.close()
+      return
     # DOCKS
     await ev("__dp.openCase('docks')"); await concept(); await pg.click('#opt-frame-0'); await nxt(); await setrange('#epsSlider', 0.06); await pg.screenshot(path=OUT+'/16-docks-db.png'); await pg.click('#dropNoise'); await nxt()
     K=await ev("__dp.RUN().st.K")

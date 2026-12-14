@@ -94,8 +94,9 @@ function drawMap(cv, opts = {}) {
 
 /* ---- Overlay plumbing ---- */
 const OV = $('#overlay');
-function openOverlay(node, center = false) { OV.replaceChildren(node); OV.className = center ? 'center' : ''; OV.hidden = false; World.S.paused = true; World.S.keys = {}; }
-function closeOverlay() { OV.hidden = true; OV.replaceChildren(); World.S.paused = false; if (World.S.talking) World.endTalk?.(); $('#scene').focus(); }
+function predictionModalOpen() { return !!OV.querySelector('[data-teach]'); }
+function openOverlay(node, center = false) { if (predictionModalOpen()) return; OV.replaceChildren(node); OV.className = center ? 'center' : ''; OV.hidden = false; World.S.paused = true; World.S.keys = {}; }
+function closeOverlay() { if (predictionModalOpen()) return; OV.hidden = true; OV.replaceChildren(); World.S.paused = false; if (World.S.talking) World.endTalk?.(); $('#scene').focus(); }
 function presentPrediction(prediction) {
   const current = OV.firstChild;
   const choices = prediction.options.map((text, i) => h('button', { class: 'opt', type: 'button', id: `teach-answer-${i}` }, h('span', {}, text)));
@@ -103,6 +104,7 @@ function presentPrediction(prediction) {
     h('div', { class: 'case-no' }, 'MAKE A CALL'), h('h1', {}, 'Predict this run'), h('p', { class: 'lede' }, prediction.question),
     h('div', { class: 'opts', role: 'group', 'aria-label': 'Prediction' }, choices),
     h('p', { class: 'sub' }, 'Commit before you see the result. Wrong calls never cost stars.'));
+  modal.dataset.teach = 'prediction';
   return new Promise((resolve) => {
     choices.forEach((button, i) => {
       button.onclick = () => {
@@ -368,6 +370,7 @@ const districtHealth = (id) => { const c = SAVE.cases[distById(id).caseId]; retu
 
 /* ---- Map modal ---- */
 function showMap() {
+  if (predictionModalOpen()) return;
   const cv = h('canvas', { id: 'bigmap', width: 1100, height: 1000, 'aria-label': 'City map. Click a visited district to fast-travel.' });
   const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'CITY MAP'), h('h1', {}, 'Datapolis'), cv, h('div', { class: 'controls' }, h('span', { class: 'sub' }, 'Districts you have walked into become fast-travel stations.'), h('span', { style: 'flex:1' }), h('button', { class: 'btn', type: 'button', onclick: closeOverlay }, 'Close')));
   openOverlay(m, true); const inv = drawMap(cv, { big: true });
@@ -376,6 +379,7 @@ function showMap() {
 
 /* ---- Journal ---- */
 function showJournal(tab = 'skills') {
+  if (predictionModalOpen()) return;
   const tabs = [['skills', 'Skill tree'], ['codex', 'Codex'], ['finds', 'Data Cards'], ['daily', 'Daily case'], ['pass', 'Analyst Pass'], ['settings', 'Settings']];
   const body = h('div', { style: 'display:grid;gap:12px' });
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), id: 'tab-' + k, onclick: () => showJournal(k) }, l)));
@@ -1361,7 +1365,7 @@ async function boot() {
   $('#btnMap').onclick = showMap; $('#btnJournal').onclick = () => showJournal(); $('#minimap').onclick = showMap;
   addEventListener('keydown', (e) => {
     if (e.target.matches && e.target.matches('input, textarea, select')) return;
-    if (!OV.hidden) { if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
+    if (!OV.hidden) { if (predictionModalOpen()) return; if (e.code === 'Escape') { if (RUN) { const f = OV.querySelector('footer'); f ? confirmLeave(f) : closeOverlay(); } else closeOverlay(); } return; }
     if (e.code === 'KeyE' && World.field && World.field.near >= 0) World.fieldInteract();
     else if (e.code === 'KeyE' && World.nearCase && !World.S.talking) talkTo(World.nearCase.id);
     else if (e.code === 'KeyE' && !e.repeat && World.nearDoor && !World.S.talking && OV.hidden) goThroughDoor();
