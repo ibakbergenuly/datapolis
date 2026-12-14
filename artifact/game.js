@@ -36582,10 +36582,106 @@ function Mw(e, { key: t, label: n, prompt: r, options: i, weight: a = 1, onPick:
 	});
 	return c.append(...l), s.append(c), s;
 }
+var Nw = 1e6, Pw = .8, Fw = (e) => `£${Math.round(e).toLocaleString("en-GB")}`;
+function Iw({ xs: e, ys: t, lr: n, a: r, b: i, steps: a = 200 }) {
+	let o = I.ols(e, t), s = Math.sqrt(I.mse(o.a, o.b, e, t)), c = [], l = 0;
+	for (let o = 0; o < a; o++) {
+		[r, i] = I.gdStep(r, i, e, t, n);
+		let a = Math.sqrt(I.mse(r, i, e, t));
+		if (c.push({
+			a: r,
+			b: i,
+			rmse: a
+		}), !Number.isFinite(a) || a > 1e6) {
+			l = o + 1;
+			break;
+		}
+	}
+	return {
+		a: r,
+		b: i,
+		bestRmse: s,
+		divergedAt: l,
+		history: c,
+		rmse: c.at(-1)?.rmse ?? Math.sqrt(I.mse(r, i, e, t))
+	};
+}
+var Lw = (e) => (e < 0 ? "−£" : "£") + Math.abs(Math.round(e)).toLocaleString("en-GB");
+function Rw(e) {
+	return e.divergedAt ? 2 : e.rmse < e.bestRmse * 1.005 ? 0 : 1;
+}
+function zw({ xs: e, ys: t, lr: n, startA: r, startB: i }) {
+	let a = Iw({
+		xs: e,
+		ys: t,
+		lr: n,
+		a: r,
+		b: i,
+		steps: 200
+	});
+	return {
+		answer: Rw(a),
+		explanation: a.divergedAt ? `The error crossed £${Nw.toLocaleString("en-GB")} at step ${a.divergedAt}; repeated updates made the fit worse.` : `After ${a.history.length} steps, the error was £${a.rmse.toFixed(2)} against £${a.bestRmse.toFixed(2)} for the best-fit line. The widget calls it converged only when the error is under 0.5% above that line.`,
+		options: [
+			"Reaches the best-fit line (error within 0.5% of it)",
+			"Ends short of the best-fit line without blowing up",
+			"Blows up: the error passes £1,000,000"
+		],
+		result: a,
+		question: `With learning rate ${n.toFixed(3)}, starting at a = ${Lw(r)} and b = ${Lw(i)} per km, what happens after 200 gradient steps?`
+	};
+}
+function Bw(e, t) {
+	return e < t * 1.05 ? 0 : 1;
+}
+function Vw({ xs: e, ys: t, vx: n, vy: r, tx: i, ty: a, degree: o, lambda: s, lambdas: c }) {
+	let l = I.polyRidge(e, t, o, s), u = I.rmse(l.f, n, r), d = I.rmse(l.f, i, a), f = Infinity;
+	for (let n = 1; n <= 10; n++) for (let r of c) f = Math.min(f, I.rmse(I.polyRidge(e, t, n, r).f, i, a));
+	let p = Bw(d, f), m = ["Within 5% of the best possible choice", "More than 5% worse"], h = d / f;
+	return {
+		answer: p,
+		explanation: `On the 300 held-out listings, this model's RMSE was £${d.toFixed(2)}; the best choice was £${f.toFixed(2)} (${h.toFixed(4)}×). The widget's cutoff is 1.05× the best RMSE.`,
+		options: m,
+		testRmse: d,
+		bestTestRmse: f,
+		validationRmse: u,
+		question: `Degree ${o}, ridge penalty ${s === 0 ? "none" : s}, validation RMSE ${Fw(u)}. On the 300 listings this model has not seen:`
+	};
+}
+function Hw(e, t) {
+	return e.rec < .78 ? 2 : e.prec >= t * .9 ? 0 : 1;
+}
+function Uw(e, t) {
+	let n = 0;
+	for (let r = .01; r < 1; r += .005) {
+		let i = I.confusion(e, t, r);
+		i.rec >= .8 && (n = Math.max(n, i.prec));
+	}
+	return n;
+}
+function Ww({ threshold: e, validationScores: t, validationLabels: n, testScores: r, testLabels: i, bestPrecision: a }) {
+	let o = I.confusion(t, n, e), s = I.confusion(r, i, e);
+	return a ??= Uw(r, i), {
+		answer: Hw(s, a),
+		explanation: `The test month produced ${Gw(s.rec)} recall and ${Gw(s.prec)} precision. The best tested precision at 80% recall or higher was ${Gw(a)}. The same 78% recall line used for scoring separates the last option from the first two.`,
+		options: [
+			"Test recall is at least 78%, and precision is at least 90% of the best achievable",
+			"Test recall is at least 78%, but precision is below 90% of the best achievable",
+			"Test recall is below 78%"
+		],
+		bestPrecision: a,
+		test: s,
+		validation: o,
+		question: `At threshold ${e.toFixed(3)}, validation recall is ${Gw(o.rec)} and precision is ${Gw(o.prec)}. On the untouched test month:`
+	};
+}
+function Gw(e) {
+	return `${(e * 100).toFixed(1)}%`;
+}
 //#endregion
 //#region src/legacy/cases.js
-var Nw = [];
-Nw.push({
+var Kw = [], qw = (e, t, n) => t && Y("div", { class: `note ${t.correct ? "ok" : "warn"}` }, e.reconcile(t, n));
+Kw.push({
 	id: "bank",
 	district: "chance",
 	no: "DB-0101",
@@ -36868,7 +36964,7 @@ Nw.push({
 		"Ask whether the base rate differs for this merchant or payment size; a better prior changes the answer.",
 		"Combine independent signals. A failed verification text multiplies the odds of fraud; a confirmed one nearly clears it."
 	]
-}), Nw.push({
+}), Kw.push({
 	id: "claw",
 	district: "bayes",
 	no: "DB-0102",
@@ -37217,7 +37313,7 @@ Nw.push({
 		"Report the probability of the claim being true, not just an interval: it answers the question people asked.",
 		"Plan the number of plays in advance (here 50) so nobody can stop when the result looks convenient."
 	]
-}), Nw.push({
+}), Kw.push({
 	id: "boot",
 	district: "boot",
 	no: "DB-0103",
@@ -37641,7 +37737,7 @@ Nw.push({
 		"Use at least a few thousand resamples for stable percentile tails.",
 		"Name the bootstrap’s limits in the report: small samples and extremes such as the maximum."
 	]
-}), Nw.push({
+}), Kw.push({
 	id: "rent",
 	district: "linear",
 	no: "DB-0201",
@@ -37829,16 +37925,16 @@ Nw.push({
 				"Try a learning rate around 0.1 to 0.2. Run again if it has not settled."
 			],
 			render(e, t) {
-				let n = t.st, r = n.clean, i = r.map((e) => e[0]), a = r.map((e) => e[1]), o = I.ols(i, a), s = Math.sqrt(I.mse(o.a, o.b, i, a)), c = .3, l = 0, u = 0, d = [], f = null, p = !1, m = !1, h = 0, g = Y("div", { class: "split" }), _ = Y("div", { class: "card" }), v = Y("div", { class: "card" });
-				g.append(_, v), e.append(g);
-				let y = Dw(_, {
+				let n = t.st, r = n.clean, i = r.map((e) => e[0]), a = r.map((e) => e[1]), o = I.ols(i, a), s = Math.sqrt(I.mse(o.a, o.b, i, a)), c = .3, l = 0, u = 0, d = [], f = !1, p = !1, m = Y("div", { class: "split" }), h = Y("div", { class: "card" }), g = Y("div", { class: "card" });
+				m.append(h, g), e.append(m);
+				let _ = Dw(h, {
 					height: 200,
 					x: [0, 3.1],
 					y: [Math.min(...a) - 200, Math.max(...a) + 200],
 					xlabel: "Distance (km)",
 					ylabel: "Rent",
 					yfmt: (e) => "£" + (e / 1e3).toFixed(1) + "k"
-				}), b = Dw(v, {
+				}), v = Dw(g, {
 					height: 200,
 					x: [0, 200],
 					y: [50, 1e5],
@@ -37846,63 +37942,74 @@ Nw.push({
 					xlabel: "Step",
 					ylabel: "RMSE (£, log)",
 					yfmt: (e) => e >= 1e3 ? e / 1e3 + "k" : e
-				}), x = kw("Learning rate", {
+				}), y = kw("Learning rate", {
 					min: -2.5,
 					max: Math.log10(.5),
 					step: .01,
 					value: Math.log10(c),
 					id: "lrSlider",
 					fmt: (e) => (10 ** e).toFixed(3),
-					oninput: (e) => c = 10 ** e
-				}), S = Y("button", {
+					oninput: (e) => {
+						p || (c = 10 ** e);
+					}
+				}), b = Y("button", {
 					class: "btn primary",
 					type: "button",
 					id: "gdRun"
-				}, "Run 200 steps"), C = Y("button", {
+				}, "Run 200 steps"), x = Y("button", {
 					class: "btn",
 					type: "button",
 					id: "gdReset"
-				}, "Reset to a = 0, b = 0"), w = Y("div");
-				e.append(Y("div", { class: "controls" }, x, S, C), w);
-				let T = () => {
-					y.draw((e) => {
+				}, "Reset to a = 0, b = 0"), S = Y("div");
+				e.append(Y("div", { class: "controls" }, y, b, x), S);
+				let C = () => {
+					_.draw((e) => {
 						e.dots(r, Z.c1, 3.5), isFinite(l) && isFinite(u) && e.line([0, 3.1], [l, l + u * 3.1], Z.signal, 2.2);
-					}), b.x = [0, Math.max(200, d.length)], b.draw((e) => {
-						e.line(d.map((e, t) => t), d.map((e) => I.clamp(e, 50, 1e5)), Z.c6, 2), e.line([0, b.x[1]], [s, s], Z.go, 1.4, [5, 4]);
+					}), v.x = [0, Math.max(200, d.length)], v.draw((e) => {
+						e.line(d.map((e, t) => t), d.map((e) => I.clamp(e, 50, 1e5)), Z.c6, 2), e.line([0, v.x[1]], [s, s], Z.go, 1.4, [5, 4]);
 					});
-				}, E = (e) => {
-					for (let t = 0; t < e; t++) {
-						[l, u] = I.gdStep(l, u, i, a, c);
-						let e = Math.sqrt(I.mse(l, u, i, a));
-						if (d.push(e), !isFinite(e) || e > 1e6) return p = !0, !1;
-					}
-					return !0;
 				};
-				S.onclick = () => {
-					if (f) return;
-					h++, p = !1, w.replaceChildren();
-					let e = 200;
-					S.disabled = !0;
-					let r = () => {
-						let i = E(4);
-						if (e -= 4, T(), !i || e <= 0) {
-							if (f = null, S.disabled = !1, p) m = !0, t.trap("overshoot", "Learning rate too large: gradient descent diverged."), w.replaceChildren(Aw("bad", `Overshoot. At learning rate ${c.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`)), l = 0, u = 0, d = [];
-							else {
-								let e = d[d.length - 1];
-								e < s * 1.005 ? (n.fit = o, n.mine.gd = {
-									a: l,
-									b: u,
-									lr: c
-								}, t.process("lr", "Learning rate", m ? .6 : 1, 1), w.replaceChildren(Aw("ok", `Converged. Gradient descent: a = ${X.gbp(l)}, b = ${X.gbp(u)} per km. Exact least squares: a = ${X.gbp(o.a)}, b = ${X.gbp(o.b)} per km. Same answer; the formula exists only because this model is so simple.`)), t.done()) : w.replaceChildren(Aw("warn", `Still descending (RMSE ${X.gbp(e)}, best possible ${X.gbp(s)}). Raise the learning rate a little, or press Run again to continue from here.`));
-							}
+				b.onclick = async () => {
+					if (p) return;
+					p = !0, b.disabled = !0, x.disabled = !0, y.input.disabled = !0, S.replaceChildren();
+					let e = zw({
+						xs: i,
+						ys: a,
+						lr: c,
+						startA: l,
+						startB: u
+					}), r = e.result, m = await t.ask("rent-descent", e);
+					if (!t.active()) return;
+					let h = 0, g = !1, _ = () => {
+						if (!t.active()) {
+							p = !1;
 							return;
 						}
-						f = requestAnimationFrame(r);
+						let e = Math.min(h + 4, r.history.length);
+						for (; h < e; h++) {
+							let e = r.history[h];
+							l = e.a, u = e.b, d.push(e.rmse), r.divergedAt === h + 1 && (g = !0);
+						}
+						if (C(), h < r.history.length) {
+							requestAnimationFrame(_);
+							return;
+						}
+						p = !1, b.disabled = !1, x.disabled = !1, y.input.disabled = !1, g && (f = !0, t.trap("overshoot", "Learning rate too large: gradient descent diverged."), l = 0, u = 0, d = []);
+						let i = qw(t.teach, m, g ? "The updates crossed the divergence limit." : `The final fit has a = ${X.gbp(l)} and b = ${X.gbp(u)} per km.`);
+						if (g) S.replaceChildren(Aw("bad", `Overshoot. At learning rate ${c.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`), ...i ? [i] : []);
+						else {
+							let e = r.rmse;
+							e < s * 1.005 ? (n.fit = o, n.mine.gd = {
+								a: l,
+								b: u,
+								lr: c
+							}, t.process("lr", "Learning rate", f ? .6 : 1, 1), S.replaceChildren(Aw("ok", `Converged. Gradient descent: a = ${X.gbp(l)}, b = ${X.gbp(u)} per km. Exact least squares: a = ${X.gbp(o.a)}, b = ${X.gbp(o.b)} per km. Same answer; the formula exists only because this model is so simple.`), ...i ? [i] : []), t.done()) : S.replaceChildren(Aw("warn", `Still descending (RMSE ${X.gbp(e)}, best possible ${X.gbp(s)}). Raise the learning rate a little, or press Run again to continue from here.`), ...i ? [i] : []);
+						}
 					};
-					f = requestAnimationFrame(r);
-				}, C.onclick = () => {
-					f || (l = 0, u = 0, d = [], T());
-				}, T();
+					r.history.length ? requestAnimationFrame(_) : (p = !1, b.disabled = !1, x.disabled = !1, y.input.disabled = !1);
+				}, x.onclick = () => {
+					p || (l = 0, u = 0, d = [], C());
+				}, C();
 			}
 		},
 		{
@@ -37923,32 +38030,32 @@ Nw.push({
 					.01,
 					.1,
 					1
-				], l = 6, u = 0, d = Y("div", { class: "split" }), f = Y("div", { class: "card" }), p = Y("div", { class: "card" });
-				d.append(f, p), e.append(d);
-				let m = a.concat(s), h = Dw(f, {
+				], l = 6, u = 0, d = !1, f = Y("div", { class: "split" }), p = Y("div", { class: "card" }), m = Y("div", { class: "card" });
+				f.append(p, m), e.append(f);
+				let h = a.concat(s), g = Dw(p, {
 					height: 220,
 					x: [0, 3.1],
-					y: [Math.min(...m) - 250, Math.max(...m) + 250],
+					y: [Math.min(...h) - 250, Math.max(...h) + 250],
 					xlabel: "Distance (km)",
 					ylabel: "Rent",
 					yfmt: (e) => "£" + (e / 1e3).toFixed(1) + "k"
-				}), g = Dw(p, {
+				}), _ = Dw(m, {
 					height: 220,
 					x: [.5, 10.5],
 					y: [0, 400],
 					xlabel: "Polynomial degree",
 					ylabel: "RMSE (£)",
 					xfmt: (e) => Number.isInteger(e) ? e : ""
-				}), _ = Y("div", { class: "stats" }), v = kw("Degree", {
+				}), v = Y("div", { class: "stats" }), y = kw("Degree", {
 					min: 1,
 					max: 10,
 					step: 1,
 					value: l,
 					id: "degSlider",
 					oninput: (e) => {
-						l = e, S();
+						d || (l = e, C());
 					}
-				}), y = kw("Ridge λ", {
+				}), b = kw("Ridge λ", {
 					min: 0,
 					max: 5,
 					step: 1,
@@ -37956,18 +38063,18 @@ Nw.push({
 					id: "lamSlider",
 					fmt: (e) => c[e] === 0 ? "none" : c[e],
 					oninput: (e) => {
-						u = e, S();
+						d || (u = e, C());
 					}
-				}), b = Y("button", {
+				}), x = Y("button", {
 					class: "btn primary",
 					type: "button",
 					id: "lockPoly"
-				}, "Lock this model"), x = Y("div");
-				e.append(Y("div", { class: "controls" }, v, y, b), _, Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c1}` }), "training RMSE"), Y("span", {}, Y("i", { style: `background:${Z.c2}` }), "validation RMSE")), x);
-				let S = () => {
+				}, "Lock this model"), S = Y("div");
+				e.append(Y("div", { class: "controls" }, y, b, x), v, Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c1}` }), "training RMSE"), Y("span", {}, Y("i", { style: `background:${Z.c2}` }), "validation RMSE")), S);
+				let C = () => {
 					let e = I.polyRidge(i, a, l, c[u]), t = [];
 					for (let e = 0; e <= 3.1; e += .02) t.push(e);
-					h.draw((i) => {
+					g.draw((i) => {
 						i.dots(r, Z.c1, 3.4), i.dots(n.val, Z.c2, 3.6, !0), i.line(t, t.map(e.f), Z.signal, 2.2);
 					});
 					let d = [], f = [];
@@ -37975,21 +38082,35 @@ Nw.push({
 						let t = I.polyRidge(i, a, e, c[u]);
 						d.push(I.rmse(t.f, i, a)), f.push(I.rmse(t.f, o, s));
 					}
-					g.y = [0, Math.min(800, Math.max(...f) * 1.1)], g.draw((e) => {
+					_.y = [0, Math.min(800, Math.max(...f) * 1.1)], _.draw((e) => {
 						let t = d.map((e, t) => t + 1);
 						e.line(t, d, Z.c1, 2), e.dots(t.map((e, t) => [e, d[t]]), Z.c1, 3), e.line(t, f.map((e) => Math.min(e, 800)), Z.c2, 2), e.dots(t.map((e, t) => [e, Math.min(f[t], 800)]), Z.c2, 3), e.vline(l, Z.signal, "yours");
-					}), _.replaceChildren(jw("Training RMSE", X.gbp(d[l - 1])), jw("Validation RMSE", X.gbp(f[l - 1])));
+					}), v.replaceChildren(jw("Training RMSE", X.gbp(d[l - 1])), jw("Validation RMSE", X.gbp(f[l - 1])));
 				};
-				b.onclick = () => {
-					b.disabled = !0, v.input.disabled = !0, y.input.disabled = !0;
-					let e = n.test.map((e) => e[0]), r = n.test.map((e) => e[1]), o = I.rmse(I.polyRidge(i, a, l, c[u]).f, e, r), s = Infinity;
-					for (let t = 1; t <= 10; t++) for (let n of c) s = Math.min(s, I.rmse(I.polyRidge(i, a, t, n).f, e, r));
+				x.onclick = async () => {
+					if (d) return;
+					x.disabled = !0, y.input.disabled = !0, b.input.disabled = !0, d = !0;
+					let e = l, r = c[u], f = n.test.map((e) => e[0]), p = n.test.map((e) => e[1]), m = Vw({
+						xs: i,
+						ys: a,
+						vx: o,
+						vy: s,
+						tx: f,
+						ty: p,
+						degree: e,
+						lambda: r,
+						lambdas: c
+					}), h = await t.ask("rent-validate", m);
+					if (!t.active()) return;
+					let g = m.testRmse, _ = m.bestTestRmse;
 					n.mine.poly = {
-						deg: l,
-						lam: c[u],
-						test: o
-					}, n.bestTest = s, t.outcome("poly", "Model complexity (hidden test set)", I.clamp((s / o) ** 2, 0, 1), 1), l >= 7 && c[u] === 0 && t.trap("overfit", "Picked a high-degree polynomial with no regularisation."), x.replaceChildren(Aw(o < s * 1.05 ? "ok" : "warn", `On 300 listings the model never saw, your model’s RMSE is ${X.gbp(o)}; the best choice scores ${X.gbp(s)}. The true relationship here is a straight line, so extra wiggles only fit noise.`)), t.done();
-				}, S();
+						deg: e,
+						lam: r,
+						test: g
+					}, n.bestTest = _, t.outcome("poly", "Model complexity (hidden test set)", I.clamp((_ / g) ** 2, 0, 1), 1), e >= 7 && r === 0 && t.trap("overfit", "Picked a high-degree polynomial with no regularisation.");
+					let v = qw(t.teach, h, `The held-out RMSE was ${X.gbp(g)}; the best choice scored ${X.gbp(_)}.`);
+					S.replaceChildren(Aw(g < _ * 1.05 ? "ok" : "warn", `On 300 listings the model never saw, your model’s RMSE is ${X.gbp(g)}; the best choice scores ${X.gbp(_)}. The true relationship here is a straight line, so extra wiggles only fit noise.`), ...v ? [v] : []), t.done();
+				}, C();
 			}
 		},
 		{
@@ -38062,7 +38183,7 @@ Nw.push({
 		"Scale features before gradient descent so one learning rate suits every parameter.",
 		"Choose complexity on validation data, and keep a test set you never touch until the end."
 	]
-}), Nw.push({
+}), Kw.push({
 	id: "camera",
 	district: "court",
 	no: "DB-0202",
@@ -38211,16 +38332,16 @@ Nw.push({
 				"Stop at the highest threshold that still gives recall ≥ 80% on validation, maybe a touch lower for safety."
 			],
 			render(e, t) {
-				let n = t.st, r = n.val, i = n.vendorT, a = Y("div", { class: "split" }), o = Y("div", { class: "card" }), s = Y("div", { class: "card" });
-				a.append(o, s), e.append(a);
-				let c = r.sc.filter((e, t) => r.lb[t]), l = r.sc.filter((e, t) => !r.lb[t]), u = Ow(c, 0, 1, 40), d = Ow(l, 0, 1, 40), f = u.cnt.map((e) => e / c.length), p = d.cnt.map((e) => e / l.length), m = Dw(o, {
+				let n = t.st, r = n.val, i = n.vendorT, a = !1, o = Y("div", { class: "split" }), s = Y("div", { class: "card" }), c = Y("div", { class: "card" });
+				o.append(s, c), e.append(o);
+				let l = r.sc.filter((e, t) => r.lb[t]), u = r.sc.filter((e, t) => !r.lb[t]), d = Ow(l, 0, 1, 40), f = Ow(u, 0, 1, 40), p = d.cnt.map((e) => e / l.length), m = f.cnt.map((e) => e / u.length), h = Dw(s, {
 					height: 200,
 					x: [0, 1],
-					y: [0, Math.max(...f, ...p) * 1.1],
+					y: [0, Math.max(...p, ...m) * 1.1],
 					xlabel: "Camera score",
 					ylabel: "Share of class",
 					yfmt: (e) => X.pct(e, 0)
-				}), h = I.roc(r.sc, r.lb), g = Dw(s, {
+				}), g = I.roc(r.sc, r.lb), _ = Dw(c, {
 					height: 200,
 					x: [0, 1],
 					y: [0, 1],
@@ -38229,8 +38350,8 @@ Nw.push({
 					xfmt: (e) => X.pct(e, 0),
 					yfmt: (e) => X.pct(e, 0)
 				});
-				o.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c2}` }), "offences"), Y("span", {}, Y("i", { style: `background:${Z.c1}` }), "innocent events"))), s.append(Y("div", { class: "legend" }, Y("span", {}, `ROC curve · AUC ${X.n(h.auc, 3)}`)));
-				let _ = Y("div", { style: "overflow-x:auto" }), v = Y("div", { class: "stats" }), y = kw("Threshold", {
+				s.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c2}` }), "offences"), Y("span", {}, Y("i", { style: `background:${Z.c1}` }), "innocent events"))), c.append(Y("div", { class: "legend" }, Y("span", {}, `ROC curve · AUC ${X.n(g.auc, 3)}`)));
+				let v = Y("div", { style: "overflow-x:auto" }), y = Y("div", { class: "stats" }), b = kw("Threshold", {
 					min: .02,
 					max: .98,
 					step: .005,
@@ -38238,31 +38359,38 @@ Nw.push({
 					id: "thrSlider",
 					fmt: (e) => e.toFixed(3),
 					oninput: (e) => {
-						i = e, S();
+						a || (i = e, C());
 					}
-				}), b = Y("button", {
+				}), x = Y("button", {
 					class: "btn primary",
 					type: "button",
 					id: "lockThr"
-				}, "Lock & run on test month"), x = Y("div");
-				e.append(Y("div", { class: "controls" }, y, b), v, _, x);
-				let S = () => {
+				}, "Lock & run on test month"), S = Y("div");
+				e.append(Y("div", { class: "controls" }, b, x), y, v, S);
+				let C = () => {
 					let e = I.confusion(r.sc, r.lb, i);
-					m.draw((e) => {
-						e.bars(d.e, p, Z.c1, .6), e.bars(u.e, f, Z.c2, .7), e.band(i, 1, Z.signal, .08), e.vline(i, Z.signal, "flag above " + i.toFixed(2), [0, 0], 2);
-					}), g.draw((t) => {
-						t.line([0, 1], [0, 1], Z.muted, 1, [4, 4]), t.line(h.pts.map((e) => e[0]), h.pts.map((e) => e[1]), Z.c1, 2.2), t.dots([[e.fpr, e.rec]], Z.signal, 6), t.line([0, 1], [.8, .8], Z.go, 1.2, [3, 3]);
-					}), v.replaceChildren(jw("Recall", X.pct(e.rec)), jw("Precision", X.pct(e.prec)), jw("F1", e.prec + e.rec ? X.n(2 * e.prec * e.rec / (e.prec + e.rec), 2) : "0"), jw("Accuracy", X.pct(e.acc))), _.replaceChildren(Y("table", { class: "cm" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Flagged"), Y("th", {}, "Not flagged")), Y("tr", {}, Y("th", {}, "Offence"), Y("td", {}, e.tp), Y("td", {}, e.fn)), Y("tr", {}, Y("th", {}, "Innocent"), Y("td", {}, e.fp), Y("td", {}, X.int(e.tn)))));
+					h.draw((e) => {
+						e.bars(f.e, m, Z.c1, .6), e.bars(d.e, p, Z.c2, .7), e.band(i, 1, Z.signal, .08), e.vline(i, Z.signal, "flag above " + i.toFixed(2), [0, 0], 2);
+					}), _.draw((t) => {
+						t.line([0, 1], [0, 1], Z.muted, 1, [4, 4]), t.line(g.pts.map((e) => e[0]), g.pts.map((e) => e[1]), Z.c1, 2.2), t.dots([[e.fpr, e.rec]], Z.signal, 6), t.line([0, 1], [.8, .8], Z.go, 1.2, [3, 3]);
+					}), y.replaceChildren(jw("Recall", X.pct(e.rec)), jw("Precision", X.pct(e.prec)), jw("F1", e.prec + e.rec ? X.n(2 * e.prec * e.rec / (e.prec + e.rec), 2) : "0"), jw("Accuracy", X.pct(e.acc))), v.replaceChildren(Y("table", { class: "cm" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Flagged"), Y("th", {}, "Not flagged")), Y("tr", {}, Y("th", {}, "Offence"), Y("td", {}, e.tp), Y("td", {}, e.fn)), Y("tr", {}, Y("th", {}, "Innocent"), Y("td", {}, e.fp), Y("td", {}, X.int(e.tn)))));
 				};
-				b.onclick = () => {
-					b.disabled = !0, y.input.disabled = !0;
-					let e = n.test, r = I.confusion(e.sc, e.lb, i), a = 0;
-					for (let t = .01; t < 1; t += .005) {
-						let n = I.confusion(e.sc, e.lb, t);
-						n.rec >= .8 && (a = Math.max(a, n.prec));
-					}
-					n.mine.t = i, n.testRes = r, n.bestP = a, t.outcome("thr", "Threshold on the test month", r.rec >= .78 ? I.clamp(r.prec / a, 0, 1) : .5 * r.rec / .8, 1), i >= .9 && t.trap("vendor", "Kept a threshold so high the camera misses most offences."), x.replaceChildren(Aw(r.rec >= .78 ? "ok" : "warn", `Test month at threshold ${i.toFixed(3)}: recall <b>${X.pct(r.rec)}</b>, precision <b>${X.pct(r.prec)}</b> (${r.tp} caught, ${r.fn} missed, ${r.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${X.pct(a)}.`)), t.done();
-				}, S();
+				x.onclick = async () => {
+					if (a) return;
+					a = !0, x.disabled = !0, b.input.disabled = !0;
+					let e = i, o = Ww({
+						threshold: e,
+						validationScores: r.sc,
+						validationLabels: r.lb,
+						testScores: n.test.sc,
+						testLabels: n.test.lb
+					}), s = await t.ask("camera-threshold", o);
+					if (!t.active()) return;
+					let c = o.test, l = o.bestPrecision;
+					n.mine.t = e, n.testRes = c, n.bestP = l, t.outcome("thr", "Threshold on the test month", c.rec >= .78 ? I.clamp(c.prec / l, 0, 1) : .5 * c.rec / Pw, 1), e >= .9 && t.trap("vendor", "Kept a threshold so high the camera misses most offences.");
+					let u = qw(t.teach, s, `It caught ${c.tp} offences, missed ${c.fn}, and flagged ${c.fp} innocent events.`);
+					S.replaceChildren(Aw(c.rec >= .78 ? "ok" : "warn", `Test month at threshold ${e.toFixed(3)}: recall <b>${X.pct(c.rec)}</b>, precision <b>${X.pct(c.prec)}</b> (${c.tp} caught, ${c.fn} missed, ${c.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${X.pct(l)}.`), ...u ? [u] : []), t.done();
+				}, C();
 			}
 		},
 		{
@@ -38410,7 +38538,7 @@ Nw.push({
 		"Choose the threshold from the costs: a missed offence versus a wrongful fine.",
 		"Keep three sets: train, validation for tuning, and an untouched test set for the final number."
 	]
-}), Nw.push({
+}), Kw.push({
 	id: "docks",
 	district: "cove",
 	no: "DB-0203",
@@ -38786,7 +38914,7 @@ Nw.push({
 		"Run k-means from several starts and keep the lowest inertia."
 	]
 });
-function Pw(e, t, n, r = 10.5, i = 10.5) {
+function Jw(e, t, n, r = 10.5, i = 10.5) {
 	let a = n + 1, o = e.map((e) => Array.from({ length: a }, (t, n) => ((e - r) / i) ** n)), s = Array.from({ length: a }, (e, t) => Array.from({ length: a }, (e, n) => o.reduce((e, r) => e + r[t] * r[n], 0))).map((e, t) => e.concat(Array.from({ length: a }, (e, n) => +(t === n))));
 	for (let e = 0; e < a; e++) {
 		let t = e;
@@ -38817,8 +38945,8 @@ function Pw(e, t, n, r = 10.5, i = 10.5) {
 		sse: f.reduce((e, t) => e + t * t, 0)
 	};
 }
-var Fw = (e) => e.toFixed(2) + "°";
-Nw.push({
+var Yw = (e) => e.toFixed(2) + "°";
+Kw.push({
 	id: "gauss",
 	district: "obs",
 	no: "DB-0204",
@@ -38938,7 +39066,7 @@ Nw.push({
 				"A smooth arch means the line misses curvature."
 			],
 			render(e, t) {
-				let n = t.st, r = n.nights.map((e) => e.t), i = n.nights.map((e) => e.lam), a = Pw(r, i, 1), o = Dw(e, {
+				let n = t.st, r = n.nights.map((e) => e.t), i = n.nights.map((e) => e.lam), a = Jw(r, i, 1), o = Dw(e, {
 					height: 210,
 					x: [-1, 22],
 					y: [Math.min(...i) - .4, Math.max(...i) + .4],
@@ -38971,7 +39099,7 @@ Nw.push({
 					u = !0, d.disabled = !0, n.lin = {
 						b: a.b,
 						s: a.s
-					}, p(), f.replaceChildren(jw("Speed", (a.b[1] / 10.5).toFixed(3) + "°/day"), jw("Typical residual", Fw(a.s)), jw("Sum of squares", a.sse.toFixed(3))), t.done();
+					}, p(), f.replaceChildren(jw("Speed", (a.b[1] / 10.5).toFixed(3) + "°/day"), jw("Typical residual", Yw(a.s)), jw("Sum of squares", a.sse.toFixed(3))), t.done();
 				}, e.prepend(Y("div", { class: "controls" }, d), f), p();
 			}
 		},
@@ -39021,11 +39149,11 @@ Nw.push({
 					3,
 					5
 				], o = a.map((e) => {
-					let t = Pw(r.slice(0, 7), i.slice(0, 7), e);
+					let t = Jw(r.slice(0, 7), i.slice(0, 7), e);
 					return {
 						d: e,
 						m: t,
-						inS: Pw(r, i, e).s,
+						inS: Jw(r, i, e).s,
 						fc: Math.sqrt(r.slice(7).reduce((e, n, r) => e + (i[7 + r] - t.f(n)) ** 2, 0) / (r.length - 7))
 					};
 				}), s = 2, c = Math.min(...i) - .6, l = Math.max(...i) + .6, u = Y("div", { class: "split" }), d = Y("div", { class: "card" }), f = Y("div", { class: "card" });
@@ -39067,7 +39195,7 @@ Nw.push({
 						n.band((r[6] + r[7]) / 2, 22, Z.c2, .08), n.dots(r.slice(0, 7).map((e, t) => [e, i[t]]), Z.c1, 4), n.dots(r.slice(7).map((e, t) => [e, i[7 + t]]), Z.c2, 4.5, !0), n.line(t, t.map((t) => I.clamp(e.m.f(t), c - 5, l + 5)), Z.signal, 2);
 					}), m.y = [0, Math.max(.1, Math.min(1.5, Math.max(...o.map((e) => e.fc)) * 1.15))], m.draw((e) => {
 						e.line(a, o.map((e) => e.inS), Z.c1, 2), e.dots(a.map((e, t) => [e, o[t].inS]), Z.c1, 3.5), e.line(a, o.map((e) => Math.min(e.fc, m.y[1])), Z.c2, 2), e.dots(a.map((e, t) => [e, Math.min(o[t].fc, m.y[1])]), Z.c2, 3.5), e.vline(s, Z.signal, "");
-					}), h.replaceChildren(jw("In-sample error", Fw(e.inS)), jw("Forecast error", Fw(e.fc)));
+					}), h.replaceChildren(jw("In-sample error", Yw(e.inS)), jw("Forecast error", Yw(e.fc)));
 				};
 				_.onclick = () => {
 					_.disabled = !0, v.forEach((e) => e.disabled = !0), n.mine.deg = s;
@@ -39087,7 +39215,7 @@ Nw.push({
 				"If the band is wider than the field of view, plan to sweep."
 			],
 			render(e, t) {
-				let n = t.st, r = n.nights.map((e) => e.t), i = n.nights.map((e) => e.lam), a = n.mine.deg || 2, o = Pw(r, i, a), s = Pw(r, i, 1), c = o.f(n.T), l = o.se(n.T);
+				let n = t.st, r = n.nights.map((e) => e.t), i = n.nights.map((e) => e.lam), a = n.mine.deg || 2, o = Jw(r, i, a), s = Jw(r, i, 1), c = o.f(n.T), l = o.se(n.T);
 				n.pred = c, n.predSe = l;
 				let u = [];
 				for (let e = 0; e <= 55; e += .5) u.push(e);
@@ -39106,7 +39234,7 @@ Nw.push({
 							r ? t.lineTo(i, a) : t.moveTo(i, a);
 						}), [...u].reverse().forEach((n) => t.lineTo(e.sx(n), e.sy(I.clamp(o.f(n) - 2 * o.se(n), d, f)))), t.closePath(), t.fill();
 					}), e.line(u, u.map(s.f), Z.muted, 1.4, [5, 4]), e.line(u, u.map((e) => I.clamp(o.f(e), d - 9, f + 9)), Z.c1, 2.4), e.dots(r.map((e, t) => [e, i[t]]), Z.c1, 4), t.fillStyle = "rgba(255,197,49,.85)", t.fillRect(e.sx(n.T) - 4, e.sy(c + n.fov), 8, e.sy(c - n.fov) - e.sy(c + n.fov)), e.vline(n.T, Z.signal, "");
-				}), e.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c1}` }), `degree ${a} fit`), Y("span", {}, Y("i", { style: "background:rgba(86,180,233,.5)" }), "±2 standard errors"), Y("span", {}, Y("i", { style: `background:${Z.muted}` }), "straight line, for comparison"), Y("span", {}, Y("i", { style: "background:#ffc531" }), "telescope field of view")), Y("div", { class: "stats" }, jw("Prediction for day 50", Fw(c)), jw("± 2 standard errors", "± " + (2 * l).toFixed(2) + "°"), jw("Straight line says", Fw(s.f(n.T)))), Aw(2 * l <= n.fov ? "ok" : "warn", 2 * l <= n.fov ? "The ±2 SE band fits inside the telescope’s field of view: one pointing should catch it." : "The band is wider than the field of view: point at the prediction first, then sweep outwards.")), t.done();
+				}), e.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.c1}` }), `degree ${a} fit`), Y("span", {}, Y("i", { style: "background:rgba(86,180,233,.5)" }), "±2 standard errors"), Y("span", {}, Y("i", { style: `background:${Z.muted}` }), "straight line, for comparison"), Y("span", {}, Y("i", { style: "background:#ffc531" }), "telescope field of view")), Y("div", { class: "stats" }, jw("Prediction for day 50", Yw(c)), jw("± 2 standard errors", "± " + (2 * l).toFixed(2) + "°"), jw("Straight line says", Yw(s.f(n.T)))), Aw(2 * l <= n.fov ? "ok" : "warn", 2 * l <= n.fov ? "The ±2 SE band fits inside the telescope’s field of view: one pointing should catch it." : "The band is wider than the field of view: point at the prediction first, then sweep outwards.")), t.done();
 			}
 		},
 		{
@@ -39118,7 +39246,7 @@ Nw.push({
 				label: "Where to point on day 50 (ecliptic longitude, °)",
 				truth: (e) => e.truthT,
 				tol: 1.5,
-				fmt: (e) => Fw(e)
+				fmt: (e) => Yw(e)
 			},
 			options: [
 				{
@@ -39160,12 +39288,12 @@ Nw.push({
 	rows: (e) => [
 		[
 			"Where you pointed (day 50)",
-			e.mine.numeric == null ? "–" : Fw(e.mine.numeric),
-			Fw(e.truthT) + " (where it really was)"
+			e.mine.numeric == null ? "–" : Yw(e.mine.numeric),
+			Yw(e.truthT) + " (where it really was)"
 		],
 		[
 			"Miss",
-			e.mine.numeric == null ? "–" : Fw(Math.abs(e.mine.numeric - e.truthT)),
+			e.mine.numeric == null ? "–" : Yw(Math.abs(e.mine.numeric - e.truthT)),
 			"the telescope sees ±0.75°"
 		],
 		[
@@ -39180,12 +39308,12 @@ Nw.push({
 		"Report the uncertainty with the prediction, and plan the search to cover it."
 	]
 });
-var Iw = (e, t) => {
+var Xw = (e, t) => {
 	let n = e.length, r = e.reduce((e, t) => e + t, 0) / n, i = 0, a = 0;
 	for (let t = 0; t < n; t++) a += (e[t] - r) ** 2;
 	for (let a = t; a < n; a++) i += (e[a] - r) * (e[a - t] - r);
 	return i / a;
-}, Lw = (e, t) => {
+}, Zw = (e, t) => {
 	let n = e.length, r = e.reduce((e, t) => e + t, 0) / n, i = e.reduce((e, t) => e + (t - r) ** 2, 0) / n, a = 0, o = 0;
 	for (let i = 0; i + t <= n; i++) {
 		let n = 0;
@@ -39193,8 +39321,8 @@ var Iw = (e, t) => {
 		a += (n - t * r) ** 2, o++;
 	}
 	return a / o / (t * i);
-}, Rw = (e, t) => 2 * Math.sqrt(2 * (2 * e - 1) * (e - 1) / (3 * e * t)), zw = 10, Bw = 3.02;
-Nw.push({
+}, Qw = (e, t) => 2 * Math.sqrt(2 * (2 * e - 1) * (e - 1) / (3 * e * t)), $w = 10, eT = 3.02;
+Kw.push({
 	id: "market",
 	district: "exchange",
 	no: "DB-0205",
@@ -39235,7 +39363,7 @@ Nw.push({
 				name: t,
 				ret: c,
 				px: u,
-				rho: Array.from({ length: zw }, (e, t) => Iw(c, t + 1))
+				rho: Array.from({ length: $w }, (e, t) => Xw(c, t + 1))
 			};
 		});
 		return {
@@ -39428,7 +39556,7 @@ Nw.push({
 					yfmt: (e) => e.toFixed(0)
 				}).draw((e) => {
 					for (let t of [1.96, -1.96]) e.line([.4, 10.6], [t, t], Z.muted, 1.2, [5, 4]);
-					for (let t of [Bw, -3.02]) e.line([.4, 10.6], [t, t], Z.signal, 1.6);
+					for (let t of [eT, -3.02]) e.line([.4, 10.6], [t, t], Z.signal, 1.6);
 					i.forEach((t, n) => e.dots(t.map((e, t) => [t + 1 + (n - 3.5) * .06, I.clamp(e, -6.8, 6.8)]), a[n], 3.6));
 				});
 				let s = /* @__PURE__ */ new Set(), c = Y("button", {
@@ -39464,7 +39592,7 @@ Nw.push({
 				"Inside the band: consistent with a random walk."
 			],
 			render(e, t) {
-				let n = t.st, r = Array.from({ length: 19 }, (e, t) => t + 2), i = n.mine.flags && n.mine.flags.length ? n.mine.flags[0] : 0, a = n.stocks.map((e) => r.map((t) => Lw(e.ret, t))), o = n.stocks.map((e, t) => {
+				let n = t.st, r = Array.from({ length: 19 }, (e, t) => t + 2), i = n.mine.flags && n.mine.flags.length ? n.mine.flags[0] : 0, a = n.stocks.map((e) => r.map((t) => Zw(e.ret, t))), o = n.stocks.map((e, t) => {
 					let n = Y("button", {
 						class: "btn",
 						type: "button",
@@ -39487,13 +39615,13 @@ Nw.push({
 					o.forEach((e, t) => e.classList.toggle("primary", t === i)), l.draw((e, t) => {
 						e.clip(() => {
 							t.fillStyle = "rgba(86,180,233,.14)", t.beginPath(), r.forEach((r, i) => {
-								let a = e.sx(r), o = e.sy(1 + Rw(r, n.n));
+								let a = e.sx(r), o = e.sy(1 + Qw(r, n.n));
 								i ? t.lineTo(a, o) : t.moveTo(a, o);
-							}), [...r].reverse().forEach((r) => t.lineTo(e.sx(r), e.sy(1 - Rw(r, n.n)))), t.closePath(), t.fill();
+							}), [...r].reverse().forEach((r) => t.lineTo(e.sx(r), e.sy(1 - Qw(r, n.n)))), t.closePath(), t.fill();
 						}), e.line([1.5, 20.5], [1, 1], Z.muted, 1), a.forEach((t, n) => {
 							n !== i && e.line(r, t, "rgba(160,170,190,.35)", 1.2);
 						}), e.line(r, a[i], Z.signal, 2.6);
-					}), c.replaceChildren(jw(n.stocks[i].name + " · VR(10)", a[i][8].toFixed(2)), jw("Random-walk band at 10 days", `${(1 - Rw(10, n.n)).toFixed(2)} – ${(1 + Rw(10, n.n)).toFixed(2)}`));
+					}), c.replaceChildren(jw(n.stocks[i].name + " · VR(10)", a[i][8].toFixed(2)), jw("Random-walk band at 10 days", `${(1 - Qw(10, n.n)).toFixed(2)} – ${(1 + Qw(10, n.n)).toFixed(2)}`));
 				};
 				n.vr10 = a.map((e) => e[8]), u(), t.done();
 			}
@@ -39568,7 +39696,7 @@ Nw.push({
 		"Confirm a finding with a second, different test (here the variance ratio) before acting on it."
 	]
 });
-var Vw = {
+var tT = {
 	walk(e) {
 		let t = 7, n = Dw(e, {
 			height: 190,
@@ -39858,7 +39986,7 @@ var Vw = {
 			I.update(r, e, i).forEach((e, t) => i[t] = e), c();
 		}, e.append(Y("p", { class: "sub" }, "Drag a centre. Points recolour to their nearest centre."), l), c();
 	}
-}, Hw = [
+}, nT = [
 	{
 		year: 1662,
 		title: "Bills of Mortality",
@@ -39919,7 +40047,33 @@ var Vw = {
 		title: "Q-learning",
 		text: "Chris Watkins introduces Q-learning in his PhD thesis, learning values of actions from experience alone."
 	}
-], Uw = [
+], rT = class {
+	constructor() {
+		this.askedByWidget = /* @__PURE__ */ new Map(), this.called = 0, this.total = 0;
+	}
+	async ask(e, t, n) {
+		let r = this.askedByWidget.get(e) || 0;
+		if (r >= 3) return null;
+		this.askedByWidget.set(e, r + 1);
+		let i = await n(t);
+		if (i == null) return null;
+		let a = {
+			choice: i,
+			correct: i === t.answer,
+			prediction: t
+		};
+		return this.total++, a.correct && this.called++, a;
+	}
+	reconcile(e, t) {
+		let n = e.prediction.options[e.choice], r = e.prediction.options[e.prediction.answer];
+		return `You predicted “${n}”. ${e.correct ? "That was right." : `The run showed “${r}”.`} ${t} Why: ${e.prediction.explanation}`;
+	}
+	line() {
+		if (!this.total) return "";
+		let e = this.total === 1 ? "outcome" : "outcomes";
+		return `You called ${this.called} of ${this.total} ${e}.`;
+	}
+}, iT = [
 	{
 		sym: "TPAI",
 		name: "Tech Park AI",
@@ -39952,21 +40106,21 @@ var Vw = {
 		sigma: .02,
 		blurb: "Shops and stalls; swings with the city."
 	}
-], Ww = {
+], aT = {
 	sym: "CITY",
 	name: "City Index Fund",
 	blurb: "All four companies, equal weights."
-}, Gw = .008, Kw = .005, qw = 168;
-function Jw(e) {
+}, oT = .008, sT = .005, cT = 168;
+function lT(e) {
 	let t = e >>> 0;
 	return () => (t = t * 1664525 + 1013904223 >>> 0, t / 4294967296);
 }
-function Yw(e) {
+function uT(e) {
 	let t = 0;
 	for (; t === 0;) t = e();
 	return Math.sqrt(-2 * Math.log(t)) * Math.cos(2 * Math.PI * e());
 }
-function Xw(e = 20261201) {
+function dT(e = 20261201) {
 	let t = {
 		tick: 0,
 		seed: e,
@@ -39980,33 +40134,33 @@ function Xw(e = 20261201) {
 		RVEN: 25,
 		BZRB: 12
 	};
-	for (let e of Uw) t.px[e.sym] = n[e.sym], t.hist[e.sym] = [];
-	t.px[Ww.sym] = 100, t.hist[Ww.sym] = [];
-	for (let e = 0; e < qw; e++) Zw(t);
+	for (let e of iT) t.px[e.sym] = n[e.sym], t.hist[e.sym] = [];
+	t.px[aT.sym] = 100, t.hist[aT.sym] = [];
+	for (let e = 0; e < cT; e++) fT(t);
 	return t;
 }
-function Zw(e) {
-	let t = Jw(e.seed + e.tick * 7919), n = Yw(t) * Gw, r = 0;
-	for (let i of Uw) {
-		let a = i.mu + i.beta * n + i.sigma * Yw(t);
-		e.px[i.sym] = Math.max(.5, e.px[i.sym] * Math.exp(a - .5 * (i.sigma ** 2 + (i.beta * Gw) ** 2))), r += a / Uw.length;
+function fT(e) {
+	let t = lT(e.seed + e.tick * 7919), n = uT(t) * oT, r = 0;
+	for (let i of iT) {
+		let a = i.mu + i.beta * n + i.sigma * uT(t);
+		e.px[i.sym] = Math.max(.5, e.px[i.sym] * Math.exp(a - .5 * (i.sigma ** 2 + (i.beta * oT) ** 2))), r += a / iT.length;
 	}
-	e.px[Ww.sym] *= Math.exp(r - .5 * Gw ** 2);
+	e.px[aT.sym] *= Math.exp(r - .5 * oT ** 2);
 	for (let t of Object.keys(e.px)) {
 		let n = e.hist[t];
-		n.push(+e.px[t].toFixed(4)), n.length > qw && n.shift();
+		n.push(+e.px[t].toFixed(4)), n.length > cT && n.shift();
 	}
 	e.tick++;
 }
-var Qw = () => [Ww.sym, ...Uw.map((e) => e.sym)], $w = (e) => e === Ww.sym ? Ww.name : Uw.find((t) => t.sym === e)?.name ?? e;
-function eT(e, t, n, r) {
+var pT = () => [aT.sym, ...iT.map((e) => e.sym)], mT = (e) => e === aT.sym ? aT.name : iT.find((t) => t.sym === e)?.name ?? e;
+function hT(e, t, n, r) {
 	let i = e.px[t], a = e.hold[t] ?? 0;
 	if (n = Math.trunc(n), !n || n < 0 && -n > a) return {
 		cash: 0,
 		ok: !1,
 		fee: 0
 	};
-	let o = Math.abs(n) * i, s = Math.max(1, o * Kw);
+	let o = Math.abs(n) * i, s = Math.max(1, o * sT);
 	return n > 0 && o + s > r ? {
 		cash: 0,
 		ok: !1,
@@ -40017,10 +40171,10 @@ function eT(e, t, n, r) {
 		fee: s
 	});
 }
-function tT(e) {
+function gT(e) {
 	return Object.entries(e.hold).reduce((t, [n, r]) => t + r * e.px[n], 0);
 }
-function nT(e) {
+function _T(e) {
 	let t = [];
 	for (let n = 1; n < e.length; n++) t.push(Math.log(e[n] / e[n - 1]));
 	let n = t.length;
@@ -40040,7 +40194,7 @@ function nT(e) {
 }
 //#endregion
 //#region src/legacy/app.js
-var rT = [
+var vT = [
 	"bank",
 	"claw",
 	"boot",
@@ -40049,13 +40203,13 @@ var rT = [
 	"docks",
 	"gauss",
 	"market"
-], iT = [
+], yT = [
 	[0, "Intern"],
 	[3, "Junior Analyst"],
 	[7, "Analyst"],
 	[11, "Senior Analyst"],
 	[15, "Chief Data Officer"]
-], aT = [
+], bT = [
 	[
 		"Foundations",
 		"Workshop Alley",
@@ -40116,7 +40270,7 @@ var rT = [
 		"Full pipeline",
 		"The Great Gridlock"
 	]
-], oT = {
+], xT = {
 	key: "datapolis.save.v1",
 	blank() {
 		let e = () => Math.random().toString(36).slice(2, 10);
@@ -40153,7 +40307,7 @@ var rT = [
 			localStorage.setItem(this.key, JSON.stringify(e));
 		} catch {}
 	}
-}, sT = {
+}, ST = {
 	events: [],
 	track(e, t = {}) {
 		Q.settings.analytics && this.events.push({
@@ -40162,50 +40316,50 @@ var rT = [
 			t: Date.now()
 		});
 	}
-}, Q = oT.load(), cT = () => oT.save(Q), lT = (e) => Nw.find((t) => t.id === e), uT = (e) => Ad.find((t) => t.id === e), dT = () => Object.values(Q.cases).reduce((e, t) => e + (t.stars || 0), 0), fT = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), pT = () => {
-	let e = fT(), t = 0;
+}, Q = xT.load(), CT = () => xT.save(Q), wT = (e) => Kw.find((t) => t.id === e), TT = (e) => Ad.find((t) => t.id === e), ET = () => Object.values(Q.cases).reduce((e, t) => e + (t.stars || 0), 0), DT = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), OT = () => {
+	let e = DT(), t = 0;
 	for (let n of e) t = t * 31 + n.charCodeAt(0) >>> 0;
 	return {
-		id: rT[t % rT.length],
+		id: vT[t % vT.length],
 		seed: t
 	};
-}, mT = (e) => {
+}, kT = (e) => {
 	let t = 2166136261;
 	for (let n of e) t ^= n.charCodeAt(0), t = Math.imul(t, 16777619) >>> 0;
 	return t;
-}, hT = null;
-function gT(e) {
+}, AT = null;
+function jT(e) {
 	let t = J("#toast");
-	t.textContent = e, t.classList.add("on"), clearTimeout(hT), hT = setTimeout(() => t.classList.remove("on"), 2800);
+	t.textContent = e, t.classList.add("on"), clearTimeout(AT), AT = setTimeout(() => t.classList.remove("on"), 2800);
 }
-function _T() {
-	let e = dT(), t = iT[0][1];
-	iT.forEach(([n, r]) => {
+function MT() {
+	let e = ET(), t = yT[0][1];
+	yT.forEach(([n, r]) => {
 		e >= n && (t = r);
-	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = Nw.length * 3, J("#caseMax").textContent = Nw.length, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
-	let n = iT.find(([t]) => t > e), r = [...iT].reverse().find(([t]) => t <= e);
-	J("#rankFill").style.width = (n ? (e - r[0]) / (n[0] - r[0]) * 100 : 100) + "%", J("#findCount").textContent = (Q.finds || []).length, _E(), q.setHealth?.(Object.fromEntries(Ad.map((e) => [e.id, WT(e.id)])));
+	}), J("#rankName").textContent = t, J("#starCount").textContent = e, J("#starMax").textContent = Kw.length * 3, J("#caseMax").textContent = Kw.length, J("#solvedCount").textContent = Object.keys(Q.cases).length, J("#streak").textContent = Q.streak.count;
+	let n = yT.find(([t]) => t > e), r = [...yT].reverse().find(([t]) => t <= e);
+	J("#rankFill").style.width = (n ? (e - r[0]) / (n[0] - r[0]) * 100 : 100) + "%", J("#findCount").textContent = (Q.finds || []).length, PE(), q.setHealth?.(Object.fromEntries(Ad.map((e) => [e.id, sE(e.id)])));
 }
-function vT() {
-	return rT.map(lT).find((e) => !Q.cases[e.id]);
+function NT() {
+	return vT.map(wT).find((e) => !Q.cases[e.id]);
 }
-function yT() {
+function PT() {
 	let e = J("#objText");
 	if ($ && $.field && $.field.started && !$.field.done && $.fieldStep) {
 		let t = q.fieldTarget?.(), n = q.player, r = t && n ? Math.round(Math.hypot(n.position.x - t[0], n.position.z - t[1])) : 0;
 		q.setObjective?.(null), J("#objTag").textContent = `Field work · Case ${$.c.no}`, e.replaceChildren(Y("b", {}, $.fieldStep.title), Y("br"), $.fieldStep.objective + " ", t ? Y("span", { class: "d" }, `${r} m`) : "");
 		return;
 	}
-	let t = vT();
+	let t = NT();
 	if (!t) {
 		q.setObjective?.(null), J("#objTag").textContent = "All cases closed", e.textContent = "Replay for three stars, hunt Data Cards, or try the Daily Case in your journal.";
 		return;
 	}
 	q.setObjective?.(t.id);
-	let n = uT(t.district), r = q.player, i = q.citizens[t.id], a = r && i ? Math.round(Math.hypot(r.position.x - i.pos[0], r.position.z - i.pos[1])) : 0;
+	let n = TT(t.district), r = q.player, i = q.citizens[t.id], a = r && i ? Math.round(Math.hypot(r.position.x - i.pos[0], r.position.z - i.pos[1])) : 0;
 	J("#objTag").textContent = `Case ${t.no} · ${t.topic}`, e.replaceChildren(Y("b", {}, t.title), Y("br"), `Find ${t.citizen} at ${n.name} `, Y("span", { class: "d" }, `${a} m`));
 }
-function bT(e, t = {}) {
+function FT(e, t = {}) {
 	let n = e.getContext("2d"), r = e.width, i = e.height, a = Fd.x0 - 8, o = Fd.x1 + 10, s = Fd.z0 - 8, c = Math.min(r / (o - a), i / (222 - s)), l = (r - (o - a) * c) / 2, u = (i - (222 - s) * c) / 2, d = (e) => l + (e - a) * c, f = (e) => u + (e - s) * c;
 	n.fillStyle = "#16233a", n.fillRect(0, 0, r, i), n.fillStyle = "#9aa58f", n.globalAlpha = .25, n.fillRect(d(Fd.x0), f(Fd.z0), (Fd.x1 - Fd.x0) * c, (Fd.z1 - Fd.z0) * c), n.globalAlpha = 1, n.fillStyle = "#2f6d96", n.fillRect(d(a), f(74), (o - a) * c, 60 * c), n.fillRect(d(Id.x0), f(Id.z0), 88 * c, (Id.z1 - Id.z0) * c), Ud.forEach((e) => {
 		if (!(e.kind !== "park" && e.kind !== "hospital") && (n.fillStyle = e.color, n.globalAlpha = .8, n.fillRect(d(e.x0), f(e.z0), (e.x1 - e.x0) * c, (e.z1 - e.z0) * c), n.globalAlpha = 1, e.kind === "hospital")) {
@@ -40214,7 +40368,7 @@ function bT(e, t = {}) {
 			n.fillRect(t - 3 * i, r - i, 6 * i, 2 * i), n.fillRect(t - i, r - 3 * i, 2 * i, 6 * i);
 		}
 	}), n.fillStyle = "#56627a", jd.forEach((e) => n.fillRect(d(e.x0), f(e.z - 9 / 2), (e.x1 - e.x0) * c, 9 * c)), Md.forEach((e) => n.fillRect(d(e.x - 9 / 2), f(e.z0), 9 * c, (e.z1 - e.z0) * c)), n.fillStyle = "#d9d2c2", n.beginPath(), n.arc(d(0), f(0), 21 * c, 0, 7), n.fill(), Ad.forEach((e) => {
-		let i = lT(e.caseId), a = Q.cases[e.caseId];
+		let i = wT(e.caseId), a = Q.cases[e.caseId];
 		n.fillStyle = "#" + new N(e.pal[0]).getHexString(), n.globalAlpha = .9, n.fillRect(d(e.x - e.rx), f(e.z - e.rz), e.rx * 2 * c, e.rz * 2 * c), n.globalAlpha = 1;
 		let o = q.citizens[i.id];
 		o && (n.fillStyle = a ? "#ffc531" : {
@@ -40247,7 +40401,7 @@ function bT(e, t = {}) {
 			observatory: 62
 		}[e.id];
 		n.fillStyle = e.kind === "park" ? "#bfe3b0" : "#c9d3e0", n.fillText(e.name, d(t), f(r));
-	}), n.textAlign = "center", n.fillStyle = "#e8edf4", n.fillText("Bureau Plaza", d(0), f(0) + 4), n.fillStyle = "#7fe3d8", n.fillText("Surf Park", d(175), f(-206)), n.fillStyle = "#ffd1a0", n.fillText("Library", d(-270), f(-150)), n.fillText("Clock Tower", d(-270), f(-90)), n.fillText("Observatory", d(-270), f(22)), n.fillStyle = "#ffd1a0", n.fillText("Arena", d(101), f(178)), n.fillText("Stock Exchange", d(-90), f(-146)), n.fillText("AI Lab", d(-30), f(-208))), kE.forEach((e) => {
+	}), n.textAlign = "center", n.fillStyle = "#e8edf4", n.fillText("Bureau Plaza", d(0), f(0) + 4), n.fillStyle = "#7fe3d8", n.fillText("Surf Park", d(175), f(-206)), n.fillStyle = "#ffd1a0", n.fillText("Library", d(-270), f(-150)), n.fillText("Clock Tower", d(-270), f(-90)), n.fillText("Observatory", d(-270), f(22)), n.fillStyle = "#ffd1a0", n.fillText("Arena", d(101), f(178)), n.fillText("Stock Exchange", d(-90), f(-146)), n.fillText("AI Lab", d(-30), f(-208))), KE.forEach((e) => {
 		if (e.id === "home" && !Q.shop?.home && !t.big) return;
 		let r = t.big ? 10 : 6;
 		n.fillStyle = "#" + e.color.toString(16).padStart(6, "0"), n.beginPath(), n.arc(d(e.x), f(e.z), r, 0, 7), n.fill(), n.fillStyle = "#10151f", n.font = `800 ${r * 1.2}px system-ui`, n.textAlign = "center", n.textBaseline = "middle", n.fillText(e.label, d(e.x), f(e.z) + 1), n.textBaseline = "alphabetic";
@@ -40270,15 +40424,42 @@ function bT(e, t = {}) {
 		iz: (e) => s + (e - u) / c
 	};
 }
-var xT = J("#overlay");
-function ST(e, t = !1) {
-	xT.replaceChildren(e), xT.className = t ? "center" : "", xT.hidden = !1, q.S.paused = !0, q.S.keys = {};
+var IT = J("#overlay");
+function LT() {
+	return !!IT.querySelector("[data-teach]");
 }
-function CT() {
-	xT.hidden = !0, xT.replaceChildren(), q.S.paused = !1, q.S.talking && q.endTalk?.(), J("#scene").focus();
+function RT(e, t = !1) {
+	LT() || (IT.replaceChildren(e), IT.className = t ? "center" : "", IT.hidden = !1, q.S.paused = !0, q.S.keys = {});
 }
-function wT() {
-	ST(Y("div", {
+function zT() {
+	LT() || (IT.hidden = !0, IT.replaceChildren(), q.S.paused = !1, q.S.talking && q.endTalk?.(), J("#scene").focus());
+}
+function BT(e) {
+	let t = IT.firstChild, n = e.options.map((e, t) => Y("button", {
+		class: "opt",
+		type: "button",
+		id: `teach-answer-${t}`
+	}, Y("span", {}, e))), r = Y("div", {
+		class: "modal",
+		role: "dialog",
+		"aria-modal": "true"
+	}, Y("div", { class: "case-no" }, "MAKE A CALL"), Y("h1", {}, "Predict this run"), Y("p", { class: "lede" }, e.question), Y("div", {
+		class: "opts",
+		role: "group",
+		"aria-label": "Prediction"
+	}, n), Y("p", { class: "sub" }, "Commit before you see the result. Wrong calls never cost stars."));
+	return r.dataset.teach = "prediction", new Promise((e) => {
+		n.forEach((r, i) => {
+			r.onclick = () => {
+				n.forEach((e) => {
+					e.disabled = !0;
+				}), IT.replaceChildren(t), IT.className = "", IT.hidden = !1, q.S.paused = !0, q.S.keys = {}, e(i);
+			};
+		}), RT(r, !0);
+	});
+}
+function VT() {
+	RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true",
@@ -40289,14 +40470,14 @@ function wT() {
 		id: "startShift",
 		onclick: () => {
 			if (q.audio?.unlock(), Q.intro) {
-				CT();
+				zT();
 				return;
 			}
-			TT(!0);
+			HT(!0);
 		}
 	}, Q.intro ? "Back to the city" : "Choose your character"))), !0);
 }
-function TT(e = !1) {
+function HT(e = !1) {
 	let t = q.playerChoices || [], n = Q.character || q.playerCharacter || "analyst", r = Y("button", {
 		class: "btn primary",
 		type: "button",
@@ -40333,12 +40514,12 @@ function TT(e = !1) {
 			r.disabled = !1, i(), s.textContent = "That character could not be loaded. Try another, or try again.";
 			return;
 		}
-		Q.character = n, e && (Q.intro = !0), cT(), CT(), e && YT({
+		Q.character = n, e && (Q.intro = !0), CT(), zT(), e && fE({
 			kicker: "First shift",
 			title: "Follow the yellow beam to your first citizen",
 			icon: "!"
 		});
-	}, ST(Y("div", {
+	}, RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true",
@@ -40350,10 +40531,10 @@ function TT(e = !1) {
 	}, ...a), s, Y("div", { class: "controls" }, r, e ? null : Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Cancel"))), !0);
 }
-function ET(e, { required: t, onDone: n } = {}) {
+function UT(e, { required: t, onDone: n } = {}) {
 	let r = e.concept, i = !t, a = Y("button", {
 		class: "btn primary",
 		type: "button",
@@ -40374,15 +40555,15 @@ function ET(e, { required: t, onDone: n } = {}) {
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "CONCEPT CARD · " + e.topic.toUpperCase()), Y("h1", {}, r.title), Y("p", { class: "lede" }, r.text), c, Y("div", { class: "eyebrow" }, "Quick check"), Y("p", { class: "lede" }, r.check.q), Y("div", { class: "opts" }, s), o, Y("div", { class: "controls" }, a));
 	a.onclick = () => {
-		i && (Q.codex.includes(r.id) || (Q.codex.push(r.id), cT()), n ? n() : CT());
-	}, ST(l, !0), Vw[r.demo](c);
+		i && (Q.codex.includes(r.id) || (Q.codex.push(r.id), CT()), n ? n() : zT());
+	}, RT(l, !0), tT[r.demo](c);
 }
-function DT(e, t) {
+function WT(e, t) {
 	let n = Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
-	}, Y("div", {}, Y("span", { class: "pill pass" }, "Analyst Pass")), Y("h1", {}, `${uT(e.district).name} is Analyst Pass content`), Y("p", { class: "lede" }, "Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass."), Y("p", { class: "sub" }, "This prototype opens Pass districts as a free preview. Purchases are not switched on yet."), Y("div", { class: "controls" }, Y("button", {
+	}, Y("div", {}, Y("span", { class: "pill pass" }, "Analyst Pass")), Y("h1", {}, `${TT(e.district).name} is Analyst Pass content`), Y("p", { class: "lede" }, "Foundations, Uncertainty and Linear Lane stay free. The rest of the Learning borough, Scale & Ship and the capstone will be part of the Analyst Pass."), Y("p", { class: "sub" }, "This prototype opens Pass districts as a free preview. Purchases are not switched on yet."), Y("div", { class: "controls" }, Y("button", {
 		class: "btn",
 		type: "button",
 		disabled: !0
@@ -40391,18 +40572,18 @@ function DT(e, t) {
 		type: "button",
 		id: "passContinue",
 		onclick: () => {
-			Q.passAck = !0, cT(), sT.track("pack_previewed", { district: e.district }), t();
+			Q.passAck = !0, CT(), ST.track("pack_previewed", { district: e.district }), t();
 		}
 	}, "Continue the preview")));
-	sT.track("paywall_viewed", { district: e.district }), ST(n, !0);
+	ST.track("paywall_viewed", { district: e.district }), RT(n, !0);
 }
 var $ = null;
-function OT(e, { daily: t } = {}) {
-	let n = lT(e);
+function GT(e, { daily: t } = {}) {
+	let n = wT(e);
 	if (!n) return;
-	if (n.tier === "pass" && !Q.passAck) return DT(n, () => OT(e, { daily: t }));
-	let r = Q.cases[e] && Q.cases[e].plays || 0, i = t ? pT().seed : Q.seed + mT(e) + r * 7919 >>> 0, a = n.gen(I.rng(i));
-	a.seed = i, zT(), $ = {
+	if (n.tier === "pass" && !Q.passAck) return WT(n, () => GT(e, { daily: t }));
+	let r = Q.cases[e] && Q.cases[e].plays || 0, i = t ? OT().seed : Q.seed + kT(e) + r * 7919 >>> 0, a = n.gen(I.rng(i));
+	a.seed = i, nE(), $ = {
 		c: n,
 		st: a,
 		daily: !!t,
@@ -40413,14 +40594,15 @@ function OT(e, { daily: t } = {}) {
 		rec: null,
 		hints: 0,
 		hintsByStep: {},
-		ready: !1
-	}, sT.track("case_started", {
+		ready: !1,
+		teach: new rT()
+	}, ST.track("case_started", {
 		case: e,
 		daily: !!t
-	}), kT();
+	}), KT();
 }
-function kT() {
-	let { c: e } = $, t = uT(e.district), n = Y("button", {
+function KT() {
+	let { c: e } = $, t = TT(e.district), n = Y("button", {
 		class: "btn ghost close",
 		type: "button",
 		"aria-label": "Leave case",
@@ -40438,27 +40620,27 @@ function kT() {
 		"aria-modal": "true",
 		"aria-label": e.title
 	}, r, i, a, o);
-	n.onclick = () => AT(o), $.idx === -1 ? jT(a, o) : $.idx < e.steps.length ? NT(a, o) : HT(a, o), ST(s), a.scrollTop = 0;
+	n.onclick = () => qT(o), $.idx === -1 ? JT(a, o) : $.idx < e.steps.length ? XT(a, o) : aE(a, o), RT(s), a.scrollTop = 0;
 }
-function AT(e) {
+function qT(e) {
 	if ($.idx >= $.c.steps.length) {
-		UT();
+		oE();
 		return;
 	}
 	e.replaceChildren(Y("span", { class: "grow" }, "Leave this case? Progress inside it will be lost."), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: () => kT()
+		onclick: () => KT()
 	}, "Stay"), Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "confirmLeave",
 		onclick: () => {
-			$ = null, zT(), CT();
+			$ = null, nE(), zT();
 		}
 	}, "Leave case"));
 }
-function jT(e, t) {
+function JT(e, t) {
 	let { c: n, st: r } = $, i = Q.codex.includes(n.concept.id);
 	e.append(Y("div", { class: "story" }, Y("div", { class: "who" }, n.citizen, " ", Y("span", {}, n.role)), Y("p", {}, "“" + n.story(r) + "”")), Y("div", { class: "stakes" }, n.stakes), Y("div", { class: "eyebrow" }, "You will"), Y("ul", { class: "obj" }, n.objectives.map((e) => Y("li", {}, e))), Aw("", `Concept card: <b>${n.concept.title}</b>. ${i ? "You have this in your codex; review it any time." : "You will see it before the first step; it takes about a minute."}`));
 	let a = Y("button", {
@@ -40468,22 +40650,26 @@ function jT(e, t) {
 	}, "Open the case");
 	a.onclick = () => {
 		let e = () => {
-			$.idx = 0, kT();
+			$.idx = 0, KT();
 		};
-		i ? e() : ET(n, {
+		i ? e() : UT(n, {
 			required: !0,
 			onDone: e
 		});
 	}, t.append(i ? Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: () => ET(n, { onDone: () => kT() })
+		onclick: () => UT(n, { onDone: () => KT() })
 	}, "Review concept card") : "", Y("span", { class: "grow" }), a);
 }
-function MT(e, t) {
+function YT(e, t) {
+	let n = $, r = $.idx;
 	return {
 		st: $.st,
 		rng: (e) => I.rng($.st.seed ^ e),
+		teach: n.teach,
+		ask: (e, t) => n.teach.ask(e, t, BT),
+		active: () => $ === n && $.idx === r,
 		done: () => {
 			$.ready = !0, t();
 		},
@@ -40506,7 +40692,7 @@ function MT(e, t) {
 		}
 	};
 }
-function NT(e, t) {
+function XT(e, t) {
 	let { c: n } = $, r = n.steps[$.idx];
 	$.ready = !1;
 	let i = Y("div", { style: "display:grid;gap:14px;min-width:0" });
@@ -40533,20 +40719,20 @@ function NT(e, t) {
 	};
 	c.onclick = () => {
 		let e = ($.hintsByStep[$.idx] || 0) + 1;
-		$.hintsByStep[$.idx] = e, $.hints++, sT.track("hint_used", {
+		$.hintsByStep[$.idx] = e, $.hints++, ST.track("hint_used", {
 			case: n.id,
 			step: $.idx,
 			tier: e
 		}), u(), c.textContent = e >= 3 ? "No more hints" : `Hint ${e + 1}/3 (−5 pts)`, c.disabled = e >= 3;
 	}, u();
-	let d = MT(i, () => {
+	let d = YT(i, () => {
 		o.disabled = !1;
 	});
 	o.onclick = () => {
-		sT.track("step_completed", {
+		ST.track("step_completed", {
 			case: n.id,
 			step: $.idx
-		}), $.idx++, kT();
+		}), $.idx++, KT();
 	}, t.append(c, Y("span", { class: "grow" }), o), r.type === "choice" ? i.append(Mw(d, {
 		key: r.key,
 		label: r.title,
@@ -40554,9 +40740,9 @@ function NT(e, t) {
 		options: r.options,
 		weight: r.weight || 1,
 		onPick: () => d.done()
-	})) : r.type === "widget" ? r.render(i, d) : r.type === "decide" ? BT(i, r, d) : r.type === "field" && (c.hidden = !0, FT(i, r, d));
+	})) : r.type === "widget" ? r.render(i, d) : r.type === "decide" ? rE(i, r, d) : r.type === "field" && (c.hidden = !0, QT(i, r, d));
 }
-function PT() {
+function ZT() {
 	return $.field ||= {
 		started: !1,
 		done: !1,
@@ -40564,22 +40750,22 @@ function PT() {
 		quote: ""
 	};
 }
-function FT(e, t, n) {
-	let r = PT();
+function QT(e, t, n) {
+	let r = ZT();
 	if (e.append(Y("div", { class: "card" }, Y("div", { class: "eyebrow" }, "Where"), Y("p", { class: "lede" }, t.where))), r.done) {
-		e.append(IT(t), Aw("ok", t.doneText || "Field work complete. The data you gathered is in the case file.")), n.done();
+		e.append($T(t), Aw("ok", t.doneText || "Field work complete. The data you gathered is in the case file.")), n.done();
 		return;
 	}
-	r.started && e.append(IT(t));
+	r.started && e.append($T(t));
 	let i = Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "fieldGo"
 	}, r.started ? "Back to the field" : t.go);
-	i.onclick = () => LT(t), e.append(Y("div", { class: "controls" }, i), Y("p", { class: "sub" }, "The case file stays open in your pocket: walk back to " + $.c.citizen + " or press “Case file” to return to it."));
+	i.onclick = () => eE(t), e.append(Y("div", { class: "controls" }, i), Y("p", { class: "sub" }, "The case file stays open in your pocket: walk back to " + $.c.citizen + " or press “Case file” to return to it."));
 }
-function IT(e) {
-	let t = PT();
+function $T(e) {
+	let t = ZT();
 	if (e.task === "sky") return Y("div", {}, Y("p", { class: "sub" }, `Recorded ${t.log.length} of ${$.st.nights.length} nights`), Y("div", { class: "chips" }, t.log.map((e, t) => Y("span", { class: "chip" }, `day ${$.st.nights[t].t} · ${e.value.toFixed(2)}°`))));
 	if (e.task === "claw") {
 		let e = t.log.filter((e) => e.win).length;
@@ -40587,29 +40773,29 @@ function IT(e) {
 	}
 	return Y("div", {}, Y("p", { class: "sub" }, `Asked ${t.log.length} of ${$.st.s10.length} shoppers`), Y("div", { class: "chips" }, t.log.map((e) => Y("span", { class: "chip" }, "£" + e.value.toFixed(2)))));
 }
-function LT(e) {
-	let t = PT(), n = $;
+function eE(e) {
+	let t = ZT(), n = $;
 	(!q.field || q.field.kind !== e.task) && q.startField(e.task, $.st, {
 		progress: (r) => {
 			$ === n && (t.log.push({
 				win: r.win,
 				value: r.value
-			}), r.text && (t.quote = r.text), RT(e));
+			}), r.text && (t.quote = r.text), tE(e));
 		},
 		done: () => {
-			$ === n && (t.done = !0, RT(e), q.audio?.ping(), YT({
+			$ === n && (t.done = !0, tE(e), q.audio?.ping(), fE({
 				kicker: "Field work complete",
 				title: e.doneTitle || "Back to the case file",
 				icon: "✓"
 			}), setTimeout(() => {
-				$ === n && xT.hidden && (J("#fieldHud").hidden = !0, kT());
+				$ === n && IT.hidden && (J("#fieldHud").hidden = !0, KT());
 			}, 1600));
 		}
-	}), t.started = !0, $.fieldStep = e, CT(), RT(e), J("#fieldHud").hidden = !1;
+	}), t.started = !0, $.fieldStep = e, zT(), tE(e), J("#fieldHud").hidden = !1;
 }
-function RT(e) {
+function tE(e) {
 	if (!$) return;
-	let t = PT(), n = e.task === "claw", r = e.task === "sky", i = n ? $.st.plays.length : r ? $.st.nights.length : $.st.s10.length;
+	let t = ZT(), n = e.task === "claw", r = e.task === "sky", i = n ? $.st.plays.length : r ? $.st.nights.length : $.st.s10.length;
 	J("#fieldK").textContent = `Field work · Case ${$.c.no}`, J("#fieldT").textContent = e.title;
 	let a = t.log.filter((e) => e.win).length;
 	J("#fieldS").textContent = t.done ? "All recorded. Opening the case file…" : n ? `Plays ${t.log.length} / ${i} · wins ${a}` : r ? `Nights ${t.log.length} / ${i}` : `Asked ${t.log.length} / ${i} shoppers`;
@@ -40623,12 +40809,12 @@ function RT(e) {
 	let c = J("#fieldBatch");
 	c.hidden = !(n || r) || t.done, c.textContent = r ? "Record all nights" : "Play next 10";
 }
-function zT() {
+function nE() {
 	q.stopField?.();
 	let e = J("#fieldHud");
 	e && (e.hidden = !0);
 }
-function BT(e, t, n) {
+function rE(e, t, n) {
 	let r = n.st, i = (e) => typeof e == "function" ? e(r) : e, a = -1;
 	e.append(Y("p", { class: "lede" }, t.prompt));
 	let o = null;
@@ -40693,7 +40879,7 @@ function BT(e, t, n) {
 		d.replaceChildren(Aw(f >= 1 ? "ok" : "warn", `Action ${X.n(f * 12, 0)}/12 · confidence calibration ${h}/4 · reasoning ${v}/4${v < 4 ? " (name the key idea in at least six words)" : ""}.`)), n.done();
 	};
 }
-function VT() {
+function iE() {
 	let e = (e) => {
 		let t = Object.values(e);
 		if (!t.length) return 1;
@@ -40709,8 +40895,8 @@ function VT() {
 		stars: o >= 85 ? 3 : o >= 65 ? 2 : 1
 	};
 }
-function HT(e, t) {
-	let { c: n, st: r } = $, i = VT(), a = Q.cases[n.id];
+function aE(e, t) {
+	let { c: n, st: r } = $, i = iE(), a = Q.cases[n.id];
 	if (!$.saved) {
 		$.saved = !0;
 		let e = a || {
@@ -40729,17 +40915,17 @@ function HT(e, t) {
 			centres: r.centres,
 			points: r.points.map((e) => [+e[0].toFixed(3), +e[1].toFixed(3)])
 		}), Q.cases[n.id] = e, $.daily) {
-			let e = fT();
+			let e = DT();
 			if (Q.streak.last !== e) {
 				let t = (/* @__PURE__ */ new Date(Date.now() - 864e5)).toISOString().slice(0, 10);
 				Q.streak.count = Q.streak.last === t ? Q.streak.count + 1 : 1, Q.streak.last = e;
 			}
 		}
-		cT(), _T(), sT.track("case_completed", {
+		CT(), MT(), ST.track("case_completed", {
 			case: n.id,
 			score: i.total,
 			stars: i.stars
-		}), gE(e.plays === 1 ? 150 + i.total * 2 : i.total, "case", `Case ${n.no} · ${n.title} · ${i.total}/100`);
+		}), NE(e.plays === 1 ? 150 + i.total * 2 : i.total, "case", `Case ${n.no} · ${n.title} · ${i.total}/100`);
 	}
 	let o = Y("div", {
 		class: "bigstars",
@@ -40749,7 +40935,7 @@ function HT(e, t) {
 		1,
 		2
 	].map((e) => Y("span", { class: e < i.stars ? "star" : "off" }, "★")));
-	e.append(Y("div", { class: "eyebrow" }, "Case closed"), Y("h2", { class: "step" }, `${i.total} / 100`), o, Y("div", { class: "scoreline" }, jw("Process", `${Math.round(50 * i.P)}/50`), jw("Outcome", `${Math.round(30 * i.O)}/30`), jw("Recommendation", `${Math.round(20 * i.R)}/20`), jw("Hints", i.pen ? "−" + i.pen : "0")));
+	e.append(Y("div", { class: "eyebrow" }, "Case closed"), Y("h2", { class: "step" }, `${i.total} / 100`), o, Y("div", { class: "scoreline" }, jw("Process", `${Math.round(50 * i.P)}/50`), jw("Outcome", `${Math.round(30 * i.O)}/30`), jw("Recommendation", `${Math.round(20 * i.R)}/20`), jw("Hints", i.pen ? "−" + i.pen : "0"))), $.teach.line() && e.append(Y("div", { class: "note" }, $.teach.line()));
 	let s = n.rows(r);
 	e.append(Y("div", { class: "card" }, Y("div", { class: "eyebrow" }, "Your analysis against the hidden ground truth"), Y("div", { style: "overflow-x:auto" }, Y("table", { class: "cmp" }, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "Yours"), Y("th", {}, "Reference")), s.map((e) => Y("tr", {}, Y("td", {}, e[0]), Y("td", { class: "n" }, e[1]), Y("td", { class: "n" }, e[2])))))));
 	let c = [...Object.values($.process).map((e) => ["Process", e]), ...Object.values($.outcome).map((e) => ["Outcome", e])];
@@ -40759,17 +40945,17 @@ function HT(e, t) {
 		class: "btn",
 		type: "button",
 		id: "replay",
-		onclick: () => OT(n.id)
+		onclick: () => GT(n.id)
 	}, "Replay with new data"), Y("span", { class: "grow" }), Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "toCity",
-		onclick: UT
+		onclick: oE
 	}, "Return to the city"));
 }
-function UT() {
-	let { c: e, st: t } = $, n = uT(e.district), r = (Q.cases[e.id] || {}).lastStars || (Q.cases[e.id] || {}).stars || 1;
-	$ = null, zT(), CT(), yT();
+function oE() {
+	let { c: e, st: t } = $, n = TT(e.district), r = (Q.cases[e.id] || {}).lastStars || (Q.cases[e.id] || {}).stars || 1;
+	$ = null, nE(), zT(), PT();
 	let i = {
 		bank: "The bank queue clears and the alert board turns green",
 		claw: [
@@ -40784,53 +40970,55 @@ function UT() {
 		market: t.mine?.suspend ? t.mine.suspend === t.stocks?.[t.m]?.name ? `${t.mine.suspend} is suspended pending investigation; the ticker carries on` : `${t.mine.suspend} is suspended… though it was a random walk all along` : "Trading carries on; the inquiry stays open",
 		gauss: Math.abs((t.mine?.numeric ?? 0) - t.truthT) <= t.fov ? "The telescope finds Datapolis-1 right where you said" : "The telescope looks where you said, and sees empty sky"
 	};
-	q.applyConsequence(e.id, t), q.S.paused = !0, XT(e, r), (q.celebrate ? q.celebrate(e.id) : Promise.resolve()).then(() => {
-		xT.hidden && (q.S.paused = !1), J("#banner").hidden = !0, YT({
-			kicker: `${n.name} · health ${WT(n.id)}%`,
+	q.applyConsequence(e.id, t), q.S.paused = !0, pE(e, r), (q.celebrate ? q.celebrate(e.id) : Promise.resolve()).then(() => {
+		IT.hidden && (q.S.paused = !1), J("#banner").hidden = !0, fE({
+			kicker: `${n.name} · health ${sE(n.id)}%`,
 			title: i[e.id],
 			icon: "✓"
 		});
-		let t = vT();
-		t && setTimeout(() => YT({
+		let t = NT();
+		t && setTimeout(() => fE({
 			kicker: "New case",
-			title: `${t.citizen} needs you at ${uT(t.district).name}`,
+			title: `${t.citizen} needs you at ${TT(t.district).name}`,
 			icon: "!"
 		}), 1600);
 	});
 }
-var WT = (e) => {
-	let t = Q.cases[uT(e).caseId];
+var sE = (e) => {
+	let t = Q.cases[TT(e).caseId];
 	return 30 + (t ? t.stars : 0) * 23;
 };
-function GT() {
+function cE() {
+	if (LT()) return;
 	let e = Y("canvas", {
 		id: "bigmap",
 		width: 1100,
 		height: 1e3,
 		"aria-label": "City map. Click a visited district to fast-travel."
 	});
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "CITY MAP"), Y("h1", {}, "Datapolis"), e, Y("div", { class: "controls" }, Y("span", { class: "sub" }, "Districts you have walked into become fast-travel stations."), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Close"))), !0);
-	let t = bT(e, { big: !0 });
+	let t = FT(e, { big: !0 });
 	e.onclick = (n) => {
 		let r = e.getBoundingClientRect(), i = t.ix((n.clientX - r.left) * e.width / r.width), a = t.iz((n.clientY - r.top) * e.height / r.height), o = Ad.find((e) => Math.abs(e.x - i) < e.rx + 4 && Math.abs(e.z - a) < e.rz + 4);
 		if (o) {
 			if (!q.visited.has(o.id)) {
-				gT(`Walk to ${o.name} once to unlock fast travel`);
+				jT(`Walk to ${o.name} once to unlock fast travel`);
 				return;
 			}
-			q.teleport(o), CT(), gT("Fast travel: " + o.name);
+			q.teleport(o), zT(), jT("Fast travel: " + o.name);
 		}
 	};
 }
-function KT(e = "skills") {
+function lE(e = "skills") {
+	if (LT()) return;
 	let t = [
 		["skills", "Skill tree"],
 		["codex", "Codex"],
@@ -40846,7 +41034,7 @@ function KT(e = "skills") {
 		role: "tab",
 		"aria-selected": String(t === e),
 		id: "tab-" + t,
-		onclick: () => KT(t)
+		onclick: () => lE(t)
 	}, n))), i = Y("div", {
 		class: "modal wide",
 		role: "dialog",
@@ -40855,44 +41043,44 @@ function KT(e = "skills") {
 		class: "btn",
 		type: "button",
 		id: "closeJournal",
-		onclick: CT
+		onclick: zT
 	}, "Close")));
 	if (e === "skills") n.append(Y("div", { class: "eyebrow" }, "District health"), Y("div", { class: "health" }, Ad.map((e) => {
-		let t = WT(e.id);
+		let t = sE(e.id);
 		return Y("div", { class: "hb" }, Y("span", {}, e.name), Y("span", { class: "track" }, Y("span", {
 			class: "fill",
 			style: `width:${t}%;display:block`
 		})), Y("span", { class: "mono" }, t + "%"));
-	}))), n.append(Y("div", { class: "eyebrow" }, "Open now"), Y("div", { class: "grid2" }, rT.map((e) => {
-		let t = lT(e), n = Q.cases[e];
-		return Y("div", { class: "node-card" }, Y("div", {}, Y("span", { class: "pill " + (t.tier === "pass" ? "pass" : "free") }, t.tier === "pass" ? "Pass" : "Free")), Y("span", { class: "t" }, t.topic), Y("span", { class: "d" }, `${uT(t.district).name} · ${t.title}`), Y("span", {
+	}))), n.append(Y("div", { class: "eyebrow" }, "Open now"), Y("div", { class: "grid2" }, vT.map((e) => {
+		let t = wT(e), n = Q.cases[e];
+		return Y("div", { class: "node-card" }, Y("div", {}, Y("span", { class: "pill " + (t.tier === "pass" ? "pass" : "free") }, t.tier === "pass" ? "Pass" : "Free")), Y("span", { class: "t" }, t.topic), Y("span", { class: "d" }, `${TT(t.district).name} · ${t.title}`), Y("span", {
 			class: "star",
 			"aria-label": `${n ? n.stars : 0} stars`
 		}, "★".repeat(n ? n.stars : 0) + "☆".repeat(3 - (n ? n.stars : 0))), n ? Y("span", { class: "d" }, `Best ${n.best}/100 · played ${n.plays}×`) : "");
-	}))), n.append(Y("div", { class: "eyebrow" }, "Coming in later builds"), Y("div", { class: "grid2" }, aT.map(([e, t, n, r]) => Y("div", {
+	}))), n.append(Y("div", { class: "eyebrow" }, "Coming in later builds"), Y("div", { class: "grid2" }, bT.map(([e, t, n, r]) => Y("div", {
 		class: "node-card",
 		style: "opacity:.7"
 	}, Y("div", {}, Y("span", { class: "pill soon" }, e)), Y("span", { class: "t" }, n), Y("span", { class: "d" }, `${t} · ${r}`)))));
 	else if (e === "codex") {
-		let e = Nw.filter((e) => Q.codex.includes(e.concept.id));
+		let e = Kw.filter((e) => Q.codex.includes(e.concept.id));
 		n.append(e.length ? Y("div", { class: "grid2" }, e.map((e) => Y("button", {
 			class: "node-card opt",
 			type: "button",
-			onclick: () => ET(e, { onDone: () => KT("codex") })
-		}, Y("span", { class: "t" }, e.concept.title), Y("span", { class: "d" }, e.topic + " · open card")))) : Y("p", { class: "sub" }, "Concept cards you meet in cases are kept here."), Y("p", { class: "sub" }, `${e.length} of ${Nw.length} cards collected.`));
+			onclick: () => UT(e, { onDone: () => lE("codex") })
+		}, Y("span", { class: "t" }, e.concept.title), Y("span", { class: "d" }, e.topic + " · open card")))) : Y("p", { class: "sub" }, "Concept cards you meet in cases are kept here."), Y("p", { class: "sub" }, `${e.length} of ${Kw.length} cards collected.`));
 	} else if (e === "finds") {
 		let e = Q.finds || [];
-		n.append(Y("p", { class: "lede" }, `${e.length} of ${Hw.length} Data Cards found. Each one marks a moment in the history of data. They glow yellow around the city; walk into one to collect it.`), Y("div", { class: "grid2" }, Hw.map((t, n) => e.includes(n) ? Y("div", { class: "node-card" }, Y("span", { class: "case-no" }, String(t.year)), Y("span", { class: "t" }, t.title), Y("span", { class: "d" }, t.text)) : Y("div", {
+		n.append(Y("p", { class: "lede" }, `${e.length} of ${nT.length} Data Cards found. Each one marks a moment in the history of data. They glow yellow around the city; walk into one to collect it.`), Y("div", { class: "grid2" }, nT.map((t, n) => e.includes(n) ? Y("div", { class: "node-card" }, Y("span", { class: "case-no" }, String(t.year)), Y("span", { class: "t" }, t.title), Y("span", { class: "d" }, t.text)) : Y("div", {
 			class: "node-card",
 			style: "opacity:.55"
 		}, Y("span", { class: "case-no" }, "????"), Y("span", { class: "t" }, "Not found yet"), Y("span", { class: "d" }, "Somewhere in the city.")))));
 	} else if (e === "daily") {
-		let e = pT(), t = lT(e.id), r = Q.streak.last === fT();
-		n.append(Y("p", { class: "lede" }, `Today’s case is “${t.title}” with a dataset seeded for ${fT()}. Everyone who plays today gets the same data.`), Y("div", { class: "stats" }, jw("Streak", Q.streak.count + (Q.streak.count === 1 ? " day" : " days")), jw("Today", r ? "Done" : "Not yet")), Y("div", { class: "controls" }, Y("button", {
+		let e = OT(), t = wT(e.id), r = Q.streak.last === DT();
+		n.append(Y("p", { class: "lede" }, `Today’s case is “${t.title}” with a dataset seeded for ${DT()}. Everyone who plays today gets the same data.`), Y("div", { class: "stats" }, jw("Streak", Q.streak.count + (Q.streak.count === 1 ? " day" : " days")), jw("Today", r ? "Done" : "Not yet")), Y("div", { class: "controls" }, Y("button", {
 			class: "btn primary",
 			type: "button",
 			id: "playDaily",
-			onclick: () => OT(e.id, { daily: !0 })
+			onclick: () => GT(e.id, { daily: !0 })
 		}, "Play today’s case")));
 	} else if (e === "pass") n.append(Y("p", { class: "lede" }, "Free forever: Foundations, the Uncertainty borough, Linear Lane and the Daily Case. The Analyst Pass will add the rest of the Learning borough, Scale & Ship and the capstone, plus career packs such as Quant Finance."), Y("p", { class: "sub" }, "No pay-to-win: the Pass never sells stars, answers or hints, and nothing is ever locked in the middle of a case. In this prototype Pass districts are open as a preview."), Y("div", { class: "controls" }, Y("button", {
 		class: "btn",
@@ -40906,11 +41094,11 @@ function KT(e = "skills") {
 			checked: Q.settings.reduceMotion
 		});
 		e.onchange = () => {
-			Q.settings.reduceMotion = e.checked, q.S.reduceMotion = e.checked, cT();
+			Q.settings.reduceMotion = e.checked, q.S.reduceMotion = e.checked, CT();
 		};
 		let t = Y("select", { id: "setQ" }, Y("option", { value: "high" }, "High: 2K shadows, full crowd"), Y("option", { value: "medium" }, "Medium: 1K shadows"), Y("option", { value: "low" }, "Low: no shadows, for older laptops"));
 		t.value = Q.settings.quality, t.style.cssText = "background:var(--ink-3);color:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px", t.onchange = () => {
-			Q.settings.quality = t.value, q.setQuality(t.value), cT();
+			Q.settings.quality = t.value, q.setQuality(t.value), CT();
 		};
 		let r = Y("input", {
 			type: "checkbox",
@@ -40918,7 +41106,7 @@ function KT(e = "skills") {
 			checked: Q.settings.analytics
 		});
 		r.onchange = () => {
-			Q.settings.analytics = r.checked, cT();
+			Q.settings.analytics = r.checked, CT();
 		};
 		let i = Y("input", {
 			type: "checkbox",
@@ -40932,11 +41120,11 @@ function KT(e = "skills") {
 			id: "setVol",
 			fmt: (e) => Math.round(e * 100) + "%",
 			oninput: (e) => {
-				Q.settings.volume = e, q.audio?.setEnabled(Q.settings.sound !== !1, e), cT();
+				Q.settings.volume = e, q.audio?.setEnabled(Q.settings.sound !== !1, e), CT();
 			}
 		});
 		i.onchange = () => {
-			Q.settings.sound = i.checked, q.audio?.unlock(), q.audio?.setEnabled(i.checked, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(i.checked)), cT();
+			Q.settings.sound = i.checked, q.audio?.unlock(), q.audio?.setEnabled(i.checked, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(i.checked)), CT();
 		};
 		let o = Y("input", {
 			type: "checkbox",
@@ -40956,47 +41144,47 @@ function KT(e = "skills") {
 				class: "btn primary",
 				type: "button",
 				onclick: () => {
-					Q = oT.blank(), cT(), location.reload();
+					Q = xT.blank(), CT(), location.reload();
 				}
 			}, "Yes, reset")));
 		}, n.append(Y("div", { class: "controls" }, Y("label", {}, e, "Reduce motion (stops the day cycle and bobbing)")), Y("div", { class: "controls" }, Y("label", {}, "Graphics", t)), Y("div", { class: "controls" }, Y("label", {}, i, "Sound"), a), Y("div", { class: "controls" }, Y("label", {}, o, "Performance overlay (F3)")), Y("div", { class: "controls" }, Y("label", {}, r, "Allow anonymous usage events (kept on this device only in this build)")), Y("div", { class: "controls" }, Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: () => TT(!1)
+			onclick: () => HT(!1)
 		}, "Change character"), Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: wT
+			onclick: VT
 		}, "How to play"), s), Y("p", { class: "sub" }, `Guest profile ${Q.userId}. Progress is saved in this browser. All datasets are synthetic and generated from a seed.`));
 	}
-	ST(i, !0);
+	RT(i, !0);
 }
-function qT(e) {
-	if (xT.hidden !== !1) {
+function uE(e) {
+	if (IT.hidden !== !1) {
 		if ($ && $.c.id === e) {
-			J("#prompt").hidden = !0, J("#fieldHud").hidden = !0, kT();
+			J("#prompt").hidden = !0, J("#fieldHud").hidden = !0, KT();
 			return;
 		}
 		if ($ && $.field && $.field.started && !$.field.done) {
-			gT(`Finish the field work for “${$.c.title}” first, or leave that case from its case file.`);
+			jT(`Finish the field work for “${$.c.title}” first, or leave that case from its case file.`);
 			return;
 		}
-		J("#prompt").hidden = !0, (q.focusTalk ? q.focusTalk(e) : Promise.resolve()).then(() => OT(e));
+		J("#prompt").hidden = !0, (q.focusTalk ? q.focusTalk(e) : Promise.resolve()).then(() => GT(e));
 	}
 }
-var JT = [];
-function YT({ kicker: e, title: t, icon: n = "!", kind: r = "" }) {
+var dE = [];
+function fE({ kicker: e, title: t, icon: n = "!", kind: r = "" }) {
 	let i = Y("div", { class: "note-card " + r }, Y("span", { class: "ic" }, n), Y("span", { class: "k" }, e), Y("span", { class: "t" }, t));
-	for (J("#notify").append(i), JT.push(i), q.audio?.ping(); JT.length > 3;) JT.shift().remove();
+	for (J("#notify").append(i), dE.push(i), q.audio?.ping(); dE.length > 3;) dE.shift().remove();
 	setTimeout(() => {
 		i.classList.add("out"), setTimeout(() => {
 			i.remove();
-			let e = JT.indexOf(i);
-			e >= 0 && JT.splice(e, 1);
+			let e = dE.indexOf(i);
+			e >= 0 && dE.splice(e, 1);
 		}, 420);
 	}, 4200);
 }
-function XT(e, t) {
+function pE(e, t) {
 	let n = J("#banner");
 	n.replaceChildren(Y("div", { class: "stamp" }, Y("div", { class: "eyebrow" }, `Case ${e.no}`), Y("div", { class: "big" }, "CASE CLOSED"), Y("div", { class: "sub" }, e.title), Y("div", { class: "stars" }, [
 		0,
@@ -41007,14 +41195,14 @@ function XT(e, t) {
 		style: `animation-delay:${.45 + e * .18}s`
 	}, "★"))))), n.hidden = !1;
 }
-var ZT = {};
-function QT() {
-	let e = J("#plates"), t = q.player, n = !xT.hidden || q.S.talking;
+var mE = {};
+function hE() {
+	let e = J("#plates"), t = q.player, n = !IT.hidden || q.S.talking;
 	for (let [r, i] of Object.entries(q.citizens)) {
-		let a = ZT[r];
+		let a = mE[r];
 		if (!a) {
 			let t = i.c;
-			a = ZT[r] = Y("div", { class: "plate" }, Y("span", { class: "n" }, t.citizen), Y("span", { class: "c" }, t.title, Y("span", { class: "st" }))), e.append(a);
+			a = mE[r] = Y("div", { class: "plate" }, Y("span", { class: "n" }, t.citizen), Y("span", { class: "c" }, t.title, Y("span", { class: "st" }))), e.append(a);
 		}
 		let o = Math.hypot(t.position.x - i.pos[0], t.position.z - i.pos[1]), s = q.worldToScreen(i.pos[0], 3.45, i.pos[1]), c = !n && o < 26 && s.on;
 		if (a.style.opacity = c ? String(Math.min(1, (26 - o) / 6)) : "0", c) {
@@ -41023,7 +41211,7 @@ function QT() {
 			a.querySelector(".st").textContent = e ? "★".repeat(e.stars) + "☆".repeat(3 - e.stars) : "";
 		}
 	}
-	let r = vT(), i = J("#objMarker"), a = q.pursuit?.suspect, o = q.missions?.pointer?.() || (a ? [a.x, a.z] : q.jobs?.target()) || q.fieldTarget?.();
+	let r = NT(), i = J("#objMarker"), a = q.pursuit?.suspect, o = q.missions?.pointer?.() || (a ? [a.x, a.z] : q.jobs?.target()) || q.fieldTarget?.();
 	if (!r && !o || n) {
 		i.hidden = !0;
 		return;
@@ -41045,7 +41233,7 @@ function QT() {
 	}
 	i.style.left = u + "px", i.style.top = d + "px";
 }
-function $T(e) {
+function gE(e) {
 	let t = e.getContext("2d"), n = e.width, r = n / 2, i = q.player;
 	if (!i) return;
 	let a = r / 75, o = q.S.yaw, s = performance.now() / 1e3;
@@ -41056,7 +41244,7 @@ function $T(e) {
 	}), t.fillStyle = "#0f1828", (q.footprints || []).forEach(([e, n, r, i]) => t.fillRect(e, n, r - e, i - n)), (q.cards || []).forEach((e) => {
 		e.taken || Math.hypot(e.x - i.position.x, e.z - i.position.z) > 30 || (t.fillStyle = "#56b4e9", t.save(), t.translate(e.x, e.z), t.rotate(Math.PI / 4 - o), t.fillRect(-1.6, -1.6, 3.2, 3.2), t.restore());
 	});
-	let c = vT();
+	let c = NT();
 	Object.values(q.citizens).forEach((e) => {
 		let n = Q.cases[e.c.id];
 		c && c.id === e.c.id && (t.strokeStyle = "#ffc531", t.lineWidth = 1.5 / a * 1.5, t.beginPath(), t.arc(e.pos[0], e.pos[1], 5 + Math.sin(s * 4) * 1.5, 0, 7), t.stroke()), t.fillStyle = n ? "#ffc531" : {
@@ -41091,7 +41279,7 @@ function $T(e) {
 			let n = e?.pointer();
 			n && (t.fillStyle = e.stage?.type === "chase" || e.stage?.type === "tail" ? "#ff3344" : "#ffc531", t.beginPath(), t.arc(n[0], n[1], 5 + Math.sin(s * 6), 0, 7), t.fill()), e?.drivers?.forEach((n) => {
 				t.fillStyle = e.stage?.type === "escape" ? "#111" : "#ff3344", t.beginPath(), t.arc(n.x, n.z, 3.6, 0, 7), t.fill();
-			}), !e?.m && eD() && (t.fillStyle = "#ffc531", t.beginPath(), t.arc(13, -2.5, 5, 0, 7), t.fill());
+			}), !e?.m && _D() && (t.fillStyle = "#ffc531", t.beginPath(), t.arc(13, -2.5, 5, 0, 7), t.fill());
 		}
 		let r = q.pursuit;
 		if (r) {
@@ -41123,7 +41311,7 @@ function $T(e) {
 	let l = -Math.PI / 2 + o;
 	t.fillStyle = "#e8edf4", t.font = "700 22px \"Barlow Condensed\", sans-serif", t.textAlign = "center", t.textBaseline = "middle", t.fillText("N", r + Math.cos(l) * (r - 16), r + Math.sin(l) * (r - 16)), t.fillStyle = "#ffffff", t.beginPath(), t.moveTo(r, r - 11), t.lineTo(r + 8, r + 9), t.lineTo(r, r + 4), t.lineTo(r - 8, r + 9), t.closePath(), t.fill(), t.strokeStyle = "rgba(255,255,255,.25)", t.lineWidth = 3, t.beginPath(), t.arc(r, r, r - 1.5, 0, 7), t.stroke();
 }
-var eE = (e) => e + ([
+var _E = (e) => e + ([
 	"th",
 	"st",
 	"nd",
@@ -41133,8 +41321,8 @@ var eE = (e) => e + ([
 	"st",
 	"nd",
 	"rd"
-][e % 100] || "th"), tE = (e) => `${Math.floor(e / 60)}:${(e % 60).toFixed(2).padStart(5, "0")}`;
-function nE(e) {
+][e % 100] || "th"), vE = (e) => `${Math.floor(e / 60)}:${(e % 60).toFixed(2).padStart(5, "0")}`;
+function yE(e) {
 	let t = q.race;
 	if (!t) return;
 	Q.race = Q.race || {
@@ -41144,53 +41332,53 @@ function nE(e) {
 		Q.race.runs = [...Q.race.runs || [], {
 			t: e.time,
 			kind: e.kind,
-			d: fT(),
+			d: DT(),
 			p: e.place
-		}].slice(-40), e.place === 1 && (Q.race.wins = (Q.race.wins || 0) + 1), e.place && e.place <= 3 && (Q.race.podiums = (Q.race.podiums || 0) + 1), t && (Q.race.best = e), cT(), gE(([
+		}].slice(-40), e.place === 1 && (Q.race.wins = (Q.race.wins || 0) + 1), e.place && e.place <= 3 && (Q.race.podiums = (Q.race.podiums || 0) + 1), t && (Q.race.best = e), CT(), NE(([
 			250,
 			150,
 			100,
 			50
-		][(e.place || 4) - 1] ?? 50) + (t && Q.race.runs.length > 1 ? 100 : 0), "race", `Grand Prix · ${e.place ? eE(e.place) : "finished"}${t && Q.race.runs.length > 1 ? " · personal best" : ""}`), setTimeout(() => rE(e, t, n), 900);
+		][(e.place || 4) - 1] ?? 50) + (t && Q.race.runs.length > 1 ? 100 : 0), "race", `Grand Prix · ${e.place ? _E(e.place) : "finished"}${t && Q.race.runs.length > 1 ? " · personal best" : ""}`), setTimeout(() => bE(e, t, n), 900);
 	};
 	let n = J("#raceHud"), r = J("#raceCount"), i = J("#racePrompt"), a = J("#raceBtn"), o = "";
 	q.frameHooks.push(() => {
-		let s = t.state, c = xT.hidden;
-		if (n.hidden = !(c && (s === "countdown" || s === "running")), document.body.classList.toggle("racing", !n.hidden), s === "countdown" ? (r.hidden = !c, r.textContent = String(Math.max(1, Math.ceil(t.countdown))), J("#raceTime").textContent = tE(0)) : s === "running" && t.t < .8 ? (r.hidden = !c, r.textContent = "GO!") : r.hidden = !0, s === "running") {
-			J("#racePos").textContent = `${eE(t.place)} / ${t.rivals.length + 1}`, J("#raceTime").textContent = tE(t.t), J("#raceCp").textContent = `Checkpoint ${t.next} / ${q.raceGates.length}`;
+		let s = t.state, c = IT.hidden;
+		if (n.hidden = !(c && (s === "countdown" || s === "running")), document.body.classList.toggle("racing", !n.hidden), s === "countdown" ? (r.hidden = !c, r.textContent = String(Math.max(1, Math.ceil(t.countdown))), J("#raceTime").textContent = vE(0)) : s === "running" && t.t < .8 ? (r.hidden = !c, r.textContent = "GO!") : r.hidden = !0, s === "running") {
+			J("#racePos").textContent = `${_E(t.place)} / ${t.rivals.length + 1}`, J("#raceTime").textContent = vE(t.t), J("#raceCp").textContent = `Checkpoint ${t.next} / ${q.raceGates.length}`;
 			let e = t.delta, n = J("#raceDelta");
 			n.textContent = e == null ? "" : (e > 0 ? "+" : "−") + Math.abs(e).toFixed(2) + " s", n.className = e == null ? "" : e > 0 ? "up" : "down";
 		}
 		let l = c && q.raceCanStart;
-		i.hidden = !l, l && (J("#raceWhat").textContent = `Race three rivals · one lap · traffic on${t.best ? " · your best " + tE(t.best.time) : ""}`), e && (a.hidden = !(c && (l || t.active)), a.textContent = t.active ? "Restart" : "Race"), t.message && t.message !== o ? (o = t.message, gT(t.message)) : t.message || (o = "");
+		i.hidden = !l, l && (J("#raceWhat").textContent = `Race three rivals · one lap · traffic on${t.best ? " · your best " + vE(t.best.time) : ""}`), e && (a.hidden = !(c && (l || t.active)), a.textContent = t.active ? "Restart" : "Race"), t.message && t.message !== o ? (o = t.message, jT(t.message)) : t.message || (o = "");
 	}), a.onclick = () => q.raceStart();
 }
-function rE(e, t, n) {
+function bE(e, t, n) {
 	q.race;
 	let r = (Q.race.runs || []).map((e) => e.t), i = r.length, a = I.mean(r), o = i > 1 ? Math.sqrt(r.reduce((e, t) => e + (t - a) ** 2, 0) / (i - 1)) : 0, s = Q.race.best, c = t ? n : s, l = Math.max(...e.samples.map((e) => e[4])) * 3.6, u = e.dist / e.time * 3.6, d = (e) => {
 		let t = 0;
 		return e.samples.map((n, r) => (r && (t += Math.hypot(n[1] - e.samples[r - 1][1], n[2] - e.samples[r - 1][2])), [t, n[4] * 3.6]));
 	}, f = d(e), p = c ? d(c) : null, m = Math.max(f[f.length - 1][0], p ? p[p.length - 1][0] : 0), h = Math.max(...f.map((e) => e[1]), ...p ? p.map((e) => e[1]) : [0]), g = Y("div", { class: "card" }), _ = q.raceGates.length, v = e.splits.map((e, t) => {
 		let n = c ? c.splits[t] : null, r = n == null ? null : e - n;
-		return Y("tr", {}, Y("td", {}, t === _ - 1 ? "Finish" : `Checkpoint ${t + 1}`), Y("td", {}, tE(e)), Y("td", {}, n == null ? "–" : tE(n)), Y("td", { class: r == null ? "" : r > 0 ? "up" : "down" }, r == null ? "" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(2)));
+		return Y("tr", {}, Y("td", {}, t === _ - 1 ? "Finish" : `Checkpoint ${t + 1}`), Y("td", {}, vE(e)), Y("td", {}, n == null ? "–" : vE(n)), Y("td", { class: r == null ? "" : r > 0 ? "up" : "down" }, r == null ? "" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(2)));
 	}), y = i >= 3 ? `Across your ${i} laps the average is <b>${a.toFixed(2)} s</b> and the standard deviation is <b>${o.toFixed(2)} s</b>. If your lap times are roughly bell-shaped, about two in three laps land between ${(a - o).toFixed(1)} and ${(a + o).toFixed(1)} s. Your best is ${o > 0 ? ((a - s.time) / o).toFixed(1) + " standard deviations" : "just"} below your average.` : `Drive ${3 - i} more lap${3 - i == 1 ? "" : "s"} to see your average and how much your times spread.`;
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "raceT"
-	}, Y("div", { class: "case-no" }, `DATAPOLIS GRAND PRIX · RACE${Q.race.wins ? ` · ${Q.race.wins} win${Q.race.wins === 1 ? "" : "s"}` : ""}`), Y("h1", { id: "raceT" }, e.place ? `${eE(e.place)} · ` : "", tE(e.time), " ", t ? Y("span", { class: "pill free" }, i > 1 ? "New personal best" : "First lap") : Y("span", { class: "pill soon" }, `+${(e.time - s.time).toFixed(2)} s on your best`)), Y("div", { class: "race-grid" }, jw("Vehicle", q.carName || e.kind), jw("Distance", e.dist + " m"), jw("Average speed", Math.round(u) + " km/h"), jw("Top speed", Math.round(l) + " km/h")), e.standings ? Y("div", { class: "eyebrow" }, "Result") : "", e.standings ? Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Pos"), Y("th", { style: "text-align:left" }, "Driver"), Y("th", {}, "Car"), Y("th", {}, "Time"), Y("th", {}, "Gap"))), Y("tbody", {}, e.standings.map((t, n) => Y("tr", { class: t.you ? "you" : "" }, Y("td", {}, eE(n + 1)), Y("td", { style: "text-align:left" }, t.name), Y("td", {}, t.kind), Y("td", {}, tE(t.time)), Y("td", {}, n ? "+" + (t.time - e.standings[0].time).toFixed(2) : ""))))) : "", Y("div", { class: "eyebrow" }, "Speed through the lap"), g, Y("div", { class: "eyebrow" }, "Split times"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "This lap"), Y("th", {}, t ? "Previous best" : "Best"), Y("th", {}, "Δ"))), Y("tbody", {}, v)), Y("div", { class: "eyebrow" }, "Your laps as data"), Aw("", y), Y("div", { class: "controls" }, Y("button", {
+	}, Y("div", { class: "case-no" }, `DATAPOLIS GRAND PRIX · RACE${Q.race.wins ? ` · ${Q.race.wins} win${Q.race.wins === 1 ? "" : "s"}` : ""}`), Y("h1", { id: "raceT" }, e.place ? `${_E(e.place)} · ` : "", vE(e.time), " ", t ? Y("span", { class: "pill free" }, i > 1 ? "New personal best" : "First lap") : Y("span", { class: "pill soon" }, `+${(e.time - s.time).toFixed(2)} s on your best`)), Y("div", { class: "race-grid" }, jw("Vehicle", q.carName || e.kind), jw("Distance", e.dist + " m"), jw("Average speed", Math.round(u) + " km/h"), jw("Top speed", Math.round(l) + " km/h")), e.standings ? Y("div", { class: "eyebrow" }, "Result") : "", e.standings ? Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Pos"), Y("th", { style: "text-align:left" }, "Driver"), Y("th", {}, "Car"), Y("th", {}, "Time"), Y("th", {}, "Gap"))), Y("tbody", {}, e.standings.map((t, n) => Y("tr", { class: t.you ? "you" : "" }, Y("td", {}, _E(n + 1)), Y("td", { style: "text-align:left" }, t.name), Y("td", {}, t.kind), Y("td", {}, vE(t.time)), Y("td", {}, n ? "+" + (t.time - e.standings[0].time).toFixed(2) : ""))))) : "", Y("div", { class: "eyebrow" }, "Speed through the lap"), g, Y("div", { class: "eyebrow" }, "Split times"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "This lap"), Y("th", {}, t ? "Previous best" : "Best"), Y("th", {}, "Δ"))), Y("tbody", {}, v)), Y("div", { class: "eyebrow" }, "Your laps as data"), Aw("", y), Y("div", { class: "controls" }, Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "raceAgain",
 		onclick: () => {
-			CT(), q.raceStart();
+			zT(), q.raceStart();
 		}
 	}, "Race again"), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
 		id: "raceClose",
-		onclick: CT
+		onclick: zT
 	}, "Drive on"))), !0), Dw(g, {
 		height: 190,
 		x: [0, m],
@@ -41203,11 +41391,11 @@ function rE(e, t, n) {
 		p && e.line(p.map((e) => e[0]), p.map((e) => e[1]), Z.muted, 1.6, [5, 4]), e.line(f.map((e) => e[0]), f.map((e) => e[1]), Z.signal, 2.4);
 	}), g.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: `background:${Z.signal}` }), "this lap"), p ? Y("span", {}, Y("i", { style: `background:${Z.muted}` }), t ? "your previous best" : "your best lap") : ""));
 }
-var iE = (e) => Math.round(e).toLocaleString("en-GB"), aE = [
+var xE = (e) => Math.round(e).toLocaleString("en-GB"), SE = [
 	["Gold", 18],
 	["Silver", 20.5],
 	["Bronze", 25]
-], oE = (e) => (aE.find(([, t]) => e <= t) || [null])[0], sE = {
+], CE = (e) => (SE.find(([, t]) => e <= t) || [null])[0], wE = {
 	start: () => ({
 		k: "Surf School · 1 of 6",
 		t: "Wish direction",
@@ -41221,7 +41409,7 @@ var iE = (e) => Math.round(e).toLocaleString("en-GB"), aE = [
 	clip: (e) => ({
 		k: "Surf School · 3 of 6",
 		t: "Landing: ClipVelocity",
-		b: `You touched down at ${iE(e.before)} u/s and kept ${iE(e.after)} u/s (${Math.round(e.after / e.before * 100)}%). Hitting a surface removes only the part of your velocity that points into it: <code>v ← v − n (v · n)</code>. A glancing landing, lined up with the ramp, keeps almost everything; that is why surfers land as smoothly as they can.`
+		b: `You touched down at ${xE(e.before)} u/s and kept ${xE(e.after)} u/s (${Math.round(e.after / e.before * 100)}%). Hitting a surface removes only the part of your velocity that points into it: <code>v ← v − n (v · n)</code>. A glancing landing, lined up with the ramp, keeps almost everything; that is why surfers land as smoothly as they can.`
 	}),
 	switch: (e) => ({
 		k: "Surf School · 4 of 6",
@@ -41236,10 +41424,10 @@ var iE = (e) => Math.round(e).toLocaleString("en-GB"), aE = [
 	cap: (e) => ({
 		k: "Surf School · 6 of 6",
 		t: "sv_maxvelocity is per axis",
-		b: `Your speed along the x axis just hit the limit of 3,500 u/s, yet you are doing <b>${iE(e.total)} u/s</b>. The engine clamps <i>each axis</i> separately, so moving diagonally lets the total pass the limit: up to √2 × 3,500 ≈ 4,950 u/s on the flat, and √3 × 3,500 ≈ 6,060 u/s if you are falling too.`
+		b: `Your speed along the x axis just hit the limit of 3,500 u/s, yet you are doing <b>${xE(e.total)} u/s</b>. The engine clamps <i>each axis</i> separately, so moving diagonally lets the total pass the limit: up to √2 × 3,500 ≈ 4,950 u/s on the flat, and √3 × 3,500 ≈ 6,060 u/s if you are falling too.`
 	})
 };
-function cE(e) {
+function TE(e) {
 	let t = q.surf;
 	if (!t) return;
 	Q.surf = Q.surf || {
@@ -41251,39 +41439,39 @@ function cE(e) {
 	let n = J("#surfHud"), r = J("#surfPrompt"), i = J("#surfKey"), a = J("#surfLens"), o = J("#surfLesson"), s = J("#surfBtns"), c = J("#surfLensCv"), l = c.getContext("2d"), u = 0, d = 0;
 	t.onLesson = (e) => {
 		if (Q.surf.lessons.includes(e.id) && e.id !== "start") return;
-		let t = sE[e.id](e);
-		J("#surfLessonK").textContent = t.k, J("#surfLessonT").textContent = t.t, J("#surfLessonB").innerHTML = t.b, o.hidden = !1, o.style.animation = "none", o.offsetWidth, o.style.animation = "", u = e.id === "start" ? 16 : 13, Q.surf.lessons.includes(e.id) || (Q.surf.lessons.push(e.id), cT());
+		let t = wE[e.id](e);
+		J("#surfLessonK").textContent = t.k, J("#surfLessonT").textContent = t.t, J("#surfLessonB").innerHTML = t.b, o.hidden = !1, o.style.animation = "none", o.offsetWidth, o.style.animation = "", u = e.id === "start" ? 16 : 13, Q.surf.lessons.includes(e.id) || (Q.surf.lessons.push(e.id), CT());
 	}, t.onFinish = (e, t, n) => {
 		Q.surf.runs = [...Q.surf.runs || [], {
 			t: e.time,
-			d: fT(),
+			d: DT(),
 			a: e.assist
-		}].slice(-40), t && (Q.surf.best = e), cT();
+		}].slice(-40), t && (Q.surf.best = e), CT();
 		{
-			let t = oE(e.time);
-			gE(t === "Gold" ? 150 : t === "Silver" ? 100 : t === "Bronze" ? 60 : 30, "surf", `Surf Park · ${t ? t + " medal" : "run finished"}`);
+			let t = CE(e.time);
+			NE(t === "Gold" ? 150 : t === "Silver" ? 100 : t === "Bronze" ? 60 : 30, "surf", `Surf Park · ${t ? t + " medal" : "run finished"}`);
 		}
-		setTimeout(() => fE(e, t, n), 700);
+		setTimeout(() => kE(e, t, n), 700);
 	}, q.frameHooks.push((f) => {
-		let p = xT.hidden, m = t.active;
-		if (document.body.classList.toggle("surfing", m), r.hidden = !(p && q.nearPortal), e && !r.hidden && (J("#talk").hidden = !1, J("#talk").textContent = "Surf"), r.hidden || (J("#surfWhat").textContent = t.best ? `Ride the ramps above Tech Park · your best ${tE(t.best.time)}` : "Ride the ramps above Tech Park · 3 stages"), n.hidden = !(p && m), i.hidden = n.hidden || t.state === "done", a.hidden = n.hidden || !Q.surf.lens, s.hidden = !(e && m && p), u > 0 && (u -= f, (u <= 0 || !m) && (o.hidden = !0)), m || (o.hidden = !0), !m || !p) return;
+		let p = IT.hidden, m = t.active;
+		if (document.body.classList.toggle("surfing", m), r.hidden = !(p && q.nearPortal), e && !r.hidden && (J("#talk").hidden = !1, J("#talk").textContent = "Surf"), r.hidden || (J("#surfWhat").textContent = t.best ? `Ride the ramps above Tech Park · your best ${vE(t.best.time)}` : "Ride the ramps above Tech Park · 3 stages"), n.hidden = !(p && m), i.hidden = n.hidden || t.state === "done", a.hidden = n.hidden || !Q.surf.lens, s.hidden = !(e && m && p), u > 0 && (u -= f, (u <= 0 || !m) && (o.hidden = !0)), m || (o.hidden = !0), !m || !p) return;
 		let h = t.state, g = t.course.stages;
-		J("#surfStage").textContent = h === "done" ? "Surf Park · finished" : `Surf Park · stage ${Math.min(t.stage + 1, 3)} of 3 · ${g[Math.min(t.stage, 2)]}${t.assist ? "" : " · assist off"}`, J("#surfTime").textContent = tE(t.t);
+		J("#surfStage").textContent = h === "done" ? "Surf Park · finished" : `Surf Park · stage ${Math.min(t.stage + 1, 3)} of 3 · ${g[Math.min(t.stage, 2)]}${t.assist ? "" : " · assist off"}`, J("#surfTime").textContent = vE(t.t);
 		let _ = t.speedU, v = J("#surfSpeed");
-		v.textContent = iE(_) + " u/s", v.classList.toggle("capped", t.s.clamped[0] || t.s.clamped[2]), J("#surfBest").textContent = t.best ? "best " + tE(t.best.time) : `${(_ * .0254 * 3.6).toFixed(0)} km/h`;
+		v.textContent = xE(_) + " u/s", v.classList.toggle("capped", t.s.clamped[0] || t.s.clamped[2]), J("#surfBest").textContent = t.best ? "best " + vE(t.best.time) : `${(_ * .0254 * 3.6).toFixed(0)} km/h`;
 		let y = t.key;
-		i.classList.toggle("idle", !y), J("#surfKeyK").textContent = y || (t.s.grounded ? "W" : "–"), J("#surfKeyT").textContent = y ? `Hold ${y}: press into the ramp` : t.s.grounded ? h === "ready" ? "Walk off the edge" : "Walk" : t.s.boosting ? "Boosting…" : "Let go: you are flying", t.message &&= (gT(t.message), ""), (d += f) > .08 && !a.hidden && (d = 0, dE(l, c, t));
-	}), J("#surfCp").onclick = () => q.surfRespawn(), J("#surfOut").onclick = () => uE();
+		i.classList.toggle("idle", !y), J("#surfKeyK").textContent = y || (t.s.grounded ? "W" : "–"), J("#surfKeyT").textContent = y ? `Hold ${y}: press into the ramp` : t.s.grounded ? h === "ready" ? "Walk off the edge" : "Walk" : t.s.boosting ? "Boosting…" : "Let go: you are flying", t.message &&= (jT(t.message), ""), (d += f) > .08 && !a.hidden && (d = 0, OE(l, c, t));
+	}), J("#surfCp").onclick = () => q.surfRespawn(), J("#surfOut").onclick = () => DE();
 }
-async function lE() {
+async function EE() {
 	let e = J("#fade"), t = !q.S.reduceMotion;
 	e.classList.add("on"), t && await new Promise((e) => setTimeout(e, 350)), q.surfEnter(), t && await new Promise((e) => setTimeout(e, 150)), e.classList.remove("on");
 }
-async function uE() {
+async function DE() {
 	let e = J("#fade"), t = !q.S.reduceMotion;
-	e.classList.add("on"), t && await new Promise((e) => setTimeout(e, 300)), q.surfLeave(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), gT("Back in Tech Park");
+	e.classList.add("on"), t && await new Promise((e) => setTimeout(e, 300)), q.surfLeave(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), jT("Back in Tech Park");
 }
-function dE(e, t, n) {
+function OE(e, t, n) {
 	let r = n.s, i = .0254, a = t.width, o = t.height, s = a * .3, c = o * .55, l = n.aimYaw, u = -Math.sin(l), d = -Math.cos(l), f = Math.cos(l), p = -Math.sin(l), m = (e, t) => [e * f + t * p, -(e * u + t * d)];
 	e.clearRect(0, 0, a, o), e.strokeStyle = "rgba(255,255,255,.12)", e.lineWidth = 2, e.beginPath(), e.arc(s, c, 110, 0, 7), e.stroke(), e.beginPath(), e.moveTo(s, c - 120), e.lineTo(s, c + 120), e.moveTo(s - 120, c), e.lineTo(s + 120, c), e.stroke();
 	let h = (t, n, r, i) => {
@@ -41310,40 +41498,40 @@ function dE(e, t, n) {
 	};
 	x(70, Math.abs(r.v.x) / i, "|vx|"), x(140, Math.abs(r.v.z) / i, "|vz|"), e.fillStyle = "#8a94a6", e.font = "18px ui-monospace, monospace", e.fillText("cap 3,500", y, 196);
 	let S = (r.v.x * r.wish.x + r.v.z * r.wish.z) / i, C = r.contact ? r.contact.n.y : null;
-	J("#surfLensTxt").innerHTML = `<span style="color:#56b4e9">■</span> velocity <b>${iE(r.speed() / i)}</b> u/s\n<span style="color:#ffc531">■</span> wish · v · wish = <b>${v > .1 ? iE(S) : "–"}</b>${v > .1 ? S >= 30 ? " ≥ 30: no push" : " < 30: push" : ""}\n<span style="color:#2ec4b6">■</span> ${C == null ? "in the air" : C > .7 ? `ground: n.y ${C.toFixed(2)} > 0.7` : `ramp: n.y ${C.toFixed(2)} < 0.7 → air`}`;
+	J("#surfLensTxt").innerHTML = `<span style="color:#56b4e9">■</span> velocity <b>${xE(r.speed() / i)}</b> u/s\n<span style="color:#ffc531">■</span> wish · v · wish = <b>${v > .1 ? xE(S) : "–"}</b>${v > .1 ? S >= 30 ? " ≥ 30: no push" : " < 30: push" : ""}\n<span style="color:#2ec4b6">■</span> ${C == null ? "in the air" : C > .7 ? `ground: n.y ${C.toFixed(2)} > 0.7` : `ramp: n.y ${C.toFixed(2)} < 0.7 → air`}`;
 }
-function fE(e, t, n) {
-	let r = (Q.surf.runs || []).map((e) => e.t).length, i = Q.surf.best, a = t ? n : i, o = oE(e.time), s = e.landings.filter((e) => e.before > 300).map((e) => e.after / e.before), c = s.length ? s.reduce((e, t) => e + t, 0) / s.length : 1, l = s.length ? Math.min(...s) : 1, u = [
+function kE(e, t, n) {
+	let r = (Q.surf.runs || []).map((e) => e.t).length, i = Q.surf.best, a = t ? n : i, o = CE(e.time), s = e.landings.filter((e) => e.before > 300).map((e) => e.after / e.before), c = s.length ? s.reduce((e, t) => e + t, 0) / s.length : 1, l = s.length ? Math.min(...s) : 1, u = [
 		"Checkpoint 1",
 		"Checkpoint 2",
 		"Finish"
 	], d = e.splits.map((e, t) => {
 		let n = a ? a.splits[t] : null, r = n == null ? null : e - n;
-		return Y("tr", {}, Y("td", {}, u[t] || ""), Y("td", {}, tE(e)), Y("td", {}, n == null ? "–" : tE(n)), Y("td", { class: r == null ? "" : r > 0 ? "up" : "down" }, r == null ? "" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(2)));
+		return Y("tr", {}, Y("td", {}, u[t] || ""), Y("td", {}, vE(e)), Y("td", {}, n == null ? "–" : vE(n)), Y("td", { class: r == null ? "" : r > 0 ? "up" : "down" }, r == null ? "" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(2)));
 	}), f = q.surf.course.solids.filter((e) => e.kind === "ramp").flatMap((e) => e.planes.slice(0, 2).map((e) => e.n.y)), p = Math.min(...f), m = Math.max(...f), h = Y("div", { class: "card" }), g = (e, t) => Y("div", { class: "card" }, Y("h3", {}, e), Y("p", { html: t }));
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "surfT"
-	}, Y("div", { class: "case-no" }, `SURF PARK · RUN ${r}${e.assist ? "" : " · NO ASSIST"}`), Y("h1", { id: "surfT" }, tE(e.time), " ", o ? Y("span", { class: "pill free" }, o) : "", " ", t ? Y("span", { class: "pill free" }, r > 1 ? "New personal best" : "First run") : Y("span", { class: "pill soon" }, `+${(e.time - i.time).toFixed(2)} s on your best`)), Y("div", { class: "race-grid" }, jw("Top speed", iE(e.top) + " u/s"), jw("In km/h", Math.round(e.top * .0254 * 3.6)), jw("Speed kept on landing", Math.round(c * 100) + "%"), jw("Respawns", e.respawns)), Y("div", { class: "eyebrow" }, "Speed through the run"), h, Y("div", { class: "eyebrow" }, "What the maths did on this run"), Y("div", { class: "surf-math" }, g("The 0.7 rule", `Every ramp face here has a normal with <code>n.y</code> between ${p.toFixed(2)} and ${m.toFixed(2)}, below the 0.7 that counts as ground. So you rode the whole course <b>in the air</b>: no friction ever slowed you, and only gravity and your air pushes changed your speed.`), g("ClipVelocity", `You touched a ramp ${s.length} time${s.length === 1 ? "" : "s"} at speed and kept <b>${Math.round(c * 100)}%</b> of your speed on average (worst ${Math.round(l * 100)}%). Each touch removes the component into the surface, <code>v · n</code>: line up with the ramp and you lose almost nothing.`), g("The 30 u/s air budget", `AirAccelerate only adds speed while <code>v · wish &lt; 30</code> u/s. Holding the key into a ramp keeps that dot product low, so the push never stops and holds you on the face. ${e.airGain > 30 ? `In open air you also gained ${iE(e.airGain)} u/s by strafing.` : "With assist off, turning the mouse as you strafe in open air builds speed the same way."}`), g("sv_maxvelocity, per axis", `Your speed along one axis peaked at <b>${iE(e.axisTop)}</b> u/s (the cap is 3,500), but your top speed was <b>${iE(e.top)}</b> u/s. The clamp works on x, y and z separately, so a diagonal can reach √2 × 3,500 ≈ 4,950 u/s. It is the gap between the L∞ norm (the biggest component) and the L2 norm (the length).`)), Y("div", { class: "eyebrow" }, "Split times"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "This run"), Y("th", {}, t ? "Previous best" : "Best"), Y("th", {}, "Δ"))), Y("tbody", {}, d)), Aw("", `Medals: gold under ${aE[0][1]} s, silver under ${aE[1][1]} s, bronze under ${aE[2][1]} s. ${e.assist ? "Try it with assist off (G) to aim with the mouse yourself." : "You did this without assist. Respect."}`), Y("div", { class: "controls" }, Y("button", {
+	}, Y("div", { class: "case-no" }, `SURF PARK · RUN ${r}${e.assist ? "" : " · NO ASSIST"}`), Y("h1", { id: "surfT" }, vE(e.time), " ", o ? Y("span", { class: "pill free" }, o) : "", " ", t ? Y("span", { class: "pill free" }, r > 1 ? "New personal best" : "First run") : Y("span", { class: "pill soon" }, `+${(e.time - i.time).toFixed(2)} s on your best`)), Y("div", { class: "race-grid" }, jw("Top speed", xE(e.top) + " u/s"), jw("In km/h", Math.round(e.top * .0254 * 3.6)), jw("Speed kept on landing", Math.round(c * 100) + "%"), jw("Respawns", e.respawns)), Y("div", { class: "eyebrow" }, "Speed through the run"), h, Y("div", { class: "eyebrow" }, "What the maths did on this run"), Y("div", { class: "surf-math" }, g("The 0.7 rule", `Every ramp face here has a normal with <code>n.y</code> between ${p.toFixed(2)} and ${m.toFixed(2)}, below the 0.7 that counts as ground. So you rode the whole course <b>in the air</b>: no friction ever slowed you, and only gravity and your air pushes changed your speed.`), g("ClipVelocity", `You touched a ramp ${s.length} time${s.length === 1 ? "" : "s"} at speed and kept <b>${Math.round(c * 100)}%</b> of your speed on average (worst ${Math.round(l * 100)}%). Each touch removes the component into the surface, <code>v · n</code>: line up with the ramp and you lose almost nothing.`), g("The 30 u/s air budget", `AirAccelerate only adds speed while <code>v · wish &lt; 30</code> u/s. Holding the key into a ramp keeps that dot product low, so the push never stops and holds you on the face. ${e.airGain > 30 ? `In open air you also gained ${xE(e.airGain)} u/s by strafing.` : "With assist off, turning the mouse as you strafe in open air builds speed the same way."}`), g("sv_maxvelocity, per axis", `Your speed along one axis peaked at <b>${xE(e.axisTop)}</b> u/s (the cap is 3,500), but your top speed was <b>${xE(e.top)}</b> u/s. The clamp works on x, y and z separately, so a diagonal can reach √2 × 3,500 ≈ 4,950 u/s. It is the gap between the L∞ norm (the biggest component) and the L2 norm (the length).`)), Y("div", { class: "eyebrow" }, "Split times"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, ""), Y("th", {}, "This run"), Y("th", {}, t ? "Previous best" : "Best"), Y("th", {}, "Δ"))), Y("tbody", {}, d)), Aw("", `Medals: gold under ${SE[0][1]} s, silver under ${SE[1][1]} s, bronze under ${SE[2][1]} s. ${e.assist ? "Try it with assist off (G) to aim with the mouse yourself." : "You did this without assist. Respect."}`), Y("div", { class: "controls" }, Y("button", {
 		class: "btn primary",
 		type: "button",
 		id: "surfAgain",
 		onclick: () => {
-			CT(), q.surfRestart();
+			zT(), q.surfRestart();
 		}
 	}, "Surf again"), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
 		id: "surfStay",
-		onclick: CT
+		onclick: zT
 	}, "Look around"), Y("button", {
 		class: "btn",
 		type: "button",
 		id: "surfHome",
 		onclick: () => {
-			CT(), uE();
+			zT(), DE();
 		}
 	}, "Back to the city"))), !0);
 	let _ = e.samples, v = Math.max(e.time, a ? a.time : 0), y = Math.max(4e3, ..._.map((e) => e[1]));
@@ -41354,12 +41542,12 @@ function fE(e, t, n) {
 		xlabel: "Time into the run (s)",
 		ylabel: "Speed (u/s)",
 		xfmt: (e) => Math.round(e),
-		yfmt: (e) => iE(e)
+		yfmt: (e) => xE(e)
 	}).draw((t) => {
 		t.line([0, v], [3500, 3500], "#ff9f43", 1.4, [6, 4]), t.text("sv_maxvelocity 3,500 (per axis)", t.sx(.4), t.sy(3500) - 9, "#ff9f43", "left", "600 11px \"Public Sans\", sans-serif"), e.splits.slice(0, -1).forEach((e) => t.vline(e, Z.muted, "")), a && t.line(a.samples.map((e) => e[0]), a.samples.map((e) => e[1]), Z.muted, 1.6, [5, 4]), t.line(_.map((e) => e[0]), _.map((e) => Math.max(e[2], e[3])), "#56b4e9", 1.6), t.line(_.map((e) => e[0]), _.map((e) => e[1]), "#2ec4b6", 2.6);
 	}), h.append(Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: "background:#2ec4b6" }), "speed"), Y("span", {}, Y("i", { style: "background:#56b4e9" }), "largest axis, max(|vx|, |vz|)"), a ? Y("span", {}, Y("i", { style: `background:${Z.muted}` }), t ? "previous best" : "your best") : ""));
 }
-var pE = {
+var AE = {
 	case: "Cases",
 	race: "Grand Prix",
 	surf: "Surf Park",
@@ -41376,8 +41564,8 @@ var pE = {
 	story: "Story missions",
 	emergency: "City emergencies",
 	start: "Starting money"
-}, mE = (e) => "D$ " + Math.round(e).toLocaleString("en-GB");
-function hE() {
+}, jE = (e) => "D$ " + Math.round(e).toLocaleString("en-GB");
+function ME() {
 	return Q.cash ?? (Q.cash = 200, Q.ledger = [{
 		t: Date.now(),
 		src: "start",
@@ -41385,38 +41573,38 @@ function hE() {
 		amt: 200
 	}]), Q;
 }
-function gE(e, t, n) {
-	if (hE(), e = Math.round(e), e < 0 && (e = -Math.min(-e, Math.max(0, Math.round(Q.cash)))), !e) return;
+function NE(e, t, n) {
+	if (ME(), e = Math.round(e), e < 0 && (e = -Math.min(-e, Math.max(0, Math.round(Q.cash)))), !e) return;
 	Q.cash += e, Q.ledger = [...Q.ledger || [], {
 		t: Date.now(),
 		src: t,
 		label: n,
 		amt: e
-	}].slice(-300), cT(), _E(), q.audio?.cash?.();
-	let r = Y("div", { class: "cash-pop" + (e < 0 ? " neg" : "") }, (e > 0 ? "+" : "−") + mE(Math.abs(e)).replace("D$ ", "D$ "), Y("span", {}, n));
+	}].slice(-300), CT(), PE(), q.audio?.cash?.();
+	let r = Y("div", { class: "cash-pop" + (e < 0 ? " neg" : "") }, (e > 0 ? "+" : "−") + jE(Math.abs(e)).replace("D$ ", "D$ "), Y("span", {}, n));
 	J("#cashPops").append(r), setTimeout(() => r.remove(), 2600);
 }
-function _E() {
-	hE(), J("#cashNum").textContent = Math.round(Q.cash).toLocaleString("en-GB");
+function PE() {
+	ME(), J("#cashNum").textContent = Math.round(Q.cash).toLocaleString("en-GB");
 }
-function vE() {
-	hE();
+function FE() {
+	ME();
 	let e = Q.ledger || [], t = {};
 	e.forEach((e) => t[e.src] = (t[e.src] || 0) + e.amt);
 	let n = Object.entries(t).sort((e, t) => t[1] - e[1]), r = Math.max(1, ...n.map((e) => Math.abs(e[1])));
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "walletT"
-	}, Y("div", { class: "case-no" }, "WALLET"), Y("h1", { id: "walletT" }, mE(Q.cash)), Y("p", { class: "sub" }, "Earn from cases (more for a better score), races, the Surf Park, Data Cards, stunt jumps, street questions and side jobs: taxi fares (T in a taxi), courier runs (T at the depot on Harbour Road) and police patrol (T in the police car). Spend it on engine tuning, outfits and an Old Town apartment, or invest it on the trading floor at the Stock Exchange."), Y("div", { class: "eyebrow" }, "Where your money came from"), Y("div", { class: "bars" }, n.map(([e, t]) => Y("div", { class: "bar-row" }, Y("span", { class: "l" }, pE[e] || e), Y("span", { class: "b" + (t < 0 ? " neg" : "") }, Y("i", { style: `width:${Math.abs(t) / r * 100}%` })), Y("span", { class: "v" }, mE(t))))), Y("div", { class: "eyebrow" }, "Recent"), Y("table", { class: "race-tbl" }, Y("tbody", {}, e.slice(-8).reverse().map((e) => Y("tr", {}, Y("td", {}, e.label), Y("td", {}, pE[e.src] || e.src), Y("td", {}, mE(e.amt)))))), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, "WALLET"), Y("h1", { id: "walletT" }, jE(Q.cash)), Y("p", { class: "sub" }, "Earn from cases (more for a better score), races, the Surf Park, Data Cards, stunt jumps, street questions and side jobs: taxi fares (T in a taxi), courier runs (T at the depot on Harbour Road) and police patrol (T in the police car). Spend it on engine tuning, outfits and an Old Town apartment, or invest it on the trading floor at the Stock Exchange."), Y("div", { class: "eyebrow" }, "Where your money came from"), Y("div", { class: "bars" }, n.map(([e, t]) => Y("div", { class: "bar-row" }, Y("span", { class: "l" }, AE[e] || e), Y("span", { class: "b" + (t < 0 ? " neg" : "") }, Y("i", { style: `width:${Math.abs(t) / r * 100}%` })), Y("span", { class: "v" }, jE(t))))), Y("div", { class: "eyebrow" }, "Recent"), Y("table", { class: "race-tbl" }, Y("tbody", {}, e.slice(-8).reverse().map((e) => Y("tr", {}, Y("td", {}, e.label), Y("td", {}, AE[e.src] || e.src), Y("td", {}, jE(e.amt)))))), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Back to the city"))), !0);
 }
-var yE = (e) => e >= 1e3 ? (e / 1e3).toFixed(1) + " km" : Math.round(e / 10) * 10 + " m", bE = (e) => `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`;
-function xE(e) {
+var IE = (e) => e >= 1e3 ? (e / 1e3).toFixed(1) + " km" : Math.round(e / 10) * 10 + " m", LE = (e) => `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`;
+function RE(e) {
 	let t = q.jobs;
 	if (!t) return;
 	Q.jobs = Q.jobs || {
@@ -41426,42 +41614,42 @@ function xE(e) {
 	};
 	let n = [], r = J("#jobHud"), i = J("#jobPrompt"), a = J("#jobBtn");
 	t.onRide = (e) => {
-		n.push(e), gE(e.paid, "taxi", `Fare: ${e.offer.from} → ${e.offer.to}${e.tip ? ` · tip D$ ${e.tip}` : ""}`), Q.jobs.rides = [...Q.jobs.rides, {
-			d: fT(),
+		n.push(e), NE(e.paid, "taxi", `Fare: ${e.offer.from} → ${e.offer.to}${e.tip ? ` · tip D$ ${e.tip}` : ""}`), Q.jobs.rides = [...Q.jobs.rides, {
+			d: DT(),
 			paid: e.paid,
 			pm: +e.perMin.toFixed(2),
 			best: +e.best.perMin.toFixed(2),
 			surge: e.offer.surge
-		}].slice(-200), cT(), e.bumps && gT(`${e.offer.name} felt ${e.bumps} bump${e.bumps > 1 ? "s" : ""}${e.tip ? "" : ": no tip"}.`);
+		}].slice(-200), CT(), e.bumps && jT(`${e.offer.name} felt ${e.bumps} bump${e.bumps > 1 ? "s" : ""}${e.tip ? "" : ": no tip"}.`);
 	}, t.onShift = (e) => {
 		Q.jobs.shifts = [...Q.jobs.shifts, {
-			d: fT(),
+			d: DT(),
 			...e
-		}].slice(-50), cT();
+		}].slice(-50), CT();
 		let t = n;
-		n = [], setTimeout(() => CE(e, t), 400);
+		n = [], setTimeout(() => BE(e, t), 400);
 	}, t.onCourier = (e) => {
-		gE(e.paid, "courier", `Courier run · ${e.delivered}/5 parcels${e.bonus ? ` · time bonus D$ ${e.bonus}` : ""}`), Q.jobs.runs = [...Q.jobs.runs, {
-			d: fT(),
+		NE(e.paid, "courier", `Courier run · ${e.delivered}/5 parcels${e.bonus ? ` · time bonus D$ ${e.bonus}` : ""}`), Q.jobs.runs = [...Q.jobs.runs, {
+			d: DT(),
 			yours: Math.round(e.yourLen),
 			best: Math.round(e.best.len),
 			nn: Math.round(e.nn.len),
 			t: Math.round(e.time)
-		}].slice(-50), cT(), setTimeout(() => wE(e), 900);
+		}].slice(-50), CT(), setTimeout(() => VE(e), 900);
 	};
 	let o = (e, t) => Y("button", {
 		class: "offer",
 		type: "button",
 		onclick: () => q.jobChoose(t)
-	}, Y("span", { class: "k" }, String(t + 1)), Y("span", { class: "o-main" }, Y("b", {}, `${e.from} → ${e.to}`), Y("span", {}, `Trip ${yE(e.tripLen)} · pickup ${yE(e.pickLen)} · ≈ ${e.mins.toFixed(1)} min`)), Y("span", { class: "o-pay" }, Y("b", {}, mE(e.fare)), e.surge > 1 ? Y("span", { class: "surge" }, `×${e.surge.toFixed(1)} surge`) : Y("span", {}, "no surge"))), s = "", c = !Q.jobs.shifts.length, l = !Q.jobs.runs.length;
+	}, Y("span", { class: "k" }, String(t + 1)), Y("span", { class: "o-main" }, Y("b", {}, `${e.from} → ${e.to}`), Y("span", {}, `Trip ${IE(e.tripLen)} · pickup ${IE(e.pickLen)} · ≈ ${e.mins.toFixed(1)} min`)), Y("span", { class: "o-pay" }, Y("b", {}, jE(e.fare)), e.surge > 1 ? Y("span", { class: "surge" }, `×${e.surge.toFixed(1)} surge`) : Y("span", {}, "no surge"))), s = "", c = !Q.jobs.shifts.length, l = !Q.jobs.runs.length;
 	q.frameHooks.push(() => {
-		let n = q.driving, u = xT.hidden && t.mode !== "off", d = q.race?.active, f = n && q.carKind === "police", p = !!q.pursuit?.patrol, m = xT.hidden && !u && !d && n && q.carKind === "taxi", h = xT.hidden && !u && !d && !f && t.canCourier(n ? q.drivingCar : null), g = xT.hidden && !u && !d && f && !p;
-		if (i.hidden = !(m || h || g), g ? (J("#jobWho").textContent = "Go on patrol", J("#jobWhat").textContent = "Chase fraud suspects · learn how they drive") : h ? (J("#jobWho").textContent = "Start a courier run", J("#jobWhat").textContent = "Five parcels, five addresses, against the clock") : m && (J("#jobWho").textContent = "Go on duty", J("#jobWhat").textContent = "Taxi fares · pick the rides that pay best per minute"), e && (a.hidden = !(m || h || g || u || p), a.textContent = u ? t.mode === "taxi" ? "Off duty" : "Quit run" : p ? "Off patrol" : g ? "Patrol" : h ? "Start run" : "On duty"), r.hidden = !u, t.message &&= (gT(t.message), ""), !u) {
+		let n = q.driving, u = IT.hidden && t.mode !== "off", d = q.race?.active, f = n && q.carKind === "police", p = !!q.pursuit?.patrol, m = IT.hidden && !u && !d && n && q.carKind === "taxi", h = IT.hidden && !u && !d && !f && t.canCourier(n ? q.drivingCar : null), g = IT.hidden && !u && !d && f && !p;
+		if (i.hidden = !(m || h || g), g ? (J("#jobWho").textContent = "Go on patrol", J("#jobWhat").textContent = "Chase fraud suspects · learn how they drive") : h ? (J("#jobWho").textContent = "Start a courier run", J("#jobWhat").textContent = "Five parcels, five addresses, against the clock") : m && (J("#jobWho").textContent = "Go on duty", J("#jobWhat").textContent = "Taxi fares · pick the rides that pay best per minute"), e && (a.hidden = !(m || h || g || u || p), a.textContent = u ? t.mode === "taxi" ? "Off duty" : "Quit run" : p ? "Off patrol" : g ? "Patrol" : h ? "Start run" : "On duty"), r.hidden = !u, t.message &&= (jT(t.message), ""), !u) {
 			s = "";
 			return;
 		}
 		let _ = t.mode + t.phase + (t.ride?.id || "") + t.offers.map((e) => e.id).join();
-		if (t.mode === "taxi") if (J("#jobK").textContent = `Taxi · on duty · ${t.shift.rides} ride${t.shift.rides === 1 ? "" : "s"} · ${mE(t.shift.earned)}`, t.phase === "offers") _ !== s && J("#jobBody").replaceChildren(Y("div", { class: "jt" }, "Choose a fare"), ...t.offers.map(o)), J("#jobFoot").textContent = `New offers in ${Math.ceil(t.offersT)} s · ${e ? "tap a fare" : "1 2 3 choose · T off duty"}`;
+		if (t.mode === "taxi") if (J("#jobK").textContent = `Taxi · on duty · ${t.shift.rides} ride${t.shift.rides === 1 ? "" : "s"} · ${jE(t.shift.earned)}`, t.phase === "offers") _ !== s && J("#jobBody").replaceChildren(Y("div", { class: "jt" }, "Choose a fare"), ...t.offers.map(o)), J("#jobFoot").textContent = `New offers in ${Math.ceil(t.offersT)} s · ${e ? "tap a fare" : "1 2 3 choose · T off duty"}`;
 		else {
 			let e = t.ride, n = t.gpsLen;
 			_ !== s && J("#jobBody").replaceChildren(Y("div", {
@@ -41470,52 +41658,52 @@ function xE(e) {
 			}), Y("div", {
 				class: "js",
 				id: "jobS"
-			})), J("#jobT").textContent = t.phase === "pickup" ? `Pick up ${e.name}` : `Take ${e.name} to ${e.to}`, J("#jobS").textContent = t.phase === "pickup" ? `${yE(n)} · stop by the yellow light` : `${yE(n)} · ${bE(t.rideT)} of ≈ ${bE(e.tripLen / 9 + 20)} · ${t.bumps ? t.bumps + " bump" + (t.bumps > 1 ? "s" : "") : "smooth so far"}`, J("#jobFoot").textContent = "Follow the GPS line on the minimap · T off duty";
+			})), J("#jobT").textContent = t.phase === "pickup" ? `Pick up ${e.name}` : `Take ${e.name} to ${e.to}`, J("#jobS").textContent = t.phase === "pickup" ? `${IE(n)} · stop by the yellow light` : `${IE(n)} · ${LE(t.rideT)} of ≈ ${LE(e.tripLen / 9 + 20)} · ${t.bumps ? t.bumps + " bump" + (t.bumps > 1 ? "s" : "") : "smooth so far"}`, J("#jobFoot").textContent = "Follow the GPS line on the minimap · T off duty";
 		}
 		else {
 			let e = t.limit - t.runT;
 			J("#jobK").textContent = `Courier run · ${t.yours.length}/5 delivered`, _ + t.yours.length !== s && J("#jobBody").replaceChildren(Y("div", {
 				class: "jt",
 				id: "jobT"
-			}), Y("div", { class: "stops" }, t.stops.map((e) => Y("span", { class: "stop" + (e.done ? " done" : "") }, Y("b", {}, e.id), e.name)))), J("#jobT").textContent = e >= 0 ? `${bE(e)} left` : `${bE(-e)} over time`, J("#jobT").className = "jt" + (e < 15 ? " hot" : ""), J("#jobFoot").textContent = "Any order: you choose · stop at each blue letter · T quit", _ += t.yours.length;
+			}), Y("div", { class: "stops" }, t.stops.map((e) => Y("span", { class: "stop" + (e.done ? " done" : "") }, Y("b", {}, e.id), e.name)))), J("#jobT").textContent = e >= 0 ? `${LE(e)} left` : `${LE(-e)} over time`, J("#jobT").className = "jt" + (e < 15 ? " hot" : ""), J("#jobFoot").textContent = "Any order: you choose · stop at each blue letter · T quit", _ += t.yours.length;
 		}
-		s = _, t.mode === "taxi" && c && (c = !1, SE("taxi")), t.mode === "courier" && l && (l = !1, SE("courier"));
+		s = _, t.mode === "taxi" && c && (c = !1, zE("taxi")), t.mode === "courier" && l && (l = !1, zE("courier"));
 	}), a.onclick = () => q.carKind === "police" ? q.patrolToggle() : q.jobToggle();
 }
-function SE(e) {
+function zE(e) {
 	let t = e === "taxi" ? ["Taxi: which fare pays best?", "Three offers at a time. A long trip pays more, but the drive to the pickup is unpaid, and surge multiplies the fare where demand outruns the cabs nearby. Compare offers by money per minute: fare ÷ (pickup time + trip time). Drive smoothly and on time for a tip."] : ["Courier: what order?", "Five parcels, five addresses. You choose the order. With 5 stops there are 5 × 4 × 3 × 2 × 1 = 120 orders; at the end you will see how yours compares with the shortest one and with the simple rule “always go to the nearest stop next”. Open the map (M) to plan."];
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "SIDE JOB"), Y("h1", {}, t[0]), Y("p", {}, t[1]), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Got it"))), !0);
 }
-function CE(e, t) {
+function BE(e, t) {
 	if (!t.length) return;
 	let n = t.reduce((e, t) => e + t.paid, 0), r = t.reduce((e, t) => e + t.paid / t.perMin, 0), i = n / Math.max(.1, r), a = t.filter((e) => e.offer.id === e.best.id).length;
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "shiftT"
-	}, Y("div", { class: "case-no" }, "TAXI · SHIFT REPORT"), Y("h1", { id: "shiftT" }, mE(n), " ", Y("span", { class: "pill free" }, `${mE(i)} a minute`)), Y("div", { class: "race-grid" }, jw("Rides", t.length), jw("Time on rides", Math.round(r) + " min"), jw("Best offer taken", `${a} of ${t.length}`), jw("Tips", mE(t.reduce((e, t) => e + t.tip, 0)))), Y("div", { class: "eyebrow" }, "Each choice: estimated pay per minute of the offers you saw"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Ride"), Y("th", {}, "Offer 1"), Y("th", {}, "Offer 2"), Y("th", {}, "Offer 3"), Y("th", {}, "You earned"))), Y("tbody", {}, t.map((e, t) => Y("tr", {}, Y("td", {}, `${t + 1}. ${e.offer.from} → ${e.offer.to}`), ...e.others.map((t) => Y("td", { class: t.id === e.offer.id ? t.id === e.best.id ? "down" : "up" : "" }, (t.id === e.best.id ? "★ " : "") + mE(t.perMin) + "/min")), Y("td", {}, mE(e.perMin) + "/min"))))), Aw("", "Your pick is coloured: green when it was the best estimated offer (★), red when another paid more per minute. The estimate counts the unpaid drive to the pickup. Surge is demand over supply in the pickup’s neighbourhood: offices peak at the morning and evening rush, nightlife areas late at night."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, "TAXI · SHIFT REPORT"), Y("h1", { id: "shiftT" }, jE(n), " ", Y("span", { class: "pill free" }, `${jE(i)} a minute`)), Y("div", { class: "race-grid" }, jw("Rides", t.length), jw("Time on rides", Math.round(r) + " min"), jw("Best offer taken", `${a} of ${t.length}`), jw("Tips", jE(t.reduce((e, t) => e + t.tip, 0)))), Y("div", { class: "eyebrow" }, "Each choice: estimated pay per minute of the offers you saw"), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Ride"), Y("th", {}, "Offer 1"), Y("th", {}, "Offer 2"), Y("th", {}, "Offer 3"), Y("th", {}, "You earned"))), Y("tbody", {}, t.map((e, t) => Y("tr", {}, Y("td", {}, `${t + 1}. ${e.offer.from} → ${e.offer.to}`), ...e.others.map((t) => Y("td", { class: t.id === e.offer.id ? t.id === e.best.id ? "down" : "up" : "" }, (t.id === e.best.id ? "★ " : "") + jE(t.perMin) + "/min")), Y("td", {}, jE(e.perMin) + "/min"))))), Aw("", "Your pick is coloured: green when it was the best estimated offer (★), red when another paid more per minute. The estimate counts the unpaid drive to the pickup. Surge is demand over supply in the pickup’s neighbourhood: offices peak at the morning and evening rush, nightlife areas late at night."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Drive on"))), !0);
 }
-function wE(e) {
+function VE(e) {
 	let t = (t) => (t / e.best.len - 1) * 100, n = (e) => e.map((e) => "ABCDE"[e - 1]).join(" → "), r = e.delivered === 5, i = Y("div", {});
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "courT"
-	}, Y("div", { class: "case-no" }, "COURIER RUN · RESULTS"), Y("h1", { id: "courT" }, mE(e.paid), " ", r ? Y("span", { class: "pill " + (t(e.yourLen) < 1 ? "free" : "soon") }, t(e.yourLen) < 1 ? "Shortest possible order" : `+${t(e.yourLen).toFixed(0)}% on the shortest order`) : Y("span", { class: "pill soon" }, `${e.delivered} of 5 delivered`)), Y("div", { class: "race-grid" }, jw("Time", bE(e.time) + " / " + bE(e.limit)), jw("You drove", yE(e.driven)), jw("Parcels", `${e.delivered} × D$ 35`), jw("Time bonus", mE(e.bonus))), i, Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Order"), Y("th", {}, "Stops"), Y("th", {}, "Road distance"), Y("th", {}, "vs shortest"))), Y("tbody", {}, [
+	}, Y("div", { class: "case-no" }, "COURIER RUN · RESULTS"), Y("h1", { id: "courT" }, jE(e.paid), " ", r ? Y("span", { class: "pill " + (t(e.yourLen) < 1 ? "free" : "soon") }, t(e.yourLen) < 1 ? "Shortest possible order" : `+${t(e.yourLen).toFixed(0)}% on the shortest order`) : Y("span", { class: "pill soon" }, `${e.delivered} of 5 delivered`)), Y("div", { class: "race-grid" }, jw("Time", LE(e.time) + " / " + LE(e.limit)), jw("You drove", IE(e.driven)), jw("Parcels", `${e.delivered} × D$ 35`), jw("Time bonus", jE(e.bonus))), i, Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Order"), Y("th", {}, "Stops"), Y("th", {}, "Road distance"), Y("th", {}, "vs shortest"))), Y("tbody", {}, [
 		[
 			r ? "Yours" : "Yours (so far)",
 			e.yours,
@@ -41534,10 +41722,10 @@ function wE(e) {
 			e.nn.len,
 			""
 		]
-	].map(([e, i, a, o]) => Y("tr", { class: o }, Y("td", {}, e), Y("td", {}, "Depot → " + n(i)), Y("td", {}, yE(a)), Y("td", {}, r || o !== "you" ? t(a) < .5 ? "—" : `+${t(a).toFixed(0)}%` : ""))))), Aw("", "This is the travelling salesman problem. Trying every order is exact but explodes: 5 stops give 120 orders, 10 give 3.6 million, 20 give 2.4 × 10¹⁸. Real couriers use heuristics. “Nearest stop next” is quick and usually within about 25% of the best, but it can strand you far from the last stop. Distances here are along the streets, not as the crow flies."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+	].map(([e, i, a, o]) => Y("tr", { class: o }, Y("td", {}, e), Y("td", {}, "Depot → " + n(i)), Y("td", {}, IE(a)), Y("td", {}, r || o !== "you" ? t(a) < .5 ? "—" : `+${t(a).toFixed(0)}%` : ""))))), Aw("", "This is the travelling salesman problem. Trying every order is exact but explodes: 5 stops give 120 orders, 10 give 3.6 million, 20 give 2.4 × 10¹⁸. Real couriers use heuristics. “Nearest stop next” is quick and usually within about 25% of the best, but it can strand you far from the last stop. Distances here are along the streets, not as the crow flies."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Drive on"))), !0);
 	let a = Y("canvas", {
 		class: "plot",
@@ -41568,12 +41756,12 @@ function wE(e) {
 		o.fillText("Parcel depot", e + 18, t + 1);
 	}
 }
-var TE = [
+var HE = [
 	"Straight on",
 	"Left",
 	"Right"
 ];
-function EE(e) {
+function UE(e) {
 	let t = q.pursuit;
 	if (!t) return;
 	Q.chase = Q.chase || {
@@ -41584,25 +41772,25 @@ function EE(e) {
 	let n = J("#chaseHud"), r = J("#heat"), i = [...r.querySelectorAll("i")];
 	t.onChase = (e) => {
 		Q.chase.runs = [...Q.chase.runs, {
-			d: fT(),
+			d: DT(),
 			caught: e.caught,
 			t: Math.round(e.time),
 			acc: e.predicted ? +(e.correct / e.predicted).toFixed(2) : null
-		}].slice(-50), cT(), e.caught && gE(e.paid, "chase", `Caught ${e.suspect}`), setTimeout(() => OE(e), e.caught ? 900 : 300);
+		}].slice(-50), CT(), e.caught && NE(e.paid, "chase", `Caught ${e.suspect}`), setTimeout(() => GE(e), e.caught ? 900 : 300);
 	}, t.onCamera = (e) => {
-		Q.chase.flashes++, gE(-e.fine, "fine", `Speed camera · ${Math.round(e.kmh)} km/h`), YT({
+		Q.chase.flashes++, NE(-e.fine, "fine", `Speed camera · ${Math.round(e.kmh)} km/h`), fE({
 			kicker: `Speed camera · z = ${e.z.toFixed(1)}`,
 			title: `${Math.round(e.kmh)} km/h where traffic does ${Math.round(e.mean)} ± ${Math.round(e.sd)}. Fine D$ ${e.fine}`,
 			icon: "⚑",
 			kind: "warn"
 		});
 	}, t.onPulled = (e) => {
-		Q.chase.fines += e, gE(-e, "fine", "Pulled over by traffic police");
+		Q.chase.fines += e, NE(-e, "fine", "Pulled over by traffic police");
 	};
 	let a = "", o = !Q.chase.runs.length;
 	q.frameHooks.push(() => {
-		t.message &&= (gT(t.message), ""), r.hidden = !(t.heat > 0 || t.cops.length), i.forEach((e, n) => e.classList.toggle("on", n < t.heat)), r.classList.toggle("chased", t.cops.length > 0);
-		let s = xT.hidden && (t.patrol || t.phase === "chase");
+		t.message &&= (jT(t.message), ""), r.hidden = !(t.heat > 0 || t.cops.length), i.forEach((e, n) => e.classList.toggle("on", n < t.heat)), r.classList.toggle("chased", t.cops.length > 0);
+		let s = IT.hidden && (t.patrol || t.phase === "chase");
 		if (n.hidden = !s, !s) {
 			a = "";
 			return;
@@ -41624,51 +41812,51 @@ function EE(e) {
 			0,
 			1,
 			2
-		].map((e) => Y("div", { class: "mrow" }, Y("span", {}, TE[e]), Y("span", { class: "mb" }, Y("i", { id: "chB" + e })), Y("span", {
+		].map((e) => Y("div", { class: "mrow" }, Y("span", {}, HE[e]), Y("span", { class: "mb" }, Y("i", { id: "chB" + e })), Y("span", {
 			class: "mv",
 			id: "chV" + e
-		}))))), o && (o = !1, DE()));
+		}))))), o && (o = !1, WE()));
 		let c = t.counts.reduce((e, t) => e + t, 0), l = t.counts.map((e) => (e + 1) / (c + 3));
-		J("#chaseK").textContent = `Pursuit · ${t.who.name}`, J("#chD").textContent = t.dist > 45 ? `${yE(t.dist)} ahead` : t.meter > 0 ? "Boxing them in" : `${Math.round(t.dist)} m: get closer`, J("#chM").style.width = (t.meter * 100).toFixed(0) + "%", J("#chS").textContent = `${bE(t.t)} of 3:00 · ${t.next ? `next junction: likely ${TE[t.next.turn].toLowerCase()} (${Math.round(l[t.next.turn] * 100)}%)` : "no junction ahead"}`, J("#chN").textContent = `Their turning habits, learned from ${c} turn${c === 1 ? "" : "s"} (counts + 1)`, l.forEach((e, t) => {
+		J("#chaseK").textContent = `Pursuit · ${t.who.name}`, J("#chD").textContent = t.dist > 45 ? `${IE(t.dist)} ahead` : t.meter > 0 ? "Boxing them in" : `${Math.round(t.dist)} m: get closer`, J("#chM").style.width = (t.meter * 100).toFixed(0) + "%", J("#chS").textContent = `${LE(t.t)} of 3:00 · ${t.next ? `next junction: likely ${HE[t.next.turn].toLowerCase()} (${Math.round(l[t.next.turn] * 100)}%)` : "no junction ahead"}`, J("#chN").textContent = `Their turning habits, learned from ${c} turn${c === 1 ? "" : "s"} (counts + 1)`, l.forEach((e, t) => {
 			J("#chB" + t).style.width = (e * 100).toFixed(0) + "%", J("#chV" + t).textContent = Math.round(e * 100) + "%";
 		}), J("#chaseFoot").textContent = e ? "Stay within 9 m to box them in" : "Stay within 9 m to box them in · T off patrol";
 	});
 }
-function DE() {
-	ST(Y("div", {
+function WE() {
+	RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
 	}, Y("div", { class: "case-no" }, "POLICE PATROL"), Y("h1", {}, "Learn how they drive"), Y("p", {}, "Every suspect has habits: at each junction they go straight, left or right with their own hidden odds. The panel counts the turns you see and estimates those odds, adding one to every count so a turn never seen still gets a chance (Laplace’s rule of succession). The arrow on the minimap marks the likeliest turn at the next junction: take the short way round and cut them off."), Y("p", {}, "Stay within 9 metres to box them in. Lose them by more than 220 m for eight seconds and they get away."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Go"))), !0);
 }
-function OE(e) {
+function GE(e) {
 	let t = e.counts.reduce((e, t) => e + t, 0), n = e.counts.map((e) => (e + 1) / (t + 3)), r = e.predicted ? e.correct / e.predicted : null, i = e.predicted ? e.straightRight / e.predicted : null, a = Y("div", { class: "bars" }, [
 		0,
 		1,
 		2
-	].map((t) => Y("div", { class: "cmp-row" }, Y("span", { class: "l" }, TE[t]), Y("span", { class: "b2" }, Y("i", {
+	].map((t) => Y("div", { class: "cmp-row" }, Y("span", { class: "l" }, HE[t]), Y("span", { class: "b2" }, Y("i", {
 		class: "you",
 		style: `width:${n[t] * 100}%`
 	}), Y("i", {
 		class: "truth",
 		style: `width:${e.truth[t] * 100}%`
 	})), Y("span", { class: "v" }, `${Math.round(n[t] * 100)}% vs ${Math.round(e.truth[t] * 100)}%`))));
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "chaseT"
-	}, Y("div", { class: "case-no" }, `PURSUIT · ${e.suspect.toUpperCase()}`), Y("h1", { id: "chaseT" }, e.caught ? `Caught in ${bE(e.time)}` : "They got away", " ", e.caught ? Y("span", { class: "pill free" }, mE(e.paid)) : ""), Y("div", { class: "race-grid" }, jw("Turns seen", t), jw("Model’s guesses right", r == null ? "–" : `${e.correct} of ${e.predicted}`), jw("Always “straight”", i == null ? "–" : `${e.straightRight} of ${e.predicted}`), jw("Time", bE(e.time))), Y("div", { class: "eyebrow" }, "Their habits: your estimate against the truth"), a, Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: "background:#62b2f5" }), "estimated from the turns you saw (counts + 1)"), Y("span", {}, Y("i", { style: "background:#ffc531" }), "the suspect’s real odds")), Aw("", `With ${t} turn${t === 1 ? "" : "s"} the estimate is still rough: each count moves it a lot, and adding one to every count pulls it towards a third each. ${r != null && i != null ? r > i ? "Your model beat the simple “always straight” guess, so the habits were worth learning." : r < i ? "“Always straight” did better this time: with few turns seen, a simple rule can beat a noisy model." : "Your model and “always straight” did equally well this time." : ""} The more you watch, the closer the blue bars get to the yellow ones.`), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, `PURSUIT · ${e.suspect.toUpperCase()}`), Y("h1", { id: "chaseT" }, e.caught ? `Caught in ${LE(e.time)}` : "They got away", " ", e.caught ? Y("span", { class: "pill free" }, jE(e.paid)) : ""), Y("div", { class: "race-grid" }, jw("Turns seen", t), jw("Model’s guesses right", r == null ? "–" : `${e.correct} of ${e.predicted}`), jw("Always “straight”", i == null ? "–" : `${e.straightRight} of ${e.predicted}`), jw("Time", LE(e.time))), Y("div", { class: "eyebrow" }, "Their habits: your estimate against the truth"), a, Y("div", { class: "legend" }, Y("span", {}, Y("i", { style: "background:#62b2f5" }), "estimated from the turns you saw (counts + 1)"), Y("span", {}, Y("i", { style: "background:#ffc531" }), "the suspect’s real odds")), Aw("", `With ${t} turn${t === 1 ? "" : "s"} the estimate is still rough: each count moves it a lot, and adding one to every count pulls it towards a third each. ${r != null && i != null ? r > i ? "Your model beat the simple “always straight” guess, so the habits were worth learning." : r < i ? "“Always straight” did better this time: with few turns seen, a simple rule can beat a noisy model." : "Your model and “always straight” did equally well this time." : ""} The more you watch, the closer the blue bars get to the yellow ones.`), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Back on patrol"))), !0);
 }
-var kE = [
+var KE = [
 	{
 		id: "tune",
 		name: "Datapolis Tuning",
@@ -41706,7 +41894,7 @@ var kE = [
 		color: 16762161,
 		label: "$"
 	}
-], AE = [
+], qE = [
 	{
 		k: 1,
 		price: 0,
@@ -41727,7 +41915,7 @@ var kE = [
 		price: 1800,
 		name: "Stage III"
 	}
-], jE = [
+], JE = [
 	{
 		id: "bureau",
 		name: "Bureau standard",
@@ -41776,27 +41964,27 @@ var kE = [
 		bottom: 1710623,
 		shirt: 16777215
 	}
-], ME = 2500, NE = null;
-function PE(e) {
+], YE = 2500, XE = null;
+function ZE(e) {
 	Q.shop = Q.shop || {
 		tune: 0,
 		outfits: ["bureau"],
 		outfit: "bureau",
 		home: !1
-	}, q.setTune(AE[Q.shop.tune].k), IE(), kE.forEach((e) => e.mark = q.addMarker(e.x, e.z, e.color, e.label, !1, e.car ? 0 : .14));
+	}, q.setTune(qE[Q.shop.tune].k), $E(), KE.forEach((e) => e.mark = q.addMarker(e.x, e.z, e.color, e.label, !1, e.car ? 0 : .14));
 	let t = J("#venuePrompt");
 	q.frameHooks.push(() => {
 		let n = q.player;
 		if (!n) return;
 		let r = q.driving;
-		if (NE = !xT.hidden || q.nearCase || q.S.talking ? null : kE.find((e) => e.car ? r && Math.abs(q.speed) < 3 && Math.hypot(n.position.x - e.x, n.position.z - e.z) < 7 : !r && Math.hypot(n.position.x - e.x, n.position.z - e.z) < 2.6) || null, $E) {
-			if (t.hidden = !1, J("#venueWho").textContent = `Mission ${$E.no}: ${$E.title}`, J("#venueWhat").textContent = "Act 1 · The Leak · talk to Hale", e) {
+		if (XE = !IT.hidden || q.nearCase || q.S.talking ? null : KE.find((e) => e.car ? r && Math.abs(q.speed) < 3 && Math.hypot(n.position.x - e.x, n.position.z - e.z) < 7 : !r && Math.hypot(n.position.x - e.x, n.position.z - e.z) < 2.6) || null, gD) {
+			if (t.hidden = !1, J("#venueWho").textContent = `Mission ${gD.no}: ${gD.title}`, J("#venueWhat").textContent = "Act 1 · The Leak · talk to Hale", e) {
 				let e = J("#venueBtn");
 				e.hidden = !1, e.textContent = "Start";
 			}
 			return;
 		}
-		let i = !NE && xT.hidden && !q.nearCase ? q.streetNear : null;
+		let i = !XE && IT.hidden && !q.nearCase ? q.streetNear : null;
 		if (i) {
 			if (t.hidden = !1, J("#venueWho").textContent = `Talk to the ${i.q.who.toLowerCase()}`, J("#venueWhat").textContent = i.q.title, e) {
 				let e = J("#venueBtn");
@@ -41804,27 +41992,27 @@ function PE(e) {
 			}
 			return;
 		}
-		if (t.hidden = !NE, NE && (J("#venueWho").textContent = NE.name, J("#venueWhat").textContent = NE.id === "home" && Q.shop.home ? "Your apartment · sleep until morning" : NE.what), e) {
+		if (t.hidden = !XE, XE && (J("#venueWho").textContent = XE.name, J("#venueWhat").textContent = XE.id === "home" && Q.shop.home ? "Your apartment · sleep until morning" : XE.what), e) {
 			let e = J("#venueBtn");
-			e.hidden = !NE, NE && (e.textContent = NE.car ? "Tune" : "Enter");
+			e.hidden = !XE, XE && (e.textContent = XE.car ? "Tune" : "Enter");
 		}
-	}), J("#venueBtn").onclick = () => $E ? q.missionStart() : NE ? FE() : q.streetAsk?.(), HE();
+	}), J("#venueBtn").onclick = () => gD ? q.missionStart() : XE ? QE() : q.streetAsk?.(), aD();
 }
-function FE() {
-	let e = NE;
+function QE() {
+	let e = XE;
 	e && {
-		tune: RE,
-		clothes: zE,
-		home: BE,
-		trade: WE
+		tune: tD,
+		clothes: nD,
+		home: rD,
+		trade: sD
 	}[e.id]();
 }
-function IE() {
-	let e = jE.find((e) => e.id === Q.shop.outfit) || jE[0];
+function $E() {
+	let e = JE.find((e) => e.id === Q.shop.outfit) || JE[0];
 	return q.setOutfit?.(e);
 }
-var LE = (e, t, n = "shop") => (hE(), Q.cash < e ? (gT(`You need ${mE(e)}; you have ${mE(Q.cash)}.`), !1) : (gE(-e, n, t), !0));
-function RE() {
+var eD = (e, t, n = "shop") => (ME(), Q.cash < e ? (jT(`You need ${jE(e)}; you have ${jE(Q.cash)}.`), !1) : (NE(-e, n, t), !0));
+function tD() {
 	let e = q.carKind, t = e ? q.specOf(e) : null, n = (e) => {
 		if (!t) return null;
 		let n = t.vmax * e, r = t.acc * e, i = 100 / 3.6;
@@ -41832,96 +42020,96 @@ function RE() {
 		let a = 0, o = 0;
 		for (; a < i && o < 60;) a += r * Math.max(.15, 1 - a / n) * .01, o += .01;
 		return o;
-	}, r = Q.shop.tune, i = AE.map((e, i) => {
+	}, r = Q.shop.tune, i = qE.map((e, i) => {
 		let a = i <= r, o = i === r + 1, s = n(e.k);
 		return Y("tr", { class: i === r ? "you" : "" }, Y("td", {}, e.name), Y("td", {}, i ? `+${Math.round((e.k - 1) * 100)}%` : "—"), Y("td", {}, t ? Math.round(t.vmax * e.k * 3.6) + " km/h" : "–"), Y("td", {}, s ? s.toFixed(1) + " s" : "–"), Y("td", {}, a ? i === r ? "Fitted" : "Owned" : o ? Y("button", {
 			class: "btn primary",
 			type: "button",
 			onclick: () => {
-				LE(e.price, `Engine ${e.name}`) && (Q.shop.tune = i, cT(), q.setTune(e.k), q.audio?.fanfare?.(), RE());
+				eD(e.price, `Engine ${e.name}`) && (Q.shop.tune = i, CT(), q.setTune(e.k), q.audio?.fanfare?.(), tD());
 			}
-		}, `Buy ${mE(e.price)}`) : mE(e.price)));
+		}, `Buy ${jE(e.price)}`) : jE(e.price)));
 	});
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true"
-	}, Y("div", { class: "case-no" }, "DATAPOLIS TUNING"), Y("h1", {}, "Engine upgrades"), Y("p", { class: "sub" }, `Each stage raises top speed and acceleration for every car you drive. Figures are for your ${q.carName || "car"}.`), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Stage"), Y("th", {}, "Power"), Y("th", {}, "Top speed"), Y("th", {}, "0–100 km/h"), Y("th", {}, ""))), Y("tbody", {}, i)), Aw("", "In this engine model the push fades as you near top speed: acceleration × (1 − v / top speed). So a car whose top speed is close to 100 km/h crawls through the last stretch, or never gets there, and a small rise in top speed cuts the 0–100 time a lot. Speed cameras still flag anything far above normal traffic."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, mE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, "DATAPOLIS TUNING"), Y("h1", {}, "Engine upgrades"), Y("p", { class: "sub" }, `Each stage raises top speed and acceleration for every car you drive. Figures are for your ${q.carName || "car"}.`), Y("table", { class: "race-tbl" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Stage"), Y("th", {}, "Power"), Y("th", {}, "Top speed"), Y("th", {}, "0–100 km/h"), Y("th", {}, ""))), Y("tbody", {}, i)), Aw("", "In this engine model the push fades as you near top speed: acceleration × (1 − v / top speed). So a car whose top speed is close to 100 km/h crawls through the last stretch, or never gets there, and a small rise in top speed cuts the 0–100 time a lot. Speed cameras still flag anything far above normal traffic."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, jE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Drive off"))), !0);
 }
-function zE() {
-	let e = q.playerCharacter === "analyst" || !q.playerCharacter, t = jE.map((e) => {
+function nD() {
+	let e = q.playerCharacter === "analyst" || !q.playerCharacter, t = JE.map((e) => {
 		let t = Q.shop.outfits.includes(e.id), n = Q.shop.outfit === e.id;
 		return Y("div", { class: "outfit" + (n ? " on" : "") }, Y("span", { class: "sw" }, Y("i", { style: `background:#${e.top.toString(16).padStart(6, "0")}` }), Y("i", { style: `background:#${e.shirt.toString(16).padStart(6, "0")}` }), Y("i", { style: `background:#${e.bottom.toString(16).padStart(6, "0")}` })), Y("b", {}, e.name), Y("button", {
 			class: "btn" + (t ? "" : " primary"),
 			type: "button",
 			disabled: n,
 			onclick: () => {
-				!t && !LE(e.price, `Outfit: ${e.name}`) || (t || Q.shop.outfits.push(e.id), Q.shop.outfit = e.id, cT(), IE(), zE());
+				!t && !eD(e.price, `Outfit: ${e.name}`) || (t || Q.shop.outfits.push(e.id), Q.shop.outfit = e.id, CT(), $E(), nD());
 			}
-		}, n ? "Wearing" : t ? "Wear" : `Buy ${mE(e.price)}`));
+		}, n ? "Wearing" : t ? "Wear" : `Buy ${jE(e.price)}`));
 	});
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true"
-	}, Y("div", { class: "case-no" }, "THREAD & NEEDLE"), Y("h1", {}, "Outfits"), e ? "" : Aw("", "Outfits are cut for the analyst. Switch back to the analyst in the journal’s settings to wear them."), Y("div", { class: "outfits" }, t), Y("div", { class: "controls" }, Y("span", { class: "sub" }, mE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, "THREAD & NEEDLE"), Y("h1", {}, "Outfits"), e ? "" : Aw("", "Outfits are cut for the analyst. Switch back to the analyst in the journal’s settings to wear them."), Y("div", { class: "outfits" }, t), Y("div", { class: "controls" }, Y("span", { class: "sub" }, jE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Back outside"))), !0);
 }
-function BE() {
+function rD() {
 	let e = Q.shop.home;
-	q.pursuit, ST(Y("div", {
+	q.pursuit, RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
-	}, Y("div", { class: "case-no" }, "OLD TOWN APARTMENT"), Y("h1", {}, e ? "Home" : `For sale: ${mE(ME)}`), Y("p", {}, e ? "Sleep until morning: the clock jumps to 07:00, your heat cools to nothing and the game saves." : "A first-floor flat over the old square. Yours to come back to: sleep until morning, lie low until the police lose interest, and find it on the map."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, mE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), e ? Y("button", {
+	}, Y("div", { class: "case-no" }, "OLD TOWN APARTMENT"), Y("h1", {}, e ? "Home" : `For sale: ${jE(YE)}`), Y("p", {}, e ? "Sleep until morning: the clock jumps to 07:00, your heat cools to nothing and the game saves." : "A first-floor flat over the old square. Yours to come back to: sleep until morning, lie low until the police lose interest, and find it on the map."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, jE(Q.cash) + " in your wallet"), Y("span", { style: "flex:1" }), e ? Y("button", {
 		class: "btn primary",
 		type: "button",
 		onclick: () => {
-			CT(), VE();
+			zT(), iD();
 		}
 	}, "Sleep until 07:00") : Y("button", {
 		class: "btn primary",
 		type: "button",
 		onclick: () => {
-			LE(ME, "Old Town apartment") && (Q.shop.home = !0, cT(), q.audio?.fanfare?.(), YT({
+			eD(YE, "Old Town apartment") && (Q.shop.home = !0, CT(), q.audio?.fanfare?.(), fE({
 				kicker: "Property",
 				title: "The Old Town apartment is yours",
 				icon: "⌂",
 				kind: "find"
-			}), BE());
+			}), rD());
 		}
 	}, "Buy it"), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Leave"))), !0);
 }
-async function VE() {
+async function iD() {
 	let e = J("#fade");
 	e.classList.add("on"), await new Promise((e) => setTimeout(e, 600)), q.sleepTo(7);
 	let t = q.pursuit;
-	t && (t.heat = 0, t.heatT = 0, t.cops.forEach((e) => e.dispose()), t.cops = []), cT(), await new Promise((e) => setTimeout(e, 500)), e.classList.remove("on"), gT("07:00. Rested, and the heat is off.");
+	t && (t.heat = 0, t.heatT = 0, t.cops.forEach((e) => e.dispose()), t.cops = []), CT(), await new Promise((e) => setTimeout(e, 500)), e.classList.remove("on"), jT("07:00. Rested, and the heat is off.");
 }
-function HE() {
-	Q.market ||= Xw(Q.seed || 20261201);
+function aD() {
+	Q.market ||= dT(Q.seed || 20261201);
 	let e = Math.floor(q.gameHour);
 	q.frameHooks.push(() => {
 		let t = Math.floor(q.gameHour);
 		if (t === e) return;
 		let n = (t - e + 24) % 24;
 		e = t;
-		for (let e = 0; e < Math.min(n, 24); e++) Zw(Q.market);
-		cT(), !xT.hidden && xT.querySelector("#tradeT") && WE();
+		for (let e = 0; e < Math.min(n, 24); e++) fT(Q.market);
+		CT(), !IT.hidden && IT.querySelector("#tradeT") && sD();
 	});
 }
-function UE(e, t = 150, n = 34) {
+function oD(e, t = 150, n = 34) {
 	let r = Y("canvas", {
 		width: t * 2,
 		height: n * 2,
@@ -41932,17 +42120,17 @@ function UE(e, t = 150, n = 34) {
 		r ? i.lineTo(c, l) : i.moveTo(c, l);
 	}), i.stroke(), r;
 }
-function WE() {
-	let e = Q.market, t = tT(e), n = (e) => (e >= 0 ? "+" : "−") + Math.abs(e * 100).toFixed(1) + "%", r = (t, n) => {
-		let r = eT(e, t, n, Q.cash);
+function sD() {
+	let e = Q.market, t = gT(e), n = (e) => (e >= 0 ? "+" : "−") + Math.abs(e * 100).toFixed(1) + "%", r = (t, n) => {
+		let r = hT(e, t, n, Q.cash);
 		if (!r.ok) {
-			gT(n > 0 ? "Not enough cash for that (prices include a 0.5% fee)." : "You do not hold that many.");
+			jT(n > 0 ? "Not enough cash for that (prices include a 0.5% fee)." : "You do not hold that many.");
 			return;
 		}
-		gE(r.cash, "invest", `${n > 0 ? "Bought" : "Sold"} ${Math.abs(n)} ${t}`), cT(), WE();
-	}, i = Qw().map((t) => {
-		let i = e.hist[t], a = e.px[t], o = i.length > 24 ? a / i[i.length - 25] - 1 : 0, s = nT(i), c = e.hold[t] || 0, l = c * a, u = c ? l - (e.cost[t] || 0) : 0, d = Math.max(1, Math.floor(100 / (a * 1.005)));
-		return Y("tr", {}, Y("td", {}, Y("b", {}, t), Y("div", { class: "sub2" }, $w(t))), Y("td", {}, UE(i)), Y("td", {}, mE(a).replace("D$ ", "D$ ") + "", Y("div", { class: "sub2 " + (o >= 0 ? "down" : "up") }, n(o) + " today")), Y("td", {}, `${(s.sd * 100).toFixed(1)}%`), Y("td", {}, `${n(s.mean)} ± ${(2 * s.se * 100).toFixed(1)}%`), Y("td", {}, c ? `${c} · ${mE(l)}` : "–", c ? Y("div", { class: "sub2 " + (u >= 0 ? "down" : "up") }, (u >= 0 ? "+" : "−") + mE(Math.abs(u))) : ""), Y("td", { class: "tbtns" }, Y("button", {
+		NE(r.cash, "invest", `${n > 0 ? "Bought" : "Sold"} ${Math.abs(n)} ${t}`), CT(), sD();
+	}, i = pT().map((t) => {
+		let i = e.hist[t], a = e.px[t], o = i.length > 24 ? a / i[i.length - 25] - 1 : 0, s = _T(i), c = e.hold[t] || 0, l = c * a, u = c ? l - (e.cost[t] || 0) : 0, d = Math.max(1, Math.floor(100 / (a * 1.005)));
+		return Y("tr", {}, Y("td", {}, Y("b", {}, t), Y("div", { class: "sub2" }, mT(t))), Y("td", {}, oD(i)), Y("td", {}, jE(a).replace("D$ ", "D$ ") + "", Y("div", { class: "sub2 " + (o >= 0 ? "down" : "up") }, n(o) + " today")), Y("td", {}, `${(s.sd * 100).toFixed(1)}%`), Y("td", {}, `${n(s.mean)} ± ${(2 * s.se * 100).toFixed(1)}%`), Y("td", {}, c ? `${c} · ${jE(l)}` : "–", c ? Y("div", { class: "sub2 " + (u >= 0 ? "down" : "up") }, (u >= 0 ? "+" : "−") + jE(Math.abs(u))) : ""), Y("td", { class: "tbtns" }, Y("button", {
 			class: "btn",
 			type: "button",
 			onclick: () => r(t, d)
@@ -41953,25 +42141,25 @@ function WE() {
 			onclick: () => r(t, -c)
 		}, "Sell all")));
 	});
-	ST(Y("div", {
+	RT(Y("div", {
 		class: "modal wide",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "tradeT"
-	}, Y("div", { class: "case-no" }, `STOCK EXCHANGE · ${String(Math.floor(q.gameHour)).padStart(2, "0")}:00`), Y("h1", { id: "tradeT" }, "Trading floor"), Y("div", { class: "race-grid" }, jw("Cash", mE(Q.cash)), jw("Invested", mE(t)), jw("Total", mE(Q.cash + t)), jw("Fee per trade", "0.5%")), Y("div", { style: "overflow-x:auto" }, Y("table", { class: "race-tbl trade" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Stock"), Y("th", {}, "Last 48 h"), Y("th", {}, "Price"), Y("th", {}, "Hourly risk"), Y("th", {}, "Hourly return"), Y("th", {}, "You hold"), Y("th", {}, ""))), Y("tbody", {}, i))), Aw("", "Prices move once per game hour. “Hourly risk” is the standard deviation of the last week’s hourly returns; “hourly return” is their average ± 2 standard errors. See how wide that ± is: a week of data pins down how bumpy a stock is far better than which way it will go. The City Index Fund holds all four equally, so their separate shocks partly cancel: lower risk for a similar return. That is diversification."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, "Buy buttons spend about D$ 100."), Y("span", { style: "flex:1" }), Y("button", {
+	}, Y("div", { class: "case-no" }, `STOCK EXCHANGE · ${String(Math.floor(q.gameHour)).padStart(2, "0")}:00`), Y("h1", { id: "tradeT" }, "Trading floor"), Y("div", { class: "race-grid" }, jw("Cash", jE(Q.cash)), jw("Invested", jE(t)), jw("Total", jE(Q.cash + t)), jw("Fee per trade", "0.5%")), Y("div", { style: "overflow-x:auto" }, Y("table", { class: "race-tbl trade" }, Y("thead", {}, Y("tr", {}, Y("th", {}, "Stock"), Y("th", {}, "Last 48 h"), Y("th", {}, "Price"), Y("th", {}, "Hourly risk"), Y("th", {}, "Hourly return"), Y("th", {}, "You hold"), Y("th", {}, ""))), Y("tbody", {}, i))), Aw("", "Prices move once per game hour. “Hourly risk” is the standard deviation of the last week’s hourly returns; “hourly return” is their average ± 2 standard errors. See how wide that ± is: a week of data pins down how bumpy a stock is far better than which way it will go. The City Index Fund holds all four equally, so their separate shocks partly cancel: lower risk for a similar return. That is diversification."), Y("div", { class: "controls" }, Y("span", { class: "sub" }, "Buy buttons spend about D$ 100."), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn",
 		type: "button",
-		onclick: CT
+		onclick: zT
 	}, "Leave the floor"))), !0);
 }
-var GE = (e) => {
+var cD = (e) => {
 	let t = 1 / (1 + .2316419 * Math.abs(e)), n = .3989423 * Math.exp(-e * e / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
 	return e > 0 ? 1 - n : n;
-}, KE = (e, t) => {
+}, lD = (e, t) => {
 	let n = 1;
 	for (let r = 1; r <= t; r++) n = n * (e - t + r) / r;
 	return n;
-}, qE = {
+}, uD = {
 	ab: () => {
 		let e = 300 + Math.floor(Math.random() * 300), t = 300 + Math.floor(Math.random() * 300), n = .08 + Math.random() * .06, r = [
 			0,
@@ -41983,7 +42171,7 @@ var GE = (e) => {
 			let n = 0;
 			for (let r = 0; r < e; r++) Math.random() < t && n++;
 			return n;
-		}, a = i(e, n), o = i(t, Math.max(.01, n + r)), s = a / e, c = o / t, l = (a + o) / (e + t), u = Math.sqrt(l * (1 - l) * (1 / e + 1 / t)), d = (c - s) / u, f = 2 * (1 - GE(Math.abs(d))), p = f < .05 ? +(d > 0) : 2;
+		}, a = i(e, n), o = i(t, Math.max(.01, n + r)), s = a / e, c = o / t, l = (a + o) / (e + t), u = Math.sqrt(l * (1 - l) * (1 / e + 1 / t)), d = (c - s) / u, f = 2 * (1 - cD(Math.abs(d))), p = f < .05 ? +(d > 0) : 2;
 		return {
 			who: "Café owner",
 			title: "Which menu board?",
@@ -42005,7 +42193,7 @@ var GE = (e) => {
 			50
 		][Math.floor(Math.random() * 4)], t = Math.random() < .5 ? .5 : .7, n = 0;
 		for (let r = 0; r < e; r++) Math.random() < t && n++;
-		let r = (t) => KE(e, t) * .5 ** e, i = r(n), a = 0;
+		let r = (t) => lD(e, t) * .5 ** e, i = r(n), a = 0;
 		for (let t = 0; t <= e; t++) r(t) <= i + 1e-12 && (a += r(t));
 		let o = +(a < .05);
 		return {
@@ -42032,22 +42220,22 @@ var GE = (e) => {
 		};
 	}
 };
-function JE() {
+function dD() {
 	let e = null, t = 60 + Math.random() * 40;
 	q.frameHooks.push((n) => {
 		let r = q.player;
-		if (!r || !xT.hidden) return;
+		if (!r || !IT.hidden) return;
 		let i = q.jobs && q.jobs.mode !== "off" || q.pursuit?.patrol || q.pursuit?.phase === "chase" || q.race?.active || q.surf?.active || $;
 		if (!e) {
 			if (t -= n, t <= 0 && !i) {
-				let t = Object.keys(qE), n = t[Math.floor(Math.random() * t.length)], i = q.streetSpot(r.position.x, r.position.z);
+				let t = Object.keys(uD), n = t[Math.floor(Math.random() * t.length)], i = q.streetSpot(r.position.x, r.position.z);
 				e = {
 					kind: n,
 					spot: i,
-					q: qE[n](),
+					q: uD[n](),
 					life: 120,
 					remove: q.streetPerson(i.x, i.z, i.yaw)
-				}, q.streetEv = e, YT({
+				}, q.streetEv = e, fE({
 					kicker: "Nearby",
 					title: `${e.q.who}: “${e.q.title}”`,
 					icon: "!",
@@ -42078,26 +42266,26 @@ function JE() {
 			type: "button",
 			onclick: () => {
 				let i = a === t.answer;
-				i && gE(80, "street", `${t.who}: right call`), Q.street = Q.street || {
+				i && NE(80, "street", `${t.who}: right call`), Q.street = Q.street || {
 					right: 0,
 					asked: 0
-				}, Q.street.asked++, i && Q.street.right++, cT(), r.replaceChildren(Y("div", { class: "eyebrow" }, i ? "Right call · D$ 80" : `Not quite: the answer was “${t.options[t.answer]}”`), Aw("", t.why), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+				}, Q.street.asked++, i && Q.street.right++, CT(), r.replaceChildren(Y("div", { class: "eyebrow" }, i ? "Right call · D$ 80" : `Not quite: the answer was “${t.options[t.answer]}”`), Aw("", t.why), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 					class: "btn primary",
 					type: "button",
-					onclick: CT
+					onclick: zT
 				}, "Thanks"))), e.remove(), n(e);
 			}
-		}, i))), ST(i, !0), !0;
+		}, i))), RT(i, !0), !0;
 	};
 	let n = (n) => {
 		e === n && (e = null, q.streetEv = null, t = 90 + Math.random() * 60, q.streetNear = null);
 	};
 }
-function YE() {
+function fD() {
 	Q.stunts = Q.stunts || [], q.listeners.stunt?.push((e) => {
 		if (e.dist < 6) return;
 		let t = !Q.stunts.includes(e.ramp);
-		t && (Q.stunts.push(e.ramp), cT(), gE(150, "stunt", `Stunt jump ${Q.stunts.length}/${q.ramps.length}`)), YT({
+		t && (Q.stunts.push(e.ramp), CT(), NE(150, "stunt", `Stunt jump ${Q.stunts.length}/${q.ramps.length}`)), fE({
 			kicker: t ? `Stunt jump ${Q.stunts.length} of ${q.ramps.length}` : "Stunt jump",
 			title: `${e.dist.toFixed(1)} m in ${e.air.toFixed(2)} s · physics said ${e.predicted.toFixed(1)} m`,
 			icon: "↗",
@@ -42105,7 +42293,7 @@ function YE() {
 		});
 	});
 }
-function XE() {
+function pD() {
 	let e = q.radio;
 	if (!e) return;
 	let t = J("#radioTag"), n = 0;
@@ -42120,7 +42308,7 @@ function XE() {
 			e.push(`Markets: the City Index Fund is ${r >= 0 ? "up" : "down"} ${Math.abs(r * 100).toFixed(1)} percent over the last day. Analysts remind listeners that one day is mostly noise.`);
 		}
 		let r = Object.keys(Q.cases).length;
-		e.push(r ? `The City Data Bureau has now closed ${r} of ${Nw.length} cases.` : `The City Data Bureau has ${Nw.length} open cases and is looking for a new analyst.`);
+		e.push(r ? `The City Data Bureau has now closed ${r} of ${Kw.length} cases.` : `The City Data Bureau has ${Kw.length} open cases and is looking for a new analyst.`);
 		let i = q.pursuit;
 		return i && e.push(i.heat ? "Traffic police are looking for a speeding driver. Speed cameras flag anyone more than three standard deviations above normal traffic." : "Roads are quiet. Speed cameras report traffic at around thirty-two kilometres an hour."), e.push(`Weather: it is ${String(Math.floor(q.gameHour)).padStart(2, "0")} hundred hours in Datapolis.`), e;
 	}, q.frameHooks.push((e) => {
@@ -42129,7 +42317,7 @@ function XE() {
 		let e = q.radioCycle();
 		e && (J("#radioName").textContent = e.name, J("#radioSub").textContent = e.tag || "Q to turn it on", n = 2.5, q.listeners.car?.length);
 	}, q.listeners.car?.push((e) => {
-		e === "in" && !Q.radioHint && (Q.radioHint = !0, cT(), setTimeout(() => YT({
+		e === "in" && !Q.radioHint && (Q.radioHint = !0, CT(), setTimeout(() => fE({
 			kicker: "Tip",
 			title: "Q switches the radio on and between stations",
 			icon: "♪",
@@ -42137,12 +42325,12 @@ function XE() {
 		}), 3500));
 	});
 }
-function ZE(e) {
+function mD(e) {
 	let t = q.thrills;
 	if (!t) return;
 	let n = J("#combo"), r = J("#comboPts"), i = J("#comboMult"), a = J("#comboLabel"), o = J("#comboTimer"), s = J("#speedLines"), c = J("#speedo"), l = J("#nitroBar"), u = J("#boostBtn"), d = 1, f = 0, p = 0;
 	t.onBank = (e) => {
-		Q.bestCombo = Math.max(Q.bestCombo || 0, e.total), cT(), gE(e.cash, "combo", `Combo ${e.total.toLocaleString("en-GB")} (×${e.mult})`), q.audio?.combo?.(e.mult), e.total >= 1500 && YT({
+		Q.bestCombo = Math.max(Q.bestCombo || 0, e.total), CT(), NE(e.cash, "combo", `Combo ${e.total.toLocaleString("en-GB")} (×${e.mult})`), q.audio?.combo?.(e.mult), e.total >= 1500 && fE({
 			kicker: e.total >= (Q.bestCombo || 0) ? "New best combo" : "Combo banked",
 			title: `${e.total.toLocaleString("en-GB")} points · ${e.events} stunts · ×${e.mult}`,
 			icon: "★",
@@ -42151,7 +42339,7 @@ function ZE(e) {
 	}, t.onWreck = (e) => {
 		p = e, f = 1.4;
 	}, q.frameHooks.push((m) => {
-		let h = q.driving && xT.hidden;
+		let h = q.driving && IT.hidden;
 		if (f -= m, n.hidden = !h || !t.chain && f <= 0 && t.labelT <= 0, n.hidden || (n.classList.toggle("wreck", f > 0), f > 0 ? (a.textContent = "Wrecked: chain lost", r.textContent = p.toLocaleString("en-GB"), i.textContent = "", o.style.width = "0") : (a.textContent = t.labelT > 0 ? t.lastLabel : "", r.textContent = Math.round(t.chain * t.mult).toLocaleString("en-GB"), i.textContent = "×" + t.mult, o.style.width = (t.chain ? t.timer / 3.2 * 100 : 0) + "%", t.mult !== d && (n.classList.remove("pop"), n.offsetWidth, n.classList.add("pop"), d = t.mult))), h) {
 			l.style.width = (t.nitro * 100).toFixed(0) + "%";
 			let e = q.drivingCar;
@@ -42166,7 +42354,7 @@ function ZE(e) {
 	};
 	u.addEventListener("pointerdown", m(!0)), u.addEventListener("pointerup", m(!1)), u.addEventListener("pointercancel", m(!1)), u.addEventListener("pointerleave", m(!1));
 }
-var QE = {
+var hD = {
 	"Deputy Director Hale": {
 		pitch: .75,
 		rate: .95
@@ -42179,12 +42367,12 @@ var QE = {
 		pitch: 1.05,
 		rate: 1.02
 	}
-}, $E = null;
-function eD() {
+}, gD = null;
+function _D() {
 	let e = Q.story?.done || [];
 	return q.act1.find((t) => !e.includes(t.id)) || null;
 }
-function tD(e) {
+function vD(e) {
 	let t = q.missions;
 	if (!t) return;
 	Q.story = Q.story || {
@@ -42195,11 +42383,11 @@ function tD(e) {
 		e && !r && (r = q.streetPerson(15.5, -4.2, 0, !1)), !e && r && (r(), r = null);
 	}, a = J("#missionHud"), o = J("#dialog");
 	t.onStage = (e, n) => {
-		e.type === "talk" && nD(e.lines, () => t.advance()), e.type === "puzzle" && rD[e.id](() => t.advance()), (e.type === "tail" || e.type === "escape" || e.type === "chase" || e.type === "goto") && gT(e.text);
+		e.type === "talk" && yD(e.lines, () => t.advance()), e.type === "puzzle" && bD[e.id](() => t.advance()), (e.type === "tail" || e.type === "escape" || e.type === "chase" || e.type === "goto") && jT(e.text);
 	}, t.onDone = (e) => {
 		if (e.em) {
-			let t = iD;
-			iD = null, t?.E.end(!0), gE(e.pay, "emergency", e.title), YT({
+			let t = xD;
+			xD = null, t?.E.end(!0), NE(e.pay, "emergency", e.title), fE({
 				kicker: "Emergency over",
 				title: `${e.title}: handled in time`,
 				icon: "✓",
@@ -42207,21 +42395,21 @@ function tD(e) {
 			});
 			return;
 		}
-		Q.story.done = [.../* @__PURE__ */ new Set([...Q.story.done, e.id])], cT(), gE(e.pay, "story", `Mission ${e.no}: ${e.title}`);
-		let t = eD(), n = Y("div", {
+		Q.story.done = [.../* @__PURE__ */ new Set([...Q.story.done, e.id])], CT(), NE(e.pay, "story", `Mission ${e.no}: ${e.title}`);
+		let t = _D(), n = Y("div", {
 			class: "modal",
 			role: "dialog",
 			"aria-modal": "true"
-		}, Y("div", { class: "case-no" }, `MISSION ${e.no} · COMPLETE`), Y("h1", {}, e.title), Y("p", {}, `Paid ${mE(e.pay)}.`), Y("p", { class: "sub" }, t ? `Next: Mission ${t.no}, “${t.title}”. Hale is waiting at the Bureau (the yellow M).` : "That is the end of Act 1. The city sleeps a little easier. For now."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+		}, Y("div", { class: "case-no" }, `MISSION ${e.no} · COMPLETE`), Y("h1", {}, e.title), Y("p", {}, `Paid ${jE(e.pay)}.`), Y("p", { class: "sub" }, t ? `Next: Mission ${t.no}, “${t.title}”. Hale is waiting at the Bureau (the yellow M).` : "That is the end of Act 1. The city sleeps a little easier. For now."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 			class: "btn primary",
 			type: "button",
-			onclick: CT
+			onclick: zT
 		}, "Continue")));
-		setTimeout(() => ST(n, !0), 600);
+		setTimeout(() => RT(n, !0), 600);
 	}, t.onFail = (e, n) => {
 		if (e.em) {
-			let t = iD;
-			iD = null, t?.E.end(!1), o.hidden = !0, gT(`${e.title}: ${n}`);
+			let t = xD;
+			xD = null, t?.E.end(!1), o.hidden = !0, jT(`${e.title}: ${n}`);
 			return;
 		}
 		o.hidden = !0, speechSynthesis?.cancel?.();
@@ -42232,47 +42420,47 @@ function tD(e) {
 		}, Y("div", { class: "case-no" }, `MISSION ${e.no} · FAILED`), Y("h1", {}, n), Y("div", { class: "controls" }, Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: CT
+			onclick: zT
 		}, "Later"), Y("span", { style: "flex:1" }), Y("button", {
 			class: "btn primary",
 			type: "button",
 			onclick: () => {
-				CT(), t.start(e);
+				zT(), t.start(e);
 			}
 		}, "Try again")));
-		setTimeout(() => ST(r, !0), 400);
+		setTimeout(() => RT(r, !0), 400);
 	}, q.frameHooks.push(() => {
 		let e = q.player;
 		if (!e) return;
-		let r = eD(), s = !!t.m;
-		if (n.visible = !!r && !s, i(!!r && (!s || t.m?.id !== "m3" || t.i < 1)), $E = !s && r && xT.hidden && Math.hypot(e.position.x - 13, e.position.z + 2.5) < (q.driving ? 7 : 3) && (!q.driving || Math.abs(q.speed) < 3) ? r : null, a.hidden = !s || !xT.hidden || !o.hidden || t.waiting, !a.hidden) {
+		let r = _D(), s = !!t.m;
+		if (n.visible = !!r && !s, i(!!r && (!s || t.m?.id !== "m3" || t.i < 1)), gD = !s && r && IT.hidden && Math.hypot(e.position.x - 13, e.position.z + 2.5) < (q.driving ? 7 : 3) && (!q.driving || Math.abs(q.speed) < 3) ? r : null, a.hidden = !s || !IT.hidden || !o.hidden || t.waiting, !a.hidden) {
 			let n = t.stage, r = t.m;
 			J("#misK").textContent = r.em ? `Emergency · ${r.title}` : `Mission ${r.no} · ${r.title}`, J("#misT").textContent = t.text;
 			let i = "", a = -1, o = "";
-			t.limit && (i = `${bE(Math.max(0, t.limit - t.t))} left`), n.type === "goto" && t.gps.length && (i = (i ? i + " · " : "") + yE(t.target ? Math.hypot(e.position.x - t.target[0], e.position.z - t.target[1]) : 0)), n.type === "tail" && (i = `${Math.round(t.gap)} m · ${bE(Math.max(0, n.dur - t.t))} to go`, a = Math.min(1, t.gap / n.far), o = t.gap < n.near ? "hot" : t.gap > n.far ? "far" : "ok", t.spotted > .3 && (i = "Too close: they’re looking in the mirror!"), t.lost > .3 && (i = "Falling behind!")), n.type === "escape" && (i = `${bE(Math.max(0, n.limit - t.t))} left · car damage ${Math.round(t.damage)}%`, a = t.damage / 100, o = "dmg", t.lost > .5 && (i = `Lost them? ${Math.ceil(12 - t.lost)} s…`)), n.type === "chase" && (i = t.gap > 45 ? `${yE(t.gap)} ahead` : t.meter > 0 ? "Boxing them in" : `${Math.round(t.gap)} m: get closer`, a = t.meter, o = "box"), J("#misS").textContent = i;
+			t.limit && (i = `${LE(Math.max(0, t.limit - t.t))} left`), n.type === "goto" && t.gps.length && (i = (i ? i + " · " : "") + IE(t.target ? Math.hypot(e.position.x - t.target[0], e.position.z - t.target[1]) : 0)), n.type === "tail" && (i = `${Math.round(t.gap)} m · ${LE(Math.max(0, n.dur - t.t))} to go`, a = Math.min(1, t.gap / n.far), o = t.gap < n.near ? "hot" : t.gap > n.far ? "far" : "ok", t.spotted > .3 && (i = "Too close: they’re looking in the mirror!"), t.lost > .3 && (i = "Falling behind!")), n.type === "escape" && (i = `${LE(Math.max(0, n.limit - t.t))} left · car damage ${Math.round(t.damage)}%`, a = t.damage / 100, o = "dmg", t.lost > .5 && (i = `Lost them? ${Math.ceil(12 - t.lost)} s…`)), n.type === "chase" && (i = t.gap > 45 ? `${IE(t.gap)} ahead` : t.meter > 0 ? "Boxing them in" : `${Math.round(t.gap)} m: get closer`, a = t.meter, o = "box"), J("#misS").textContent = i;
 			let s = J("#misBar");
 			s.parentElement.hidden = a < 0, s.style.width = Math.max(0, a) * 100 + "%", s.className = o;
 		}
 	}), q.missionStart = () => {
-		let e = $E;
-		e && (q.jobs?.mode !== "off" && q.jobs.stop(""), q.pursuit?.stopAll(""), ST(Y("div", {
+		let e = gD;
+		e && (q.jobs?.mode !== "off" && q.jobs.stop(""), q.pursuit?.stopAll(""), RT(Y("div", {
 			class: "modal",
 			role: "dialog",
 			"aria-modal": "true"
-		}, Y("div", { class: "case-no" }, `ACT 1 · THE LEAK · MISSION ${e.no} OF ${q.act1.length}`), Y("h1", {}, e.title), Y("p", {}, e.blurb), Y("p", { class: "sub" }, `Pays ${mE(e.pay)}.`), Y("div", { class: "controls" }, Y("button", {
+		}, Y("div", { class: "case-no" }, `ACT 1 · THE LEAK · MISSION ${e.no} OF ${q.act1.length}`), Y("h1", {}, e.title), Y("p", {}, e.blurb), Y("p", { class: "sub" }, `Pays ${jE(e.pay)}.`), Y("div", { class: "controls" }, Y("button", {
 			class: "btn",
 			type: "button",
-			onclick: CT
+			onclick: zT
 		}, "Not now"), Y("span", { style: "flex:1" }), Y("button", {
 			class: "btn primary",
 			type: "button",
 			onclick: () => {
-				CT(), t.start(e);
+				zT(), t.start(e);
 			}
 		}, "Start mission"))), !0));
 	};
 }
-function nD(e, t) {
+function yD(e, t) {
 	let n = J("#dialog"), r = 0, i = () => {
 		if (r >= e.length) {
 			n.hidden = !0, document.removeEventListener("keydown", o, !0), n.onclick = null, t();
@@ -42281,7 +42469,7 @@ function nD(e, t) {
 		let i = e[r];
 		if (J("#dlgWho").textContent = i.who, J("#dlgText").textContent = i.text, n.hidden = !1, Q.settings.sound !== !1 && "speechSynthesis" in window) {
 			speechSynthesis.cancel();
-			let e = new SpeechSynthesisUtterance(i.text), t = QE[i.who] || (/Ines/.test(i.who) ? {
+			let e = new SpeechSynthesisUtterance(i.text), t = hD[i.who] || (/Ines/.test(i.who) ? {
 				pitch: 1.25,
 				rate: 1.05
 			} : {
@@ -42295,7 +42483,7 @@ function nD(e, t) {
 	}, a = () => {
 		r++, i();
 	}, o = (e) => {
-		xT.hidden && [
+		IT.hidden && [
 			"KeyE",
 			"Space",
 			"Enter"
@@ -42303,7 +42491,7 @@ function nD(e, t) {
 	};
 	document.addEventListener("keydown", o, !0), n.onclick = a, i();
 }
-var rD = {
+var bD = {
 	logins(e) {
 		let t = Array.from({ length: 24 }, (e, t) => Math.round(4 + 46 * Math.exp(-((t - 13) ** 2) / 18))), n = t.map((e, t) => t === 3 ? e * 9 + 4 : Math.max(0, Math.round(e + (Math.random() - .5) * 2 * Math.sqrt(e) * .8))), r = n.indexOf(Math.max(...n.filter((e, t) => t !== 3))), i = [.../* @__PURE__ */ new Set([
 			3,
@@ -42334,17 +42522,17 @@ var rD = {
 			type: "button",
 			onclick: () => {
 				let a = i === 3;
-				a && (Q.story.sharp = (Q.story.sharp || 0) + 1, cT());
+				a && (Q.story.sharp = (Q.story.sharp || 0) + 1, CT());
 				let o = (n[3] - t[3]) / Math.sqrt(t[3]);
 				c.replaceChildren(Y("div", { class: "eyebrow" }, a ? "Spot on" : `Not that one: it was ${"3".padStart(2, "0")}:00`), Aw("", `Judge each hour against its own normal, not against the busiest hour. ${String(r).padStart(2, "0")}:00 has the most logins, but that hour is always busy. At 03:00 there were ${n[3]} logins where ${t[3]} is usual. For counts like these the natural spread is about √${t[3]} ≈ ${Math.sqrt(t[3]).toFixed(1)}, so that is z ≈ ${o.toFixed(0)} standard deviations out. The badge on all of them: B-0417.`), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 					class: "btn primary",
 					type: "button",
 					onclick: () => {
-						CT(), e();
+						zT(), e();
 					}
 				}, "Continue")));
 			}
-		}, `${String(i).padStart(2, "0")}:00`)))), ST(l, !0);
+		}, `${String(i).padStart(2, "0")}:00`)))), RT(l, !0);
 	},
 	trilat(e) {
 		let t = q.act1[2] ? [-237.6, -88] : [0, 0], n = [
@@ -42389,20 +42577,20 @@ var rD = {
 			let n = u.getBoundingClientRect(), r = l((t.clientX - n.left) / n.width * 880, (t.clientY - n.top) / n.height * 440);
 			f(r);
 			let a = Math.hypot(r[0] - i[0], r[1] - i[1]), o = a < 30;
-			o && (Q.story.sharp = (Q.story.sharp || 0) + 1, cT()), p.replaceChildren(Y("div", { class: "eyebrow" }, o ? `Within ${Math.round(a)} m of the best estimate` : `${Math.round(a)} m from the best estimate`), Aw("", "Each distance puts the transmitter somewhere on a circle. With perfect measurements the three circles meet at one point; real signal strengths are noisy, so they almost never do. The best guess is the point that fits all three distances as well as possible: the least-squares point (green), which minimises the sum of squared differences between its distances and the measured ones. It is found by Gauss–Newton steps, the same idea behind GPS. Null is just east of it, on the road through Old Town."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
+			o && (Q.story.sharp = (Q.story.sharp || 0) + 1, CT()), p.replaceChildren(Y("div", { class: "eyebrow" }, o ? `Within ${Math.round(a)} m of the best estimate` : `${Math.round(a)} m from the best estimate`), Aw("", "Each distance puts the transmitter somewhere on a circle. With perfect measurements the three circles meet at one point; real signal strengths are noisy, so they almost never do. The best guess is the point that fits all three distances as well as possible: the least-squares point (green), which minimises the sum of squared differences between its distances and the measured ones. It is found by Gauss–Newton steps, the same idea behind GPS. Null is just east of it, on the road through Old Town."), Y("div", { class: "controls" }, Y("span", { style: "flex:1" }), Y("button", {
 				class: "btn primary",
 				type: "button",
 				onclick: () => {
-					CT(), e();
+					zT(), e();
 				}
 			}, "Go there")));
-		}, ST(Y("div", {
+		}, RT(Y("div", {
 			class: "modal wide",
 			role: "dialog",
 			"aria-modal": "true"
 		}, Y("div", { class: "case-no" }, "RADIO RECEIVERS · LAST UPLOAD"), Y("h1", {}, "Where are the circles crossing?"), u, p), !0);
 	}
-}, iD = null, aD = {
+}, xD = null, SD = {
 	gauges: [
 		{
 			name: "Riverside",
@@ -42447,7 +42635,7 @@ var rD = {
 		name: "the harbour flood gates",
 		at: [228, -117.6]
 	}
-}, oD = {
+}, CD = {
 	storm: {
 		title: "Flash-flood warning",
 		alert: "A storm is sitting over the city and the drains are filling. Five rain gauges report every ten minutes. Where will the water top 50 cm first? Get sandbags there.",
@@ -42485,18 +42673,18 @@ var rD = {
 		}, e ? 0 : 6e4)
 	}
 };
-function sD() {
+function wD() {
 	let e = 240 + Math.random() * 60, t = [
 		"storm",
 		"blackout",
 		"flood"
 	], n = Math.floor(Math.random() * 3);
 	q.frameHooks.push((r) => {
-		iD || !xT.hidden || q.missions?.m || q.jobs && q.jobs.mode !== "off" || q.pursuit?.patrol || q.race?.active || q.surf?.active || $ || (e -= r, !(e > 0) && (e = 420 + Math.random() * 180, cD(t[n++ % 3])));
-	}), q.emergencyNow = (e) => cD(e || t[n++ % 3]);
+		xD || !IT.hidden || q.missions?.m || q.jobs && q.jobs.mode !== "off" || q.pursuit?.patrol || q.race?.active || q.surf?.active || $ || (e -= r, !(e > 0) && (e = 420 + Math.random() * 180, TD(t[n++ % 3])));
+	}), q.emergencyNow = (e) => TD(e || t[n++ % 3]);
 }
-function cD(e) {
-	let t = oD[e];
+function TD(e) {
+	let t = CD[e];
 	t.start(), q.audio?.siren?.(!1), q.audio?.ping?.();
 	let n = {
 		id: "em-" + e,
@@ -42518,36 +42706,36 @@ function cD(e) {
 			drive: !0
 		}]
 	};
-	iD = {
+	xD = {
 		kind: e,
 		m: n,
 		E: t
-	}, ST(Y("div", {
+	}, RT(Y("div", {
 		class: "modal",
 		role: "dialog",
 		"aria-modal": "true"
 	}, Y("div", {
 		class: "case-no",
 		style: "color:#ff6f61"
-	}, "CITY EMERGENCY"), Y("h1", {}, t.title), Y("p", {}, t.alert), Y("p", { class: "sub" }, `Pays ${mE(t.pay)} if you make it in time.`), Y("div", { class: "controls" }, Y("button", {
+	}, "CITY EMERGENCY"), Y("h1", {}, t.title), Y("p", {}, t.alert), Y("p", { class: "sub" }, `Pays ${jE(t.pay)} if you make it in time.`), Y("div", { class: "controls" }, Y("button", {
 		class: "btn",
 		type: "button",
 		onclick: () => {
-			CT(), t.end(!1), iD = null, gT("Someone else will have to deal with it.");
+			zT(), t.end(!1), xD = null, jT("Someone else will have to deal with it.");
 		}
 	}, "Ignore"), Y("span", { style: "flex:1" }), Y("button", {
 		class: "btn primary",
 		type: "button",
 		onclick: () => {
-			CT(), q.jobs?.mode !== "off" && q.jobs.stop(""), q.pursuit?.stopAll(""), q.missions.start(n);
+			zT(), q.jobs?.mode !== "off" && q.jobs.stop(""), q.pursuit?.stopAll(""), q.missions.start(n);
 		}
 	}, "Respond"))), !0);
 }
-function lD(e, t, n) {
-	let r = iD.m.stages[1];
+function ED(e, t, n) {
+	let r = xD.m.stages[1];
 	r.to = e.at, r.text = `${n} ${e.name}`, r.limit = t ? 150 : 100;
 }
-var uD = (e, t, n, r, i, a, o) => {
+var DD = (e, t, n, r, i, a, o) => {
 	let s = Y("div", {}), c = Y("div", {
 		class: "modal wide",
 		role: "dialog",
@@ -42565,12 +42753,12 @@ var uD = (e, t, n, r, i, a, o) => {
 				class: "btn primary",
 				type: "button",
 				onclick: () => {
-					CT(), o.done();
+					zT(), o.done();
 				}
 			}, "Go")));
 		}
-	}, e)))), ST(c, !0);
-}, dD = (e, t = 880, n = 240, r = {}) => {
+	}, e)))), RT(c, !0);
+}, OD = (e, t = 880, n = 240, r = {}) => {
 	let i = Y("canvas", {
 		width: t,
 		height: n,
@@ -42588,9 +42776,9 @@ var uD = (e, t, n, r, i, a, o) => {
 		a.fillStyle = e.s.col, a.fillText(e.s.name, t - 22, e.y - 6);
 	}), a.textAlign = "left", i;
 };
-Object.assign(rD, {
+Object.assign(bD, {
 	"em-gauges"(e) {
-		let t = aD.gauges, n = [
+		let t = SD.gauges, n = [
 			"#62b2f5",
 			"#3fd69a",
 			"#ffc531",
@@ -42614,27 +42802,27 @@ Object.assign(rD, {
 				eta: (50 - s) / Math.max(1e-6, o) * 10
 			};
 		}), l = c.reduce((e, t, n) => t.eta < c[e].eta ? n : e, 0);
-		uD("STORM · RAIN GAUGES", "Where does the water top 50 cm first?", Y("div", {}, dD(s, 880, 260, {
+		DD("STORM · RAIN GAUGES", "Where does the water top 50 cm first?", Y("div", {}, OD(s, 880, 260, {
 			line: 50,
 			lo: 0,
 			hi: 55
-		}), Y("p", { class: "sub" }, "Water depth in drains, cm, every 10 minutes for the last hour. The dashed line is 50 cm.")), t.map((e) => e.name), l, `Fit a straight line to each gauge (least squares) and extrapolate: time to 50 cm = (50 − level now) ÷ rise per reading. ${t[l].name} rises ${c[l].b.toFixed(1)} cm every 10 minutes and gets there in about ${Math.round(c[l].eta)} minutes. ${t[o].name} is highest right now but rising only ${c[o].b.toFixed(1)} cm per reading, so about ${Math.round(c[o].eta)} minutes. The highest level now is not the first to flood: the trend is.`, Object.assign((e) => lD(t[l], e, "Get sandbags to"), { done: e }));
+		}), Y("p", { class: "sub" }, "Water depth in drains, cm, every 10 minutes for the last hour. The dashed line is 50 cm.")), t.map((e) => e.name), l, `Fit a straight line to each gauge (least squares) and extrapolate: time to 50 cm = (50 − level now) ÷ rise per reading. ${t[l].name} rises ${c[l].b.toFixed(1)} cm every 10 minutes and gets there in about ${Math.round(c[l].eta)} minutes. ${t[o].name} is highest right now but rising only ${c[o].b.toFixed(1)} cm per reading, so about ${Math.round(c[o].eta)} minutes. The highest level now is not the first to flood: the trend is.`, Object.assign((e) => ED(t[l], e, "Get sandbags to"), { done: e }));
 	},
 	"em-subs"(e) {
-		let t = aD.subs, n = [
+		let t = SD.subs, n = [
 			"#62b2f5",
 			"#3fd69a",
 			"#ffc531",
 			"#cc79a7"
 		], r = Math.floor(Math.random() * 4), i = (r + 1 + Math.floor(Math.random() * 3)) % 4, a = 19 + Math.floor(Math.random() * 4);
-		uD("BLACKOUT · SUBSTATION LOAD", "Which substation has failed?", Y("div", {}, dD(t.map((e, t) => ({
+		DD("BLACKOUT · SUBSTATION LOAD", "Which substation has failed?", Y("div", {}, OD(t.map((e, t) => ({
 			name: e.name,
 			col: n[t],
 			y: Array.from({ length: 30 }, (e, n) => {
 				let o = 60 + t * 6 + Math.sin(n / 4 + t) * 3 + (Math.random() - .5) * 6;
 				return t === r && n >= a && (o = 10 + (Math.random() - .5) * 4), t === i && n === 22 && (o = 6), +o.toFixed(1);
 			})
-		})), 880, 280, { lo: 0 }), Y("p", { class: "sub" }, "Load on each substation, MW, one reading a minute for the last half hour.")), t.map((e) => e.name), r, `${t[r].name} drops at minute ${a} and stays down: the mean of the series shifts and does not come back. That is a change point. ${t[i].name} dips once at minute 22 and recovers the next minute: a one-off outlier, like a meter glitch. Change-point methods such as CUSUM add up the deviations from the old mean: a lasting shift piles them up, a single spike does not.`, Object.assign((e) => lD(t[r], e, "Reset the substation in"), { done: e }));
+		})), 880, 280, { lo: 0 }), Y("p", { class: "sub" }, "Load on each substation, MW, one reading a minute for the last half hour.")), t.map((e) => e.name), r, `${t[r].name} drops at minute ${a} and stays down: the mean of the series shifts and does not come back. That is a change point. ${t[i].name} dips once at minute 22 and recovers the next minute: a one-off outlier, like a meter glitch. Change-point methods such as CUSUM add up the deviations from the old mean: a lasting shift piles them up, a single spike does not.`, Object.assign((e) => ED(t[r], e, "Reset the substation in"), { done: e }));
 	},
 	"em-tide"(e) {
 		let t = .62, n = 12.42, r = Math.random() * 6, i = .028, a = 1.1, o = Array.from({ length: 25 }, (e, o) => +(a + i * o + t * Math.sin(2 * Math.PI * o / n + r) + (Math.random() - .5) * .06).toFixed(2)), s = 25;
@@ -42648,29 +42836,29 @@ Object.assign(rD, {
 			o: e,
 			i: t
 		})).sort(() => Math.random() - .5), p = f.findIndex((e) => e.i === 1);
-		uD("HARBOUR · TIDE GAUGE", "How high will the next high tide reach?", Y("div", {}, dD([{
+		DD("HARBOUR · TIDE GAUGE", "How high will the next high tide reach?", Y("div", {}, OD([{
 			name: "Tide gauge",
 			col: "#62b2f5",
 			y: o
-		}], 880, 240, { line: 2 }), Y("p", { class: "sub" }, "Water level, metres, every hour for the last day. The harbour wall is 2.0 m (dashed).")), f.map((e) => e.o), p, `Split the series into its parts: a tide that repeats every 12.4 hours (amplitude about ${t.toFixed(2)} m) and a surge that has been lifting the whole curve by about ${(i * 100).toFixed(1)} cm an hour. The next crest is the tide’s peak on top of the trend at that time: ${c.toFixed(2)} m, ${c > 2 ? "over" : "close to"} the wall. Copying the last high tide (${u.toFixed(2)} m) misses the ${(i * n * 100).toFixed(0)} cm the surge adds over one tidal cycle, and the day’s average ignores the tide altogether. The day’s highest reading so far was ${d.toFixed(2)} m.`, Object.assign((e) => lD(aD.gates, e, "Shut"), { done: e }));
+		}], 880, 240, { line: 2 }), Y("p", { class: "sub" }, "Water level, metres, every hour for the last day. The harbour wall is 2.0 m (dashed).")), f.map((e) => e.o), p, `Split the series into its parts: a tide that repeats every 12.4 hours (amplitude about ${t.toFixed(2)} m) and a surge that has been lifting the whole curve by about ${(i * 100).toFixed(1)} cm an hour. The next crest is the tide’s peak on top of the trend at that time: ${c.toFixed(2)} m, ${c > 2 ? "over" : "close to"} the wall. Copying the last high tide (${u.toFixed(2)} m) misses the ${(i * n * 100).toFixed(0)} cm the surge adds over one tidal cycle, and the day’s average ignores the tide altogether. The day’s highest reading so far was ${d.toFixed(2)} m.`, Object.assign((e) => ED(SD.gates, e, "Shut"), { done: e }));
 	}
 });
-var fD = !1;
-async function pD() {
-	if (fD || !q.nearDoor) return;
-	fD = !0;
+var kD = !1;
+async function AD() {
+	if (kD || !q.nearDoor) return;
+	kD = !0;
 	let e = J("#fade"), t = !q.S.reduceMotion;
 	e.classList.add("on"), t && await new Promise((e) => setTimeout(e, 300));
 	let n = q.nearDoor === "enter";
-	q.useDoor(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), fD = !1, n && !Q.office && (Q.office = !0, cT(), gT("The analysts’ floor: desks, coffee and colleagues. More to do here soon."));
+	q.useDoor(), t && await new Promise((e) => setTimeout(e, 120)), e.classList.remove("on"), kD = !1, n && !Q.office && (Q.office = !0, CT(), jT("The analysts’ floor: desks, coffee and colleagues. More to do here soon."));
 }
-async function mD() {
+async function jD() {
 	ww();
 	try {
 		await Promise.race([document.fonts.ready, new Promise((e) => setTimeout(e, 1500))]);
 	} catch {}
-	q.S.reduceMotion = Q.settings.reduceMotion, q.S.quality = Q.settings.quality, q.init(J("#scene"), Nw), Q.visited.forEach((e) => q.markVisited(e)), Object.entries(Q.cases).forEach(([e, t]) => q.applyConsequence(e, t.cons || {})), q.listeners.visit.push((e) => {
-		Q.visited.includes(e.id) || (Q.visited.push(e.id), cT(), YT({
+	q.S.reduceMotion = Q.settings.reduceMotion, q.S.quality = Q.settings.quality, q.init(J("#scene"), Kw), Q.visited.forEach((e) => q.markVisited(e)), Object.entries(Q.cases).forEach(([e, t]) => q.applyConsequence(e, t.cons || {})), q.listeners.visit.push((e) => {
+		Q.visited.includes(e.id) || (Q.visited.push(e.id), CT(), fE({
 			kicker: "Fast travel unlocked",
 			title: e.name,
 			icon: "⇄",
@@ -42687,62 +42875,63 @@ async function mD() {
 	});
 	let e = matchMedia("(pointer: coarse)").matches;
 	e && (J("#joy").hidden = !1, J("#keys").textContent = "Joystick to walk · drag to look"), J("#talk").onclick = () => {
-		q.field && q.field.near >= 0 ? q.fieldInteract() : q.nearCase ? qT(q.nearCase.id) : q.nearDoor ? pD() : q.nearPortal && lE();
+		q.field && q.field.near >= 0 ? q.fieldInteract() : q.nearCase ? uE(q.nearCase.id) : q.nearDoor ? AD() : q.nearPortal && EE();
 	}, J("#fieldBatch").onclick = () => {
-		q.fieldPlayBatch() || gT(q.field?.kind === "sky" ? "Stand at the observatory door to use the telescope" : "Stand in front of the claw machine to play");
+		q.fieldPlayBatch() || jT(q.field?.kind === "sky" ? "Stand at the observatory door to use the telescope" : "Stand in front of the claw machine to play");
 	}, J("#fieldCase").onclick = () => {
-		$ && (J("#fieldHud").hidden = !0, kT());
+		$ && (J("#fieldHud").hidden = !0, KT());
 	};
 	let t = !1;
 	q.frameHooks.push(() => {
-		let n = xT.hidden && q.field ? q.field.prompt() : null, r = J("#prompt");
-		n ? (J("#promptWho").textContent = n.who, J("#promptWhat").textContent = n.what, r.hidden = !1, t = !0, e && (J("#talk").hidden = !1, J("#talk").textContent = q.field.kind === "claw" ? "Play" : q.field.kind === "sky" ? "Observe" : "Ask")) : t && (t = !1, q.nearCase || (r.hidden = !0, J("#talk").hidden = !0)), $ && $.field && $.field.started && xT.hidden && q.field && (J("#fieldBatch").disabled = q.field.near < 0);
+		let n = IT.hidden && q.field ? q.field.prompt() : null, r = J("#prompt");
+		n ? (J("#promptWho").textContent = n.who, J("#promptWhat").textContent = n.what, r.hidden = !1, t = !0, e && (J("#talk").hidden = !1, J("#talk").textContent = q.field.kind === "claw" ? "Play" : q.field.kind === "sky" ? "Observe" : "Ask")) : t && (t = !1, q.nearCase || (r.hidden = !0, J("#talk").hidden = !0)), $ && $.field && $.field.started && IT.hidden && q.field && (J("#fieldBatch").disabled = q.field.near < 0);
 	});
 	let n = J("#doorPrompt"), r = n.querySelector(".who"), i = n.querySelector(".what"), a = null;
 	q.frameHooks.push(() => {
-		let t = xT.hidden && !q.nearCase ? q.nearDoor : null;
+		let t = IT.hidden && !q.nearCase ? q.nearDoor : null;
 		n.hidden = !t, t !== a && (a = t, t && (r.textContent = t === "enter" ? "Enter the Bureau" : "Go outside", i.textContent = t === "enter" ? "The analysts’ floor" : "Back to Bureau Plaza"), e && !q.nearCase && (J("#talk").hidden = !t, J("#talk").textContent = t === "enter" ? "Enter" : t === "exit" ? "Go out" : "Talk"));
 	}), J("#drive").onclick = () => q.toggleCar?.(), q.listeners.car?.push((t) => {
-		t === "blocked" && gT("No room to get out here. Move the car a little."), t === "in" && !Q.drove && (Q.drove = !0, cT(), gT(e ? "Joystick to drive · Get out button to stop" : "W accelerate · S brake and reverse · A D steer · Space handbrake · F get out"));
+		t === "blocked" && jT("No room to get out here. Move the car a little."), t === "in" && !Q.drove && (Q.drove = !0, CT(), jT(e ? "Joystick to drive · Get out button to stop" : "W accelerate · S brake and reverse · A D steer · Space handbrake · F get out"));
 	});
 	let o = J("#carPrompt"), s = o.querySelector(".who"), c = J("#speedo"), l = J("#speedNum"), u = J("#speedHint"), d = J("#drive"), f = "";
 	q.frameHooks.push(() => {
-		let t = !!q.driving, n = !t && q.nearCar && !q.nearCase && xT.hidden;
+		let t = !!q.driving, n = !t && q.nearCar && !q.nearCase && IT.hidden;
 		o.hidden = !n, c.hidden = !t;
 		let r = q.carName || "";
-		n && r !== f && (f = r, s.textContent = `Drive the ${r}`), t && (l.textContent = String(Math.round(Math.abs(q.speed) * 3.6)), u.textContent = q.exiting ? "Stopping to get out…" : `F get out · Space handbrake / drift · Shift nitro · H ${/police|ambulance|fire/.test(q.carName) ? "siren" : "horn"} · Q radio`), e && (d.hidden = !(t || n) || !xT.hidden, d.textContent = t ? "Get out" : "Drive");
-	}), J("#btnMap").onclick = GT, J("#btnJournal").onclick = () => KT(), J("#minimap").onclick = GT, addEventListener("keydown", (e) => {
+		n && r !== f && (f = r, s.textContent = `Drive the ${r}`), t && (l.textContent = String(Math.round(Math.abs(q.speed) * 3.6)), u.textContent = q.exiting ? "Stopping to get out…" : `F get out · Space handbrake / drift · Shift nitro · H ${/police|ambulance|fire/.test(q.carName) ? "siren" : "horn"} · Q radio`), e && (d.hidden = !(t || n) || !IT.hidden, d.textContent = t ? "Get out" : "Drive");
+	}), J("#btnMap").onclick = cE, J("#btnJournal").onclick = () => lE(), J("#minimap").onclick = cE, addEventListener("keydown", (e) => {
 		if (!(e.target.matches && e.target.matches("input, textarea, select"))) {
-			if (!xT.hidden) {
+			if (!IT.hidden) {
+				if (LT()) return;
 				if (e.code === "Escape") if ($) {
-					let e = xT.querySelector("footer");
-					e ? AT(e) : CT();
-				} else CT();
+					let e = IT.querySelector("footer");
+					e ? qT(e) : zT();
+				} else zT();
 				return;
 			}
-			e.code === "KeyE" && q.field && q.field.near >= 0 ? q.fieldInteract() : e.code === "KeyE" && q.nearCase && !q.S.talking ? qT(q.nearCase.id) : e.code === "KeyE" && !e.repeat && q.nearDoor && !q.S.talking && xT.hidden ? pD() : e.code === "KeyE" && !e.repeat && q.nearPortal ? lE() : e.code === "KeyE" && !e.repeat && $E ? q.missionStart() : e.code === "KeyE" && !e.repeat && NE ? FE() : e.code === "KeyE" && !e.repeat && q.streetNear && q.streetAsk(), e.code === "KeyQ" && !e.repeat && q.driving && q.showRadio?.(), q.surf?.active && !e.repeat && (e.code === "KeyR" && q.surfRespawn(), e.code === "KeyT" && q.surfRestart(), e.code === "KeyX" && uE(), e.code === "KeyL" && (Q.surf.lens = !Q.surf.lens, cT()), e.code === "KeyG" && (q.surf.assist = !q.surf.assist, gT(q.surf.assist ? "Assist on: the camera aims for you" : "Assist off: aim with the mouse (or ← →)"))), e.code === "KeyF" && !e.repeat && !q.S.talking && q.toggleCar?.(), e.code === "KeyR" && !e.repeat && q.driving && (q.raceCanStart || q.race?.active) && q.raceStart(), e.code === "KeyT" && !e.repeat && q.driving && !q.surf?.active && !q.missions?.m && (q.carKind === "police" ? q.patrolToggle() : q.jobToggle()), /^Digit[123]$/.test(e.code) && q.jobs?.mode === "taxi" && q.jobChoose(e.code.slice(5) - 1), e.code === "KeyM" && GT(), e.code === "KeyJ" && KT();
+			e.code === "KeyE" && q.field && q.field.near >= 0 ? q.fieldInteract() : e.code === "KeyE" && q.nearCase && !q.S.talking ? uE(q.nearCase.id) : e.code === "KeyE" && !e.repeat && q.nearDoor && !q.S.talking && IT.hidden ? AD() : e.code === "KeyE" && !e.repeat && q.nearPortal ? EE() : e.code === "KeyE" && !e.repeat && gD ? q.missionStart() : e.code === "KeyE" && !e.repeat && XE ? QE() : e.code === "KeyE" && !e.repeat && q.streetNear && q.streetAsk(), e.code === "KeyQ" && !e.repeat && q.driving && q.showRadio?.(), q.surf?.active && !e.repeat && (e.code === "KeyR" && q.surfRespawn(), e.code === "KeyT" && q.surfRestart(), e.code === "KeyX" && DE(), e.code === "KeyL" && (Q.surf.lens = !Q.surf.lens, CT()), e.code === "KeyG" && (q.surf.assist = !q.surf.assist, jT(q.surf.assist ? "Assist on: the camera aims for you" : "Assist off: aim with the mouse (or ← →)"))), e.code === "KeyF" && !e.repeat && !q.S.talking && q.toggleCar?.(), e.code === "KeyR" && !e.repeat && q.driving && (q.raceCanStart || q.race?.active) && q.raceStart(), e.code === "KeyT" && !e.repeat && q.driving && !q.surf?.active && !q.missions?.m && (q.carKind === "police" ? q.patrolToggle() : q.jobToggle()), /^Digit[123]$/.test(e.code) && q.jobs?.mode === "taxi" && q.jobChoose(e.code.slice(5) - 1), e.code === "KeyM" && cE(), e.code === "KeyJ" && lE();
 		}
 	});
 	let p = J("#minimap"), m = 0, h = 0;
 	q.frameHooks.push((e) => {
-		if (m += e, h += e, h > 40 && J("#keys").classList.add("fade"), QT(), m > .1) if (m = 0, $T(p), yT(), q.S.perf) {
+		if (m += e, h += e, h > 40 && J("#keys").classList.add("fade"), hE(), m > .1) if (m = 0, gE(p), PT(), q.S.perf) {
 			let e = q.info();
 			J("#perf").hidden = !1, J("#perf").textContent = `${e.fps} fps · cpu ${e.cpuMs} ms\n${e.calls} draw calls · ${(e.tris / 1e3).toFixed(0)}k tris\n${e.geometries} geos · ${e.textures} tex · ${e.programs} shaders\nquality ${e.quality} · crowd ${e.crowd}`;
 		} else J("#perf").hidden = !0;
 	}), Q.finds = Q.finds || [], q.setCollected?.(Q.finds);
 	let g = {};
 	q.listeners.area?.push((e) => {
-		e && Date.now() - (g[e.id] || 0) > 9e4 && (g[e.id] = Date.now(), YT({
+		e && Date.now() - (g[e.id] || 0) > 9e4 && (g[e.id] = Date.now(), fE({
 			kicker: "Now entering",
 			title: e.name,
 			icon: "⌂",
 			kind: "travel"
 		}));
-	}), nE(e), cE(e), xE(e), EE(e), PE(e), JE(), YE(), XE(), ZE(e), tD(e), sD(), J("#cash").onclick = vE, q.listeners.collect?.push((e) => {
+	}), yE(e), TE(e), RE(e), UE(e), ZE(e), dD(), fD(), pD(), mD(e), vD(e), wD(), J("#cash").onclick = FE, q.listeners.collect?.push((e) => {
 		if (!Q.finds.includes(e)) {
-			Q.finds.push(e), cT(), _T(), gE(50, "find", "Data Card found");
-			let t = Hw[e];
-			YT({
+			Q.finds.push(e), CT(), MT(), NE(50, "find", "Data Card found");
+			let t = nT[e];
+			fE({
 				kicker: `Data Card ${Q.finds.length}/12 · ${t.year}`,
 				title: t.title,
 				icon: "◆",
@@ -42753,19 +42942,19 @@ async function mD() {
 	let _ = Q.settings.sound !== !1;
 	q.audio?.setEnabled(_, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(_)), J("#btnSound").onclick = () => {
 		let e = J("#btnSound").getAttribute("aria-pressed") !== "true";
-		Q.settings.sound = e, cT(), q.audio?.unlock(), q.audio?.setEnabled(e, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(e));
-	}, _T(), yT(), Q.intro ? Q.character && Q.character !== "analyst" && q.setPlayerCharacter?.(Q.character) : wT(), window.__dp = {
-		openCase: OT,
-		talkTo: qT,
+		Q.settings.sound = e, CT(), q.audio?.unlock(), q.audio?.setEnabled(e, Q.settings.volume ?? .7), J("#btnSound").setAttribute("aria-pressed", String(e));
+	}, MT(), PT(), Q.intro ? Q.character && Q.character !== "analyst" && q.setPlayerCharacter?.(Q.character) : VT(), window.__dp = {
+		openCase: GT,
+		talkTo: uE,
 		World: q,
 		SAVE: () => Q,
 		RUN: () => $,
-		CASES: Nw,
-		Analytics: sT,
+		CASES: Kw,
+		Analytics: ST,
 		DISTRICTS: Ad
 	};
 }
 //#endregion
 //#region src/main.ts
-q.prepare().then(mD);
+q.prepare().then(jD);
 //#endregion

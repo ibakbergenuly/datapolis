@@ -1,3 +1,7 @@
+# Datapolis v0.29: predictions before results
+
+14 Dec 2026. Rent by the River and The 99% Camera now ask you to predict the result of a real run before showing it. Gradient descent is simulated from the current line and then replayed step by step; locking a rent model tests the same held-out listings after your call; the camera reveals the same test month it asked about. Wrong calls never cost stars, and the case debrief counts the outcomes you called correctly.
+
 # Datapolis v0.28: city emergencies
 
 3 Dec 2026. Every 7 to 10 minutes of free play, when you're not in a mission, job, chase or race, the city has an emergency. Each one changes the world, asks you one data decision, then gives you a timed drive. Pick wrong and you get there with less time. Ignore it and it runs its course without you.
