@@ -376,7 +376,7 @@ CASES.push({
         const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
         const scat = Plot(L, { height: 200, x: [0, 3.1], y: [Math.min(...ys) - 200, Math.max(...ys) + 200], xlabel: 'Distance (km)', ylabel: 'Rent', yfmt: (v) => '£' + (v / 1000).toFixed(1) + 'k' });
         const cost = Plot(Rr, { height: 200, x: [0, 200], y: [50, 1e5], ylog: true, xlabel: 'Step', ylabel: 'RMSE (£, log)', yfmt: (v) => (v >= 1000 ? v / 1000 + 'k' : v) });
-        const sl = slider('Learning rate', { min: -2.5, max: Math.log10(0.5), step: 0.01, value: Math.log10(lr), id: 'lrSlider', fmt: (v) => (10 ** v).toFixed(3), oninput: (v) => { if (!busy) lr = +(10 ** v).toFixed(3); } });
+        const sl = slider('Learning rate', { min: -2.5, max: Math.log10(0.5), step: 0.01, value: Math.log10(lr), id: 'lrSlider', fmt: (v) => (10 ** v).toFixed(3), oninput: (v) => { if (!busy) lr = 10 ** v; } });
         const run = h('button', { class: 'btn primary', type: 'button', id: 'gdRun' }, 'Run 200 steps'), reset = h('button', { class: 'btn', type: 'button', id: 'gdReset' }, 'Reset to a = 0, b = 0');
         const fb = h('div'); el.append(h('div', { class: 'controls' }, sl, run, reset), fb);
         const draw = () => { scat.draw((p) => { p.dots(d, COL.c1, 3.5); if (isFinite(a) && isFinite(b)) p.line([0, 3.1], [a, a + b * 3.1], COL.signal, 2.2); }); cost.x = [0, Math.max(200, hist.length)]; cost.draw((p) => { p.line(hist.map((_, i) => i), hist.map((v) => DS.clamp(v, 50, 1e5)), COL.c6, 2); p.line([0, cost.x[1]], [bestR, bestR], COL.go, 1.4, [5, 4]); }); };
