@@ -76,9 +76,10 @@ test('rent descent bands match an independent raw-simulation grid', (t) => {
 test('rent descent quotes the current start and uses the strict convergence boundary', () => {
   const prediction = rentDescentPrediction({
     xs: [0, 1], ys: [0, 1],
-    lr: 0.158, startA: 1543.25, startB: -173.5,
+    lr: 0.158, startA: 1543.48293, startB: -173.48293,
   });
-  assert.match(prediction.question, /learning rate 0\.158, starting at a = £1543\.25 and b = −£173\.5 per km/);
+  assert.match(prediction.question, /learning rate 0\.158, starting at a = £1,543 and b = −£173 per km/);
+  assert.doesNotMatch(prediction.question.split('starting at ')[1], /\d+\.\d{3,}/);
   assert.equal(classifyRentDescent({ divergedAt: 0, rmse: 100.49, bestRmse: 100 }), 0);
   assert.equal(classifyRentDescent({ divergedAt: 0, rmse: 100.5, bestRmse: 100 }), 1);
 });
@@ -177,4 +178,8 @@ test('Teach caps each widget at three calls within an attempt and reports cumula
   for (let i = 0; i < 2; i++) await teach.ask('threshold', prediction, async () => { shown++; return 1; });
   assert.equal(shown, 5);
   assert.equal(teach.line(), 'You called 3 of 5 outcomes.');
+
+  const single = new Teach();
+  await single.ask('descent', prediction, async () => 0);
+  assert.equal(single.line(), 'You called 1 of 1 outcome.');
 });

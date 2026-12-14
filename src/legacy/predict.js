@@ -32,7 +32,7 @@ export function simulateRentDescent({ xs, ys, lr, a, b, steps = 200 }) {
   };
 }
 
-const money = (v) => `${v < 0 ? '−' : ''}£${Math.abs(v)}`;
+const money = (v) => (v < 0 ? '−£' : '£') + Math.abs(Math.round(v)).toLocaleString('en-GB');
 
 export function classifyRentDescent(result) {
   return result.divergedAt ? 2 : result.rmse < result.bestRmse * RENT_DESCENT_CONVERGED_RATIO ? 0 : 1;

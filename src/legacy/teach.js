@@ -24,6 +24,8 @@ export class Teach {
   }
 
   line() {
-    return this.total ? `You called ${this.called} of ${this.total} outcomes.` : '';
+    if (!this.total) return '';
+    const noun = this.total === 1 ? 'outcome' : 'outcomes';
+    return `You called ${this.called} of ${this.total} ${noun}.`;
   }
 }

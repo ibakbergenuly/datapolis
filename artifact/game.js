@@ -36606,7 +36606,7 @@ function Iw({ xs: e, ys: t, lr: n, a: r, b: i, steps: a = 200 }) {
 		rmse: c.at(-1)?.rmse ?? Math.sqrt(I.mse(r, i, e, t))
 	};
 }
-var Lw = (e) => `${e < 0 ? "−" : ""}£${Math.abs(e)}`;
+var Lw = (e) => (e < 0 ? "−£" : "£") + Math.abs(Math.round(e)).toLocaleString("en-GB");
 function Rw(e) {
 	return e.divergedAt ? 2 : e.rmse < e.bestRmse * 1.005 ? 0 : 1;
 }
@@ -40069,7 +40069,9 @@ var tT = {
 		return `You predicted “${n}”. ${e.correct ? "That was right." : `The run showed “${r}”.`} ${t} Why: ${e.prediction.explanation}`;
 	}
 	line() {
-		return this.total ? `You called ${this.called} of ${this.total} outcomes.` : "";
+		if (!this.total) return "";
+		let e = this.total === 1 ? "outcome" : "outcomes";
+		return `You called ${this.called} of ${this.total} ${e}.`;
 	}
 }, iT = [
 	{
