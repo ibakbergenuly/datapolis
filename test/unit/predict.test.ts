@@ -70,7 +70,7 @@ test('rent descent bands match an independent raw-simulation grid', (t) => {
     }
   }
   assert.ok(counts.filter(Boolean).length >= 2);
-  t.diagnostic(`Rent descent grid (180 runs; converges / settles / diverges): ${counts.join(' / ')}`);
+  t.diagnostic(`Rent descent grid (180 runs; within 0.5% / short without blowing up / passes £1,000,000): ${counts.join(' / ')}`);
 });
 
 test('rent descent quotes the current start and uses the strict convergence boundary', () => {
@@ -78,6 +78,11 @@ test('rent descent quotes the current start and uses the strict convergence boun
     xs: [0, 1], ys: [0, 1],
     lr: 0.158, startA: 1543.48293, startB: -173.48293,
   });
+  assert.deepEqual(prediction.options, [
+    'Reaches the best-fit line (error within 0.5% of it)',
+    'Ends short of the best-fit line without blowing up',
+    'Blows up: the error passes £1,000,000',
+  ]);
   assert.match(prediction.question, /learning rate 0\.158, starting at a = £1,543 and b = −£173 per km/);
   assert.doesNotMatch(prediction.question.split('starting at ')[1], /\d+\.\d{3,}/);
   assert.equal(classifyRentDescent({ divergedAt: 0, rmse: 100.49, bestRmse: 100 }), 0);

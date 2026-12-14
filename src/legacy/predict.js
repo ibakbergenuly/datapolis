@@ -42,9 +42,9 @@ export function rentDescentPrediction({ xs, ys, lr, startA, startB }) {
   const result = simulateRentDescent({ xs, ys, lr, a: startA, b: startB, steps: 200 });
   const answer = classifyRentDescent(result);
   const options = [
-    'Converges to the best-fit line',
-    'Settles, but stays short of the best-fit line',
-    'Diverges during the 200 steps',
+    'Reaches the best-fit line (error within 0.5% of it)',
+    'Ends short of the best-fit line without blowing up',
+    'Blows up: the error passes £1,000,000',
   ];
   const explanation = result.divergedAt
     ? `The error crossed £${RENT_DESCENT_DIVERGENCE_RMSE.toLocaleString('en-GB')} at step ${result.divergedAt}; repeated updates made the fit worse.`
