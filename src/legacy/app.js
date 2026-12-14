@@ -4,6 +4,7 @@ import { DS } from './engine.js';
 import { $, h, F, COL, readTokens, slider, note, stat, choiceBlock, Plot } from './uikit.js';
 import { CASES, DEMOS } from './cases.js';
 import { FINDS } from './finds.js';
+import { Teach } from './teach.js';
 import { newMarket, step, trade, value, stats, SYMS, nameOf } from '../world/market';
 import { World, DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, HOODS } from '../world/index';
 /* ===================== App: progress, HUD, case flow, journal, map ===================== */
@@ -95,6 +96,25 @@ function drawMap(cv, opts = {}) {
 const OV = $('#overlay');
 function openOverlay(node, center = false) { OV.replaceChildren(node); OV.className = center ? 'center' : ''; OV.hidden = false; World.S.paused = true; World.S.keys = {}; }
 function closeOverlay() { OV.hidden = true; OV.replaceChildren(); World.S.paused = false; if (World.S.talking) World.endTalk?.(); $('#scene').focus(); }
+function presentPrediction(prediction) {
+  const current = OV.firstChild;
+  const choices = prediction.options.map((text, i) => h('button', { class: 'opt', type: 'button', id: `teach-answer-${i}` }, h('span', {}, text)));
+  const modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'case-no' }, 'MAKE A CALL'), h('h1', {}, 'Predict this run'), h('p', { class: 'lede' }, prediction.question),
+    h('div', { class: 'opts', role: 'group', 'aria-label': 'Prediction' }, choices),
+    h('p', { class: 'sub' }, 'Commit before you see the result. Wrong calls never cost stars.'));
+  return new Promise((resolve) => {
+    choices.forEach((button, i) => {
+      button.onclick = () => {
+        choices.forEach((choice) => { choice.disabled = true; });
+        OV.replaceChildren(current); OV.className = ''; OV.hidden = false;
+        World.S.paused = true; World.S.keys = {};
+        resolve(i);
+      };
+    });
+    openOverlay(modal, true);
+  });
+}
 
 /* ---- Intro ---- */
 function showIntro() {
@@ -170,7 +190,7 @@ function openCase(id, { daily } = {}) {
   const seed = daily ? dailyCase().seed : (SAVE.seed + hashStr(id) + plays * 7919) >>> 0;
   const st = c.gen(DS.rng(seed)); st.seed = seed;
   endFieldWork();
-  RUN = { c, st, daily: !!daily, idx: -1, process: {}, outcome: {}, traps: {}, rec: null, hints: 0, hintsByStep: {}, ready: false };
+  RUN = { c, st, daily: !!daily, idx: -1, process: {}, outcome: {}, traps: {}, rec: null, hints: 0, hintsByStep: {}, ready: false, teach: new Teach() };
   Analytics.track('case_started', { case: id, daily: !!daily });
   renderCase();
 }
@@ -203,8 +223,12 @@ function renderBrief(main, foot) {
   foot.append(seen ? h('button', { class: 'btn', type: 'button', onclick: () => showConcept(c, { onDone: () => renderCase() }) }, 'Review concept card') : '', h('span', { class: 'grow' }), start);
 }
 function makeCtx(stepEl, onReady) {
+  const run = RUN, idx = RUN.idx;
   return {
     st: RUN.st, rng: (salt) => DS.rng(RUN.st.seed ^ salt),
+    teach: run.teach,
+    ask: (widget, prediction) => run.teach.ask(widget, prediction, presentPrediction),
+    active: () => RUN === run && RUN.idx === idx,
     done: () => { RUN.ready = true; onReady(); },
     process: (k, label, frac, w = 1) => { if (!(k in RUN.process)) RUN.process[k] = { label, frac, w }; },
     outcome: (k, label, frac, w = 1) => { RUN.outcome[k] = { label, frac: DS.clamp(frac, 0, 1), w }; },
@@ -322,6 +346,7 @@ function renderDebrief(main, foot) {
   const stars = h('div', { class: 'bigstars', 'aria-label': `${sc.stars} of 3 stars` }, [0, 1, 2].map((i) => h('span', { class: i < sc.stars ? 'star' : 'off' }, '★')));
   main.append(h('div', { class: 'eyebrow' }, 'Case closed'), h('h2', { class: 'step' }, `${sc.total} / 100`), stars,
     h('div', { class: 'scoreline' }, stat('Process', `${Math.round(50 * sc.P)}/50`), stat('Outcome', `${Math.round(30 * sc.O)}/30`), stat('Recommendation', `${Math.round(20 * sc.R)}/20`), stat('Hints', sc.pen ? '−' + sc.pen : '0')));
+  if (RUN.teach.line()) main.append(h('div', { class: 'note' }, RUN.teach.line()));
   const rows = c.rows(st);
   main.append(h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Your analysis against the hidden ground truth'), h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cmp' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Yours'), h('th', {}, 'Reference')), rows.map((r) => h('tr', {}, h('td', {}, r[0]), h('td', { class: 'n' }, r[1]), h('td', { class: 'n' }, r[2])))))));
   const items = [...Object.values(RUN.process).map((x) => ['Process', x]), ...Object.values(RUN.outcome).map((x) => ['Outcome', x])];

@@ -1,8 +1,18 @@
 // Case content. Unchanged from v1 apart from the import/export lines.
 import { DS } from './engine.js';
 import { h, F, COL, Plot, histogram, slider, note, stat, choiceBlock } from './uikit.js';
+import {
+  CAMERA_BEST_MIN_RECALL,
+  CAMERA_OUTCOME_MIN_RECALL,
+  RENT_DESCENT_CONVERGED_RATIO,
+  RENT_VALIDATE_MAX_RATIO,
+  cameraThresholdPrediction,
+  rentDescentPrediction,
+  rentValidationPrediction,
+} from './predict.js';
 /* ===================== Content: cases as data + their workbench widgets ===================== */
 const CASES = [];
+const teachNote = (teach, result, happened) => result && h('div', { class: `note ${result.correct ? 'ok' : 'warn'}` }, teach.reconcile(result, happened));
 
 /* ---------- 1. The Bank Alert (Chance Market · probabilistic reasoning) ---------- */
 CASES.push({
@@ -362,43 +372,62 @@ CASES.push({
       hints: ['If the error curve shoots upwards, the steps are too big.', 'Each step moves the parameters by learning rate × gradient. For these data, rates above about 0.25 overshoot.', 'Try a learning rate around 0.1 to 0.2. Run again if it has not settled.'],
       render(el, ctx) {
         const s = ctx.st, d = s.clean, xs = d.map((p) => p[0]), ys = d.map((p) => p[1]); const best = DS.ols(xs, ys); const bestR = Math.sqrt(DS.mse(best.a, best.b, xs, ys));
-        let lr = 0.3, a = 0, b = 0, hist = [], anim = null, diverged = false, everDiverged = false, runs = 0, finished = false;
+        let lr = 0.3, a = 0, b = 0, hist = [], anim = null, everDiverged = false, busy = false;
         const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
         const scat = Plot(L, { height: 200, x: [0, 3.1], y: [Math.min(...ys) - 200, Math.max(...ys) + 200], xlabel: 'Distance (km)', ylabel: 'Rent', yfmt: (v) => '£' + (v / 1000).toFixed(1) + 'k' });
         const cost = Plot(Rr, { height: 200, x: [0, 200], y: [50, 1e5], ylog: true, xlabel: 'Step', ylabel: 'RMSE (£, log)', yfmt: (v) => (v >= 1000 ? v / 1000 + 'k' : v) });
-        const sl = slider('Learning rate', { min: -2.5, max: Math.log10(0.5), step: 0.01, value: Math.log10(lr), id: 'lrSlider', fmt: (v) => (10 ** v).toFixed(3), oninput: (v) => (lr = 10 ** v) });
+        const sl = slider('Learning rate', { min: -2.5, max: Math.log10(0.5), step: 0.01, value: Math.log10(lr), id: 'lrSlider', fmt: (v) => (10 ** v).toFixed(3), oninput: (v) => { if (!busy) lr = +(10 ** v).toFixed(3); } });
         const run = h('button', { class: 'btn primary', type: 'button', id: 'gdRun' }, 'Run 200 steps'), reset = h('button', { class: 'btn', type: 'button', id: 'gdReset' }, 'Reset to a = 0, b = 0');
         const fb = h('div'); el.append(h('div', { class: 'controls' }, sl, run, reset), fb);
         const draw = () => { scat.draw((p) => { p.dots(d, COL.c1, 3.5); if (isFinite(a) && isFinite(b)) p.line([0, 3.1], [a, a + b * 3.1], COL.signal, 2.2); }); cost.x = [0, Math.max(200, hist.length)]; cost.draw((p) => { p.line(hist.map((_, i) => i), hist.map((v) => DS.clamp(v, 50, 1e5)), COL.c6, 2); p.line([0, cost.x[1]], [bestR, bestR], COL.go, 1.4, [5, 4]); }); };
-        const step = (n) => { for (let i = 0; i < n; i++) { [a, b] = DS.gdStep(a, b, xs, ys, lr); const r = Math.sqrt(DS.mse(a, b, xs, ys)); hist.push(r); if (!isFinite(r) || r > 1e6) { diverged = true; return false; } } return true; };
-        run.onclick = () => {
-          if (anim) return; runs++; diverged = false; fb.replaceChildren(); let left = 200; run.disabled = true;
+        run.onclick = async () => {
+          if (busy) return;
+          busy = true; run.disabled = true; reset.disabled = true; sl.input.disabled = true; fb.replaceChildren();
+          const startA = a, startB = b;
+          const prediction = rentDescentPrediction({ xs, ys, lr, startA, startB });
+          const result = prediction.result;
+          const call = await ctx.ask('rent-descent', prediction);
+          if (!ctx.active()) return;
+          let i = 0, diverged = false;
           const tick = () => {
-            const ok = step(4); left -= 4; draw();
-            if (!ok || left <= 0) {
-              anim = null; run.disabled = false;
-              if (diverged) { everDiverged = true; ctx.trap('overshoot', 'Learning rate too large: gradient descent diverged.'); fb.replaceChildren(note('bad', `Overshoot. At learning rate ${lr.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`)); a = 0; b = 0; hist = []; }
-              else { const r = hist[hist.length - 1]; if (r < bestR * 1.005) { finished = true; s.fit = best; s.mine.gd = { a, b, lr }; ctx.process('lr', 'Learning rate', everDiverged ? 0.6 : 1, 1); fb.replaceChildren(note('ok', `Converged. Gradient descent: a = ${F.gbp(a)}, b = ${F.gbp(b)} per km. Exact least squares: a = ${F.gbp(best.a)}, b = ${F.gbp(best.b)} per km. Same answer; the formula exists only because this model is so simple.`)); ctx.done(); } else fb.replaceChildren(note('warn', `Still descending (RMSE ${F.gbp(r)}, best possible ${F.gbp(bestR)}). Raise the learning rate a little, or press Run again to continue from here.`)); }
-              return;
+            if (!ctx.active()) { anim = null; busy = false; return; }
+            const end = Math.min(i + 4, result.history.length);
+            for (; i < end; i++) {
+              const point = result.history[i]; a = point.a; b = point.b; hist.push(point.rmse);
+              if (result.divergedAt === i + 1) diverged = true;
             }
-            anim = requestAnimationFrame(tick);
+            draw();
+            if (i < result.history.length) { anim = requestAnimationFrame(tick); return; }
+            anim = null; busy = false; run.disabled = false; reset.disabled = false; sl.input.disabled = false;
+            if (diverged) { everDiverged = true; ctx.trap('overshoot', 'Learning rate too large: gradient descent diverged.'); a = 0; b = 0; hist = []; }
+            const reconciliation = teachNote(ctx.teach, call, diverged ? 'The updates crossed the divergence limit.' : `The final fit has a = ${F.gbp(a)} and b = ${F.gbp(b)} per km.`);
+            if (diverged) fb.replaceChildren(note('bad', `Overshoot. At learning rate ${lr.toFixed(3)} each step jumps past the minimum and lands somewhere worse, so the error explodes. Lower the rate, reset and run again.`), ...(reconciliation ? [reconciliation] : []));
+            else {
+              const r = result.rmse;
+              if (r < bestR * RENT_DESCENT_CONVERGED_RATIO) { s.fit = best; s.mine.gd = { a, b, lr }; ctx.process('lr', 'Learning rate', everDiverged ? 0.6 : 1, 1); fb.replaceChildren(note('ok', `Converged. Gradient descent: a = ${F.gbp(a)}, b = ${F.gbp(b)} per km. Exact least squares: a = ${F.gbp(best.a)}, b = ${F.gbp(best.b)} per km. Same answer; the formula exists only because this model is so simple.`), ...(reconciliation ? [reconciliation] : [])); ctx.done(); }
+              else fb.replaceChildren(note('warn', `Still descending (RMSE ${F.gbp(r)}, best possible ${F.gbp(bestR)}). Raise the learning rate a little, or press Run again to continue from here.`), ...(reconciliation ? [reconciliation] : []));
+            }
           };
-          anim = requestAnimationFrame(tick);
+          if (result.history.length) {
+            anim = requestAnimationFrame(tick);
+          } else {
+            busy = false; run.disabled = false; reset.disabled = false; sl.input.disabled = false;
+          }
         };
-        reset.onclick = () => { if (anim) return; a = 0; b = 0; hist = []; draw(); };
+        reset.onclick = () => { if (busy) return; a = 0; b = 0; hist = []; draw(); };
         draw();
       } },
     { label: 'Validate', type: 'widget', title: 'How complex should the model be?', intro: 'Try polynomial curves. Training points are blue; a separate validation set (hollow orange) was held back. Pick the degree and ridge penalty that predict the validation set best, then lock it.',
       hints: ['Training error always falls as the degree rises. Watch validation error instead.', 'When validation error rises while training error keeps falling, you are overfitting.', 'The simplest model with the lowest validation error wins. Ridge can tame a wiggly curve.'],
       render(el, ctx) {
         const s = ctx.st, d = s.clean, xs = d.map((p) => p[0]), ys = d.map((p) => p[1]), vx = s.val.map((p) => p[0]), vy = s.val.map((p) => p[1]);
-        const lams = [0, 1e-4, 1e-3, 1e-2, 0.1, 1]; let deg = 6, li = 0;
+        const lams = [0, 1e-4, 1e-3, 1e-2, 0.1, 1]; let deg = 6, li = 0, locked = false;
         const sp = h('div', { class: 'split' }); const L = h('div', { class: 'card' }), Rr = h('div', { class: 'card' }); sp.append(L, Rr); el.append(sp);
         const all = ys.concat(vy); const scat = Plot(L, { height: 220, x: [0, 3.1], y: [Math.min(...all) - 250, Math.max(...all) + 250], xlabel: 'Distance (km)', ylabel: 'Rent', yfmt: (v) => '£' + (v / 1000).toFixed(1) + 'k' });
         const err = Plot(Rr, { height: 220, x: [0.5, 10.5], y: [0, 400], xlabel: 'Polynomial degree', ylabel: 'RMSE (£)', xfmt: (v) => (Number.isInteger(v) ? v : '') });
         const read = h('div', { class: 'stats' });
-        const dS = slider('Degree', { min: 1, max: 10, step: 1, value: deg, id: 'degSlider', oninput: (v) => { deg = v; draw(); } });
-        const lS = slider('Ridge λ', { min: 0, max: 5, step: 1, value: 0, id: 'lamSlider', fmt: (v) => (lams[v] === 0 ? 'none' : lams[v]), oninput: (v) => { li = v; draw(); } });
+        const dS = slider('Degree', { min: 1, max: 10, step: 1, value: deg, id: 'degSlider', oninput: (v) => { if (locked) return; deg = v; draw(); } });
+        const lS = slider('Ridge λ', { min: 0, max: 5, step: 1, value: 0, id: 'lamSlider', fmt: (v) => (lams[v] === 0 ? 'none' : lams[v]), oninput: (v) => { if (locked) return; li = v; draw(); } });
         const lock = h('button', { class: 'btn primary', type: 'button', id: 'lockPoly' }, 'Lock this model'); const fb = h('div');
         el.append(h('div', { class: 'controls' }, dS, lS, lock), read, h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c1}` }), 'training RMSE'), h('span', {}, h('i', { style: `background:${COL.c2}` }), 'validation RMSE')), fb);
         const draw = () => {
@@ -409,14 +438,22 @@ CASES.push({
           err.draw((p) => { const ks = tr.map((_, i) => i + 1); p.line(ks, tr, COL.c1, 2); p.dots(ks.map((k, i) => [k, tr[i]]), COL.c1, 3); p.line(ks, va.map((v) => Math.min(v, 800)), COL.c2, 2); p.dots(ks.map((k, i) => [k, Math.min(va[i], 800)]), COL.c2, 3); p.vline(deg, COL.signal, 'yours'); });
           read.replaceChildren(stat('Training RMSE', F.gbp(tr[deg - 1])), stat('Validation RMSE', F.gbp(va[deg - 1])));
         };
-        lock.onclick = () => {
+        lock.onclick = async () => {
+          if (locked) return;
           lock.disabled = true; dS.input.disabled = true; lS.input.disabled = true;
-          const tx = s.test.map((p) => p[0]), ty = s.test.map((p) => p[1]); const mine = DS.rmse(DS.polyRidge(xs, ys, deg, lams[li]).f, tx, ty);
-          let best = Infinity; for (let k = 1; k <= 10; k++) for (const l of lams) best = Math.min(best, DS.rmse(DS.polyRidge(xs, ys, k, l).f, tx, ty));
-          s.mine.poly = { deg, lam: lams[li], test: mine }; s.bestTest = best;
+          locked = true;
+          const selectedDeg = deg, selectedLam = lams[li];
+          const tx = s.test.map((p) => p[0]), ty = s.test.map((p) => p[1]);
+          const prediction = rentValidationPrediction({ xs, ys, vx, vy, tx, ty, degree: selectedDeg, lambda: selectedLam, lambdas: lams });
+          const call = await ctx.ask('rent-validate', prediction);
+          if (!ctx.active()) return;
+          const mine = prediction.testRmse, best = prediction.bestTestRmse;
+          s.mine.poly = { deg: selectedDeg, lam: selectedLam, test: mine }; s.bestTest = best;
           ctx.outcome('poly', 'Model complexity (hidden test set)', DS.clamp((best / mine) ** 2, 0, 1), 1);
-          if (deg >= 7 && lams[li] === 0) ctx.trap('overfit', 'Picked a high-degree polynomial with no regularisation.');
-          fb.replaceChildren(note(mine < best * 1.05 ? 'ok' : 'warn', `On 300 listings the model never saw, your model’s RMSE is ${F.gbp(mine)}; the best choice scores ${F.gbp(best)}. The true relationship here is a straight line, so extra wiggles only fit noise.`));
+          if (selectedDeg >= 7 && selectedLam === 0) ctx.trap('overfit', 'Picked a high-degree polynomial with no regularisation.');
+          const reconciliation = teachNote(ctx.teach, call, `The held-out RMSE was ${F.gbp(mine)}; the best choice scored ${F.gbp(best)}.`);
+          fb.replaceChildren(note(mine < best * RENT_VALIDATE_MAX_RATIO ? 'ok' : 'warn', `On 300 listings the model never saw, your model’s RMSE is ${F.gbp(mine)}; the best choice scores ${F.gbp(best)}. The true relationship here is a straight line, so extra wiggles only fit noise.`),
+            ...(reconciliation ? [reconciliation] : []));
           ctx.done();
         };
         draw();
@@ -480,7 +517,7 @@ CASES.push({
         L.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: `background:${COL.c2}` }), 'offences'), h('span', {}, h('i', { style: `background:${COL.c1}` }), 'innocent events')));
         Rr.append(h('div', { class: 'legend' }, h('span', {}, `ROC curve · AUC ${F.n(R.auc, 3)}`)));
         const cm = h('div', { style: 'overflow-x:auto' }), read = h('div', { class: 'stats' });
-        const sl = slider('Threshold', { min: 0.02, max: 0.98, step: 0.005, value: t, id: 'thrSlider', fmt: (v) => v.toFixed(3), oninput: (v) => { t = v; draw(); } });
+        const sl = slider('Threshold', { min: 0.02, max: 0.98, step: 0.005, value: t, id: 'thrSlider', fmt: (v) => v.toFixed(3), oninput: (v) => { if (locked) return; t = v; draw(); } });
         const lock = h('button', { class: 'btn primary', type: 'button', id: 'lockThr' }, 'Lock & run on test month'); const fb = h('div');
         el.append(h('div', { class: 'controls' }, sl, lock), read, cm, fb);
         const draw = () => {
@@ -490,13 +527,24 @@ CASES.push({
           read.replaceChildren(stat('Recall', F.pct(c.rec)), stat('Precision', F.pct(c.prec)), stat('F1', c.prec + c.rec ? F.n(2 * c.prec * c.rec / (c.prec + c.rec), 2) : '0'), stat('Accuracy', F.pct(c.acc)));
           cm.replaceChildren(h('table', { class: 'cm' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Flagged'), h('th', {}, 'Not flagged')), h('tr', {}, h('th', {}, 'Offence'), h('td', {}, c.tp), h('td', {}, c.fn)), h('tr', {}, h('th', {}, 'Innocent'), h('td', {}, c.fp), h('td', {}, F.int(c.tn)))));
         };
-        lock.onclick = () => {
+        lock.onclick = async () => {
+          if (locked) return;
           locked = true; lock.disabled = true; sl.input.disabled = true;
-          const T = s.test, c = DS.confusion(T.sc, T.lb, t); let bestP = 0; for (let u = 0.01; u < 1; u += 0.005) { const q = DS.confusion(T.sc, T.lb, u); if (q.rec >= 0.8) bestP = Math.max(bestP, q.prec); }
-          s.mine.t = t; s.testRes = c; s.bestP = bestP;
-          ctx.outcome('thr', 'Threshold on the test month', c.rec >= 0.78 ? DS.clamp(c.prec / bestP, 0, 1) : 0.5 * c.rec / 0.8, 1);
-          if (t >= 0.9) ctx.trap('vendor', 'Kept a threshold so high the camera misses most offences.');
-          fb.replaceChildren(note(c.rec >= 0.78 ? 'ok' : 'warn', `Test month at threshold ${t.toFixed(3)}: recall <b>${F.pct(c.rec)}</b>, precision <b>${F.pct(c.prec)}</b> (${c.tp} caught, ${c.fn} missed, ${c.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${F.pct(bestP)}.`));
+          const selectedThreshold = t;
+          const prediction = cameraThresholdPrediction({
+            threshold: selectedThreshold,
+            validationScores: V.sc, validationLabels: V.lb,
+            testScores: s.test.sc, testLabels: s.test.lb,
+          });
+          const call = await ctx.ask('camera-threshold', prediction);
+          if (!ctx.active()) return;
+          const c = prediction.test, bestP = prediction.bestPrecision;
+          s.mine.t = selectedThreshold; s.testRes = c; s.bestP = bestP;
+          ctx.outcome('thr', 'Threshold on the test month', c.rec >= CAMERA_OUTCOME_MIN_RECALL ? DS.clamp(c.prec / bestP, 0, 1) : 0.5 * c.rec / CAMERA_BEST_MIN_RECALL, 1);
+          if (selectedThreshold >= 0.9) ctx.trap('vendor', 'Kept a threshold so high the camera misses most offences.');
+          const reconciliation = teachNote(ctx.teach, call, `It caught ${c.tp} offences, missed ${c.fn}, and flagged ${c.fp} innocent events.`);
+          fb.replaceChildren(note(c.rec >= CAMERA_OUTCOME_MIN_RECALL ? 'ok' : 'warn', `Test month at threshold ${selectedThreshold.toFixed(3)}: recall <b>${F.pct(c.rec)}</b>, precision <b>${F.pct(c.prec)}</b> (${c.tp} caught, ${c.fn} missed, ${c.fp} false alarms). The best any threshold could do with recall ≥ 80% was precision ${F.pct(bestP)}.`),
+            ...(reconciliation ? [reconciliation] : []));
           ctx.done();
         };
         draw();
