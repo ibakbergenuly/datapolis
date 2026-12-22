@@ -154,7 +154,7 @@ export class Race {
       if (this.ghost) { this.ghost.removeFromParent(); (this.ghost.material as THREE.Material).dispose(); this.ghost = null; }
       const src = this.host.ghostSource(b.kind); if (!src) return;
       const m = (src.mat as THREE.MeshStandardMaterial).clone(); m.transparent = true; m.opacity = 0.38; m.depthWrite = false; m.emissive = new THREE.Color(0x6fc3ff); m.emissiveIntensity = 0.35;
-      this.ghost = new THREE.Mesh(src.geo, m); this.ghost.renderOrder = 3; this.host.scene.add(this.ghost); this.ghostKind = b.kind;
+      this.ghost = new THREE.Mesh(src.geo.userData.whole ?? src.geo, m); this.ghost.renderOrder = 3; this.host.scene.add(this.ghost); this.ghostKind = b.kind;
     }
     this.ghost.visible = true;
   }

@@ -186,8 +186,9 @@ export class Renderer {
     this.sun.userData.dir = lightDir;
     // a slightly warm key light against a cooler, weaker sky fill gives shadows depth without crushing them
     this.sun.color.set(0xfff3e2).lerp(new THREE.Color(0xffb27a), Math.max(dusk * 0.7, warm * 0.6)); if (moon) this.sun.color.set(0x9db4ff);
-    this.sun.intensity = moon ? 0.75 * this.night : 0.3 + 2.2 * this.day;
-    this.hemi.intensity = 0.28 + 0.1 * this.day; this.hemi.color.set(moon ? 0x4a5f8a : 0xc4dcff);
+    this.sun.intensity = moon ? 1.5 * this.night : 0.3 + 2.2 * this.day;
+    // at night a blue city glow fills the shadows: streets stay readable away from the lamps
+    this.hemi.intensity = 0.38 * this.day + 1.55 * this.night; this.hemi.color.set(0x7f9bd6).lerp(new THREE.Color(0xc4dcff), this.day); this.hemi.groundColor.set(0x3a3f52).lerp(new THREE.Color(0x6b6250), this.day);
     const fog = new THREE.Color(0x0c1526).lerp(new THREE.Color(0xc4d3de), this.day).lerp(new THREE.Color(0xe3b48c), Math.max(dusk * 0.55, warm * 0.35));
     // a storm (emergency.ts) greys the fog and dims the light; lightning briefly lifts it
     (this.scene.fog as THREE.FogExp2).color.copy(fog).lerp(new THREE.Color(0x5d6670).multiplyScalar(0.3 + 0.7 * this.day), this.storm * 0.7);

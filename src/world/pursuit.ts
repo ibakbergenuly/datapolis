@@ -9,6 +9,7 @@
 //    above the mean is flagged (a z-score, the simplest anomaly detector): a fine and heat. At three heat, traffic
 //    police come after you. They pull you over if they stay close; lose them and the heat cools.
 import * as THREE from 'three';
+import { fitWheels } from './wheels';
 import { RacePath, type Mover } from './rivals';
 import { SPECS, type Kind } from './vehicle';
 import { ROAD_W } from './layout';
@@ -24,7 +25,7 @@ export class RoadDriver {
   private prof: number[] = []; mesh: THREE.Mesh | null; braking = false; lights: THREE.Mesh | null = null;
   constructor(public kind: Kind, scene: THREE.Scene, src: { geo: THREE.BufferGeometry; mat: THREE.Material } | null, private pace = 1, private grip = 1, flasher = false) {
     const sp = SPECS[kind]; this.vmax = sp.vmax * pace; this.acc = sp.acc; this.w = sp.w; this.l = sp.l;
-    this.mesh = src ? new THREE.Mesh(src.geo, src.mat) : null; if (this.mesh) { this.mesh.castShadow = true; scene.add(this.mesh); }
+    this.mesh = src ? new THREE.Mesh(src.geo, src.mat) : null; if (this.mesh) { this.mesh.castShadow = true; scene.add(this.mesh); fitWheels(this.mesh, kind); }
     if (flasher) { this.lights = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0x2b6cff })); scene.add(this.lights); }
   }
   /** Drive this route from where the car is now (pts[0] should be at or near the car). */
