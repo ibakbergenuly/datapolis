@@ -1,3 +1,13 @@
+# Datapolis v0.30: city polish 1 (trees, night, wheels, handling)
+
+22 Dec 2026. No new missions: the things you look at and touch all the time are better.
+
+- **Trees** (`src/world/trees.ts`): leafy crowns on branching trunks in three shapes, replacing the smooth blobs. They sway in the wind (more in a storm), and leaves between the camera and the player dissolve, so a tree no longer hides the action.
+- **Night** (`src/world/nightlights.ts`): brighter moonlight and a blue fill, real light from the street lamps nearest the player, a real headlight on the car you drive, and head and tail lights on the traffic. Low quality keeps the painted light pools only.
+- **Wheels** (`src/world/wheels.ts`): the moulded wheels are cut out of all 15 vehicle models as they load, and real ones roll and steer in their place, including on rivals, police and mission cars.
+- **Handling** (`src/world/vehicle.ts`): cars have sideways motion and tyre grip, so they run wide when pushed too hard, slide in a drift (up to about 36 degrees, held on the throttle) and straighten out again. The body moves on springs under braking, cornering, crashes and landings. Top speeds and acceleration are unchanged.
+- **Tyre marks** (`src/world/skids.ts`): slides and handbrake stops leave rubber on the road.
+
 # Datapolis v0.29: predictions before results
 
 14 Dec 2026. Rent by the River and The 99% Camera now ask you to predict the result of a real run before showing it. Gradient descent is simulated from the current line and then replayed step by step; locking a rent model tests the same held-out listings after your call; the camera reveals the same test month it asked about. Wrong calls never cost stars, and the case debrief counts the outcomes you called correctly.

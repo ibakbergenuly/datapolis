@@ -1,6 +1,9 @@
 // World: the engine layer behind the interface the mission/UI layer already uses
 // (init, teleport, applyConsequence, setQuality, citizens, visited, listeners, S, player, nearCase).
 // New, optional members (focusTalk, celebrate, cards, audio, …) are used by the restyled HUD.
+import { treeUniforms } from './trees';
+import { NightLights } from './nightlights';
+import { Skids } from './skids';
 import * as THREE from 'three';
 import { DS } from '../legacy/engine.js';
 import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, RIVER_Z, SIDEWALK, CITIZEN_SPOTS, HOODS, hoodAt, type Hood } from './layout';
@@ -190,6 +193,8 @@ function buildCars(r: any) {
   });
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
+  fleet.lit = (slot) => slot < kinds.length || garage.driving?.slot === slot;
+  garage.beamPool = S.quality === 'low'; skids = new Skids(R.scene); nightLights = new NightLights(R.scene, city.lampHeads, S.quality === 'high' ? 5 : 3); nightLights.enable(S.quality !== 'low');
   sparks = new Particles(R.scene, 600, true); smoke = new Particles(R.scene, 360, false);
   weather = new Weather(R.scene); weather.onFlash = () => { if (!S.reduceMotion) R.flash = 0.7; }; weather.onThunder = (d) => audio.thunder(d);
   flood = new Flood(R.scene, 150, 236, -134, -98);
@@ -230,6 +235,7 @@ function buildCars(r: any) {
 function roadGraph(): RoadGraph {
   return (graph ??= new RoadGraph(ROADS_H, ROADS_V, ([ax, az], [bx, bz]) => { const len = Math.hypot(bx - ax, bz - az), dir = new THREE.Vector3((bx - ax) / len, 0, (bz - az) / len); return phys.sphereCast(new THREE.Vector3(ax, 0.9, az), dir, len, undefined as any) < len - 0.5; }));
 }
+let skids: Skids | null = null, nightLights: NightLights | null = null;
 const C_SPARK = new THREE.Color(1, 0.62, 0.18), C_SMOKE = new THREE.Color(0.82, 0.83, 0.86), C_FLAME = new THREE.Color(0.35, 0.55, 1), C_FLAME2 = new THREE.Color(1, 0.55, 0.2);
 /** Particles and camera for the driving thrills: sparks on a crash, smoke from a drift, flame from nitro; screen
  *  shake on impacts and landings; the field of view widens with speed and more with nitro. */
@@ -244,6 +250,11 @@ function thrillFx(dt: number, hit: number) {
     }
     if (c.drifting && Math.abs(c.v) > 6) for (const side of [-1, 1]) { const x = p.x - fx * (c.hz - 0.7) + rx * side * (c.hx - 0.25), z = p.z - fz * (c.hz - 0.7) + rz * side * (c.hx - 0.25); smoke.emit(x, 0.25, z, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, 1.3 + Math.random() * 0.5, 0.7, C_SMOKE, 0.38, 3.2); }
     if (c.boosting) for (let i = 0; i < 4; i++) { const x = p.x - fx * (c.hz + 0.1), z = p.z - fz * (c.hz + 0.1); sparks.emit(x + rx * (Math.random() - 0.5) * 0.5, 0.45, z + rz * (Math.random() - 0.5) * 0.5, -fx * (6 + Math.random() * 4), (Math.random() - 0.3), -fz * (6 + Math.random() * 4), 0.12 + Math.random() * 0.1, 0.42, i % 2 ? C_FLAME : C_FLAME2, 0.9, -0.6); }
+  }
+  if (skids) {
+    if (!c) skids.lay([[0, 0], [0, 0]], 1, 0, 0);
+    else { const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), back = c.hz * 0.58, half = c.hx - 0.2, locked = !!S.keys.Space && Math.abs(c.v) > 4, on = c.air > 0.02 ? 0 : c.drifting || Math.abs(c.side) > 1.6 ? 1 : locked ? 0.7 : 0;
+      skids.lay([-1, 1].map((sd) => [c.pos.x - fx * back - fz * sd * half, c.pos.z - fz * back + fx * sd * half] as [number, number]), -fz, fx, on); }
   }
   if (hit > 3) rig.addTrauma(Math.min(0.9, hit / 16));
   rig.fovExtra = c && !S.reduceMotion ? Math.min(1.3, Math.abs(c.v) / c.spec.vmax) * 6 + (c.boosting ? 10 : 0) : 0;
@@ -620,7 +631,9 @@ function loop(now: number) {
     if (clockT - lastLook > 1.6 && Math.abs(c.v) > 0.6) { let d = c.viewYaw + Math.PI - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * (1.2 + Math.abs(c.v) * 0.12)); S.pitch += (0.26 - S.pitch) * Math.min(1, dt * 1.5); }
   }
   const night = R.updateSky(dt, S.reduceMotion);
-  city.lampsNight(blackout ? 0 : night);
+  city.lampsNight(blackout ? 0 : night); fleet.night(night);
+  nightLights?.update(dt, viewFeet, blackout ? 0 : night, night, garage.driving);
+  treeUniforms.uTime.value = S.reduceMotion ? 0 : clockT; treeUniforms.uWind.value = 1 + 2.2 * (weather?.level ?? 0);
   if (weather) {
     weather.update(dt, R.camera.position); R.storm = weather.level; R.flash = Math.max(0, R.flash - dt * 5); audio.rain(weather.level);
     if (!surf?.active) (R.scene.fog as THREE.FogExp2).density = 0.0062 + 0.009 * weather.level;
@@ -629,6 +642,7 @@ function loop(now: number) {
   field?.update(dt, player.root.position, !!garage.driving);
   updateCitizens(dt); updateCrowd(dt); updateContact(night); updateCars(dt); updateFx(dt, night);
   rig.yaw = S.yaw; rig.pitch = S.pitch; rig.update(dt, garage.driving ? tmpV.copy(viewFeet).setY(viewFeet.y + Math.max(0, garage.driving.spec.h - 1.5) * 0.6) : viewFeet);
+  treeUniforms.uFocus.value = S.talking ? 0 : R.camera.position.distanceTo(viewFeet);
   R.followShadow(viewFeet);
   for (const d of DISTRICTS) if (!visited.has(d.id) && Math.abs(viewFeet.x - d.x) < d.rx && Math.abs(viewFeet.z - d.z) < d.rz) { visited.add(d.id); listeners.visit.forEach((f) => f(d)); }
   { const hd = indoors ? null : hoodAt(viewFeet.x, viewFeet.z) ?? null; if (hd !== curHood) { curHood = hd; listeners.area.forEach((f) => f(hd)); } }
@@ -732,7 +746,7 @@ function celebrate(caseId: string): Promise<void> {
 }
 
 /* ---------------- interface ---------------- */
-function setQuality(q: Quality) { S.quality = q; R.setQuality(q); }
+function setQuality(q: Quality) { nightLights?.enable(q !== 'low'); if (garage) garage.beamPool = q === 'low'; S.quality = q; R.setQuality(q); }
 function teleport(d: any) {
   if (garage.driving) exitCar(true);
   if (indoors) { indoors = false; rig.dist = outdoorDist; }

@@ -3,6 +3,7 @@
 // and the player, and is drawn as a vehicle with a name tag. They are not physics bodies; the player bumps them as
 // obstacles, like traffic.
 import * as THREE from 'three';
+import { fitWheels } from './wheels';
 import { SPECS, type Kind } from './vehicle';
 
 export type Mover = { x: number; z: number; fx: number; fz: number; w: number; l: number; v?: number };
@@ -76,7 +77,7 @@ export class Rival {
     const p = path.lim.map((v) => Math.min(this.vmax, v * spec.grip)), DEC = 8.5;
     for (let i = p.length - 2; i >= 0; i--) p[i] = Math.min(p[i], Math.sqrt(p[i + 1] ** 2 + 2 * DEC));
     this.prof = p;
-    this.mesh = src ? new THREE.Mesh(src.geo, src.mat) : null; if (this.mesh) { this.mesh.castShadow = true; this.mesh.visible = false; scene.add(this.mesh); }
+    this.mesh = src ? new THREE.Mesh(src.geo, src.mat) : null; if (this.mesh) { this.mesh.castShadow = true; this.mesh.visible = false; scene.add(this.mesh); fitWheels(this.mesh, spec.kind); }
     this.tag = nameTag(spec.name, spec.color); this.tag.visible = false; scene.add(this.tag);
   }
   reset(s: number, off: number) { this.s = s; this.v = 0; this.off = this.offTarget = off; this.finished = -1; this.pose(); this.show(true); }

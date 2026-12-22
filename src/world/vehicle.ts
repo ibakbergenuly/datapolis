@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Physics } from './physics';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
+import { cutWheels, wellGeometry, wellMaterial, wheelMaterial, wheelMatrix, sharedWheel, rimColor, Roll, type Wheel } from './wheels';
 
 export type Kind = 'sedan' | 'sports' | 'suv' | 'taxi' | 'police' | 'pickup' | 'ambulance' | 'schoolbus' | 'bus' | 'firetruck' | 'minivan' | 'wagon' | 'coupe' | 'decker' | 'semi';
 type Spec = { w: number; h: number; l: number; vmax: number; acc: number; color: number; name: string; siren?: boolean; heavy?: boolean };
@@ -89,7 +91,9 @@ export async function loadVehicles(base: string): Promise<VehicleLib> {
     g.setIndex(m.geometry.index); g.applyMatrix4(m.matrixWorld); g.computeBoundingSphere();
     // the models' metal maps make most of the paintwork full metal, which mirrors the pale sky: tone it down to paint
     const mat = m.material as THREE.MeshStandardMaterial; mat.metalness = 0.45; mat.color.setScalar(0.85);
-    out[k] = { geo: g, mat };
+    const { body, wheels } = cutWheels(k, g, SPECS[k].w / 2, !!SPECS[k].heavy);
+    body.userData = { whole: g, wheels, well: wellGeometry(wheels) }; // `whole`: the model as it came, for the race ghost
+    out[k] = { geo: body, mat };
   }
   return out;
 }
@@ -124,32 +128,65 @@ export class Fleet {
   private slots: { mesh: THREE.InstancedMesh; i: number }[] = [];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private p = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   meshes: THREE.InstancedMesh[] = [];
+  private wells = new Map<THREE.InstancedMesh, THREE.InstancedMesh>(); private rolls: (Roll | null)[] = []; private wheelSets: Wheel[][] = []; private steers: (number | undefined)[] = [];
+  private base: Float32Array; private wheels: THREE.InstancedMesh; private rims: THREE.Color[] = []; private wm = new THREE.Matrix4(); private bm = new THREE.Matrix4();
+  /** Head and tail lights with their glow on the road, drawn for every vehicle in one call at night. */
+  private lights: THREE.InstancedMesh; private dims: [number, number][] = []; private lightsOn = 0;
   private mats: Float32Array; private xz: Float32Array; private sph = new THREE.Sphere(new THREE.Vector3(), 9);
   constructor(scene: THREE.Scene, lib: VehicleLib, kinds: Kind[]) {
     this.mats = new Float32Array(kinds.length * 16); this.xz = new Float32Array(kinds.length * 2).fill(1e6);
+    this.base = new Float32Array(kinds.length * 16); this.dims = kinds.map((k) => [SPECS[k].w, SPECS[k].l]); this.rims = kinds.map((k) => new THREE.Color(rimColor(k)));
+    this.wheelSets = kinds.map((k) => (lib[k].geo.userData.wheels as Wheel[]) ?? []); this.rolls = this.wheelSets.map((w) => (w.length ? new Roll() : null));
+    const count = Math.max(1, this.wheelSets.reduce((a, w) => a + w.length, 0));
+    this.wheels = new THREE.InstancedMesh(sharedWheel(), wheelMaterial, count); this.wheels.setColorAt(0, this.rims[0]); this.wheels.receiveShadow = true; this.wheels.frustumCulled = false; this.wheels.name = 'wheels'; this.wheels.count = 0;
+    this.lights = new THREE.InstancedMesh(lightGeometry(), new THREE.MeshBasicMaterial({ map: TX.radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), kinds.length); this.lights.frustumCulled = false; this.lights.visible = false; this.lights.renderOrder = 2; this.lights.name = 'carlights';
+    scene.add(this.wheels, this.lights);
     for (const k of KINDS) {
       const n = kinds.filter((x) => x === k).length; if (!n) continue;
       const mesh = new THREE.InstancedMesh(lib[k].geo, lib[k].mat, n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'vehicle|' + k;
       scene.add(mesh); this.meshes.push(mesh);
+      if (lib[k].geo.userData.well) { const well = new THREE.InstancedMesh(lib[k].geo.userData.well, wellMaterial, n); well.frustumCulled = false; scene.add(well); this.wells.set(mesh, well); }
       let i = 0; kinds.forEach((x, s) => { if (x === k) this.slots[s] = { mesh, i: i++ }; });
     }
   }
-  set(slot: number, x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0) {
-    this.e.set(pitch, yaw, roll);
+  /** Night level, 0 to 1: how bright the head and tail lights are. */
+  night(n: number) { this.lightsOn = n; this.lights.visible = n > 0.03; (this.lights.material as THREE.MeshBasicMaterial).opacity = n * 0.8; }
+  /** Pose a vehicle. pitch tilts all of it (ramps); `body` is what the suspension does to the body above its wheels. */
+  set(slot: number, x: number, y: number, z: number, yaw: number, pitch = 0, body?: { pitch: number; roll: number; heave: number }, steer?: number) {
+    this.e.set(pitch, yaw, 0); this.bm.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.one).toArray(this.base, slot * 16);
+    this.steers[slot] = steer; const ro = this.rolls[slot]; if (ro) ro.update(x, z, yaw, this.wheelSets[slot][0].r, steer);
+    this.e.set(pitch + (body?.pitch ?? 0), yaw, body?.roll ?? 0); y += body?.heave ?? 0;
     this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.one).toArray(this.mats, slot * 16); this.xz[slot * 2] = x; this.xz[slot * 2 + 1] = z;
   }
   /** Draw only vehicles within `dist` of the camera whose body or shadow is in view, packed at the front of each mesh.
    *  `shadow` is the ground offset of a shadow per metre of height (zero without shadows). */
   cull(frustum: THREE.Frustum, cam: THREE.Vector3, dist: number, shadow: THREE.Vector3) {
     const H = 3.5, reach = shadow.length() * H;
-    const n = new Map<THREE.InstancedMesh, number>(this.meshes.map((m) => [m, 0]));
+    const n = new Map<THREE.InstancedMesh, number>(this.meshes.map((m) => [m, 0])); let nw = 0, nl = 0;
     this.slots.forEach((s, slot) => {
       const x = this.xz[slot * 2], z = this.xz[slot * 2 + 1]; if (Math.hypot(x - cam.x, z - cam.z) > dist) return;
       this.sph.center.set(x, 1.5, z).addScaledVector(shadow, H / 2); this.sph.radius = 9 + reach / 2; if (!frustum.intersectsSphere(this.sph)) return;
+      const ws = this.wheelSets[slot], ro = this.rolls[slot];
+      if (ro && Math.hypot(x - cam.x, z - cam.z) < 130) { this.bm.fromArray(this.base, slot * 16); for (const w of ws) { this.wheels.setMatrixAt(nw, wheelMatrix(w, ro.spin, ro.steer, this.wm).premultiply(this.bm)); this.wheels.setColorAt(nw++, this.rims[slot]); } }
+      if (this.lightsOn > 0.03 && this.lit(slot)) { const [w, l] = this.dims[slot]; this.lights.setMatrixAt(nl++, this.bm.fromArray(this.base, slot * 16).multiply(this.wm.makeScale(w, 1, l))); }
       const j = n.get(s.mesh)!; n.set(s.mesh, j + 1); (s.mesh.instanceMatrix.array as Float32Array).set(this.mats.subarray(slot * 16, slot * 16 + 16), j * 16);
     });
-    for (const [m, c] of n) { m.count = c; m.instanceMatrix.needsUpdate = true; }
+    for (const [m, c] of n) { m.count = c; m.instanceMatrix.needsUpdate = true; const w = this.wells.get(m); if (w) { (w.instanceMatrix.array as Float32Array).set((m.instanceMatrix.array as Float32Array).subarray(0, c * 16)); w.count = c; w.instanceMatrix.needsUpdate = true; } }
+    this.wheels.count = nw; this.wheels.instanceMatrix.needsUpdate = true; if (this.wheels.instanceColor) this.wheels.instanceColor.needsUpdate = true;
+    this.lights.count = nl; this.lights.instanceMatrix.needsUpdate = true;
   }
+  /** Which vehicles have their lights on: the traffic and whatever the player drives, not the parked ones. */
+  lit: (slot: number) => boolean = () => true;
+}
+
+/** Lights of a unit vehicle (width 1, length 1): two headlamps, two tail lamps, and their light on the road. */
+function lightGeometry() {
+  const quad = (g: THREE.BufferGeometry, r: number, gr: number, b: number) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([r, gr, b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const at = (w: number, h: number, back: boolean, x: number, y: number) => { const g = new THREE.PlaneGeometry(w, h); if (back) g.rotateY(Math.PI); return g.translate(x, y, back ? -0.508 : 0.508); };
+  return mergeGeometries([
+    ...[-0.33, 0.33].map((x) => quad(at(0.4, 0.62, false, x, 0.68), 2.6, 2.4, 1.9)), ...[-0.34, 0.34].map((x) => quad(at(0.34, 0.42, true, x, 0.76), 2.2, 0.1, 0.06)),
+    quad(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2).translate(0, 0.07, 1.75), 0.32, 0.29, 0.22), quad(new THREE.PlaneGeometry(1.7, 0.7).rotateX(-Math.PI / 2).translate(0, 0.07, -0.68), 0.14, 0.006, 0.004),
+  ])!;
 }
 
 const SKIN = 0.02;
@@ -168,6 +205,10 @@ export class Car {
   /** Stunt jumps: height above the road, vertical speed, and the launch point while in the air. */
   air = 0; vy = 0; flying = false; rampPitch = 0;
   /** Driving thrills (v0.26): drifting (the body swings out by slip radians), boosting, and the last yaw rate. */
+  /** Sideways speed (m/s, to the driver's right): the tyres pull it back to zero, slowly in a drift. */
+  side = 0;
+  /** The body on its springs: angle and height, and their rates. */
+  sus = { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0 };
   drifting = false; slip = 0; boosting = false; yawRate = 0; driftHold = 0; launch: { x: number; z: number; t: number; v: number; angle: number; ramp: number; h: number } | null = null;
   pos = new THREE.Vector3(); prevPos = new THREE.Vector3(); view = new THREE.Vector3(); viewYaw = 0;
   constructor(public kind: Kind, public slot: number, phys: Physics, x: number, z: number, yaw: number) {
@@ -201,6 +242,8 @@ export class Garage {
   hit = 0;
   /** Road grip in (0, 1]: rain and flood water make braking weaker and steering slower to bite (emergency.ts). */
   grip = 1;
+  /** Draw a painted pool of light ahead of the car: only where there is no real headlight (low quality). */
+  beamPool = true;
   ramps: Ramp[] = []; onLand: ((l: Landing) => void) | null = null; onLaunch: (() => void) | null = null;
   constructor(scene: THREE.Scene, private phys: Physics, private fleet: Fleet, firstSlot: number) {
     CAR_SPOTS.forEach((s, i) => { const c = new Car(s.kind, firstSlot + i, phys, s.x, s.z, s.yaw); this.cars.push(c); this.place(c); });
@@ -209,14 +252,14 @@ export class Garage {
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(9, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: TX.radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.pool.visible = this.flash.visible = false; this.pool.renderOrder = this.flash.renderOrder = 2; scene.add(this.pool, this.flash);
   }
-  enter(c: Car) { this.driving = c; c.v = 0; c.prevPos.copy(c.pos); c.view.copy(c.pos); c.prevYaw = c.viewYaw = c.yaw; }
-  leave() { const c = this.driving; if (!c) return; c.v = 0; c.pitch = c.roll = 0; c.siren = false; c.view.copy(c.pos); c.viewYaw = c.yaw; this.place(c); this.driving = null; this.flash.visible = this.pool.visible = false; }
+  enter(c: Car) { this.driving = c; c.v = c.side = c.yawRate = 0; c.prevPos.copy(c.pos); c.view.copy(c.pos); c.prevYaw = c.viewYaw = c.yaw; }
+  leave() { const c = this.driving; if (!c) return; c.v = c.side = c.yawRate = 0; c.pitch = c.roll = 0; Object.assign(c.sus, { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0 }); c.siren = false; c.view.copy(c.pos); c.viewYaw = c.yaw; this.place(c); this.driving = null; this.flash.visible = this.pool.visible = false; }
   /** Move the driven vehicle to a spot, stopped (the race grid). */
   teleport(x: number, z: number, yaw: number) {
     const c = this.driving; if (!c) return;
     c.body.setTranslation({ x, y: c.feet, z }, true); c.body.setNextKinematicTranslation({ x, y: c.feet, z });
     const q = this.q.setFromAxisAngle(this.up, yaw); c.body.setRotation(q, true); c.body.setNextKinematicRotation(q);
-    c.v = 0; c.steer = 0; c.pitch = c.roll = 0; c.yaw = c.prevYaw = c.viewYaw = yaw; c.pos.set(x, 0, z); c.prevPos.copy(c.pos); c.view.copy(c.pos); this.place(c);
+    c.v = c.side = c.yawRate = 0; c.steer = 0; c.pitch = c.roll = 0; c.yaw = c.prevYaw = c.viewYaw = yaw; c.pos.set(x, 0, z); c.prevPos.copy(c.pos); c.view.copy(c.pos); this.place(c);
   }
   /** Nearest vehicle the player can get into from feet position p, or null. */
   near(p: THREE.Vector3, max = 1.5): Car | null {
@@ -248,7 +291,9 @@ export class Garage {
     else v -= Math.sign(v) * Math.min(Math.abs(v), (ROLL + DRAG * v * v) * dt);
     // drifting: handbrake while steering at speed kicks the tail out; it bleeds speed gently, not a full stop
     const driftIn = inp.handbrake && Math.abs(inp.steer) > 0.3 && v > 8 * this.grip && !s.heavy;
-    c.driftHold = driftIn ? 0.45 : Math.max(0, c.driftHold - dt); c.drifting = c.driftHold > 0 && v > 6 && Math.abs(inp.steer) > 0.15;
+    c.driftHold = driftIn ? 0.45 : Math.max(0, c.driftHold - dt); c.drifting = c.driftHold > 0 && v > 6 && (Math.abs(inp.steer) > 0.15 || Math.abs(c.side) > 1.5);
+    // once it is sliding, the throttle keeps it sliding: let go of the handbrake and hold the drift on power
+    if (c.drifting && !driftIn && t > 0.3 && Math.abs(c.side) > 2) c.driftHold = Math.max(c.driftHold, 0.12);
     if (inp.handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (driftIn ? 3.5 : 12) * dt);
     if (c.flying) v = v0; // no grip in the air: the car keeps its speed until it lands
     // steering: quick at low speed, gentler at high speed
@@ -257,43 +302,61 @@ export class Garage {
     let yawRate = -v * Math.tan(c.steer) / c.wheelbase;
     if (inp.handbrake && Math.abs(v) > 5 && !s.heavy) yawRate *= 1.45;
     if (c.drifting) yawRate *= 1.25;
-    c.yawRate = yawRate;
+    // the front tyres can only turn it so hard: past that it runs wide (understeer), sooner in the wet and in a bus
+    const G = 9.81, hold = (s.heavy ? 0.95 : 1.9) * G * this.grip * (c.drifting ? 1.5 : 1), most = hold / Math.max(3, Math.abs(v));
+    yawRate = THREE.MathUtils.clamp(yawRate, -most, most);
+    // and its weight takes a moment to follow the wheel
+    yawRate = c.yawRate = c.flying ? 0 : c.yawRate + (yawRate - c.yawRate) * Math.min(1, dt * (s.heavy ? 5 : 11));
     // the visible body angle in a drift: tail out, into the turn (motion still follows the travel direction)
-    c.slip += ((c.drifting ? THREE.MathUtils.clamp(yawRate * 0.42, -0.6, 0.6) : 0) - c.slip) * Math.min(1, dt * (c.drifting ? 5 : 3));
     const yaw = c.yaw + yawRate * dt;
+    // turning the body does not turn its motion: the old velocity, seen from the new heading, has a sideways part,
+    // which the tyres scrub off. Grip is strong when rolling and weak in a drift, so the car really slides.
+    { const dy = yaw - c.yaw, cs = Math.cos(dy), sn = Math.sin(dy), v1 = v * cs - c.side * sn, s1 = v * sn + c.side * cs; v = v1;
+      const rate = (c.drifting ? 1.9 : inp.handbrake && !s.heavy ? 4 : 13) * (0.4 + 0.6 * this.grip), pull = Math.min(Math.abs(s1) * (1 - Math.exp(-rate * dt)), (c.drifting ? 1.1 : 3.2) * G * this.grip * dt);
+      c.side = c.flying ? s1 : s1 - Math.sign(s1) * pull; if (c.drifting) c.side = THREE.MathUtils.clamp(c.side, -0.72 * Math.abs(v), 0.72 * Math.abs(v)); // about 36°: past that it would spin
+      if (!c.flying && !c.drifting) v += Math.sign(v) * pull * Math.min(0.5, Math.abs(s1) / Math.max(4, Math.abs(v))); }
+    c.slip = 0; // the heading is the body's own now, so there is no extra angle to draw
     // traffic and people (not in the physics world): segment-vs-circle along the body
     const fx = Math.sin(yaw), fz = Math.cos(yaw), dir = Math.sign(v) || 1;
-    const nx = c.pos.x + fx * v * dt, nz = c.pos.z + fz * v * dt;
+    const vx = fx * v - fz * c.side, vz = fz * v + fx * c.side; // forward and the driver's right
+    const nx = c.pos.x + vx * dt, nz = c.pos.z + vz * dt;
     for (const o of c.air > 1.2 ? [] : obstacles) {
       const dx = o.x - nx, dz = o.z - nz, a = dx * fx + dz * fz;
       if (o.soft) {
         // a person in the vehicle's path, just past the bumper: stop (people beside the vehicle do not hold it up)
-        if (a * dir > c.hz - 0.6 && a * dir < c.hz + 0.9 && Math.abs(dx * fz - dz * fx) < c.hx + o.r) { v = 0; break; }
+        if (a * dir > c.hz - 0.6 && a * dir < c.hz + 0.9 && Math.abs(dx * fz - dz * fx) < c.hx + o.r) { v = 0; c.side = 0; break; }
         continue;
       }
       const along = THREE.MathUtils.clamp(a, -c.hz + c.hx, c.hz - c.hx), d = Math.hypot(dx - fx * along, dz - fz * along);
-      if (d < o.r + c.hx + 0.1 && a * dir > 0) { if (Math.abs(v) > 3) this.hit = Math.max(this.hit, Math.abs(v)); v = -v * 0.2; break; }
+      if (d < o.r + c.hx + 0.1 && a * dir > 0) { if (Math.abs(v) > 3) this.hit = Math.max(this.hit, Math.abs(v)); v = -v * 0.2; c.side *= 0.3; c.sus.vp += dir * 1.6; break; }
     }
     // physics move: the city is flat, so the vehicle moves in the plane against everything but the ground
-    const mv3 = { x: fx * v * dt, y: 0, z: fz * v * dt }, ground = this.phys.ground;
+    const slide = v === 0 ? 0 : c.side, mv3 = { x: (fx * v - fz * slide) * dt, y: 0, z: (fz * v + fx * slide) * dt }, ground = this.phys.ground;
     c.body.setNextKinematicRotation(this.q.setFromAxisAngle(this.up, yaw));
     c.ctrl.computeColliderMovement(c.collider, mv3, undefined, undefined, (col) => col !== ground && col.handle !== ground.handle);
     const mv = c.ctrl.computedMovement(), p = c.body.translation();
     let px = p.x + mv.x, pz = p.z + mv.z; const py = p.y;
     // a wall: lose speed in proportion to how square the hit was
     const wantH = Math.hypot(mv3.x, mv3.z), gotH = Math.hypot(mv.x, mv.z);
-    if (wantH > 1e-4 && gotH < wantH * 0.85) { const keep = gotH / wantH; if (Math.abs(v) > 3 && keep < 0.6) this.hit = Math.max(this.hit, Math.abs(v) * (1 - keep)); v *= 0.3 + 0.7 * keep; }
+    if (wantH > 1e-4 && gotH < wantH * 0.85) { const keep = gotH / wantH; if (Math.abs(v) > 3 && keep < 0.6) this.hit = Math.max(this.hit, Math.abs(v) * (1 - keep)); v *= 0.3 + 0.7 * keep; c.side *= 0.5; c.sus.vp += dir * (1 - keep) * Math.min(1.8, Math.abs(v0) * 0.14); }
     if (px < BOUNDS.x0 || px > BOUNDS.x1 || pz < BOUNDS.z0 || pz > BOUNDS.z1) { px = THREE.MathUtils.clamp(px, BOUNDS.x0, BOUNDS.x1); pz = THREE.MathUtils.clamp(pz, BOUNDS.z0, BOUNDS.z1); if (Math.abs(v) > 3) this.hit = Math.abs(v); v *= -0.2; }
     c.body.setNextKinematicTranslation({ x: px, y: py, z: pz });
     this.phys.world.step();
     c.v = v; c.yaw = yaw;
+    const wasFlying = c.flying, vyIn = Math.abs(c.vy);
     this.stunt(c, px, pz, dt);
     c.pos.set(px, py - c.feet + c.air, pz);
     // body motion: nose dips under braking, lifts under power, leans out of corners (less for heavy vehicles)
-    const acc = (v - v0) / dt, k = s.heavy ? 0.5 : 1;
-    const wantPitch = c.flying ? THREE.MathUtils.clamp(-Math.atan2(c.vy, Math.max(4, Math.abs(v))) * 0.7, -0.35, 0.35) : c.air > 0 ? c.rampPitch : THREE.MathUtils.clamp(-acc * 0.004 * k, -0.05, 0.05);
-    c.pitch += (wantPitch - c.pitch) * Math.min(1, dt * (c.air > 0 ? 12 : 6));
-    c.roll += (THREE.MathUtils.clamp(yawRate * v * 0.006 * k, -0.07, 0.07) - c.roll) * Math.min(1, dt * 5);
+    const acc = (v - v0) / dt, k = s.heavy ? 0.55 : 1, landed = wasFlying && !c.flying;
+    // the whole car follows a ramp or its flight; everything else happens on the springs
+    const wantPitch = c.flying ? THREE.MathUtils.clamp(-Math.atan2(c.vy, Math.max(4, Math.abs(v))) * 0.7, -0.35, 0.35) : c.air > 0 ? c.rampPitch : 0;
+    c.pitch += (wantPitch - c.pitch) * Math.min(1, dt * (c.air > 0 ? 12 : 9));
+    // springs and dampers, a little under-damped so the body settles after braking, a flick or a landing
+    const S = c.sus, K = s.heavy ? 45 : 95, D = s.heavy ? 7 : 9.5, spring = (x: number, vel: number, want: number) => vel + ((want - x) * K - vel * D) * dt;
+    if (landed) { S.vh -= Math.min(1.5, vyIn * 0.22); S.vp += 0.5; }
+    S.vp = spring(S.pitch, S.vp, c.flying ? 0 : THREE.MathUtils.clamp(-acc * 0.0055 * k, -0.075, 0.075)); S.pitch = THREE.MathUtils.clamp(S.pitch + S.vp * dt, -0.12, 0.12);
+    S.vr = spring(S.roll, S.vr, c.flying ? 0 : THREE.MathUtils.clamp((yawRate * v - (c.drifting ? c.side * 0.8 : 0)) * 0.0062 * k, -0.095, 0.095)); S.roll = THREE.MathUtils.clamp(S.roll + S.vr * dt, -0.13, 0.13);
+    S.vh = spring(S.heave, S.vh, c.flying ? 0.05 : 0); S.heave = THREE.MathUtils.clamp(S.heave + S.vh * dt, -0.12, 0.07);
   }
   /** Ramps and flight: drive up a ramp's slope; off its lip at speed you fly as a projectile (no air control) and
    *  land. The landing reports the distance flown against the textbook range from a height h:
@@ -321,7 +384,7 @@ export class Garage {
   /** Interpolate the driven vehicle for rendering; headlight pool at night, flashing wash with the siren on. */
   render(alpha: number, night: number, t: number) {
     const c = this.driving;
-    this.pool.visible = !!c && night > 0.15; this.flash.visible = !!c && c.siren;
+    this.pool.visible = !!c && night > 0.15 && this.beamPool; this.flash.visible = !!c && c.siren;
     if (!c) return;
     c.view.lerpVectors(c.prevPos, c.pos, alpha);
     let d = c.yaw - c.prevYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); c.viewYaw = c.prevYaw + d * alpha;
@@ -333,7 +396,7 @@ export class Garage {
       this.flash.position.set(c.view.x, c.view.y + 0.07, c.view.z); this.flash.rotation.y = c.viewYaw; this.flash.scale.set(c.hx / 1.1 + 0.4, 1, c.hz / 2.5);
     }
   }
-  private place(c: Car) { this.fleet.set(c.slot, c.view.x, c.view.y, c.view.z, c.viewYaw + (c === this.driving ? c.slip : 0), c.pitch, c.roll); }
+  private place(c: Car) { this.fleet.set(c.slot, c.view.x, c.view.y, c.view.z, c.viewYaw, c.pitch, c.sus, c === this.driving ? -c.steer * (0.8 + Math.min(1, Math.abs(c.v) / 14)) : 0); }
   /** Vehicle positions for the minimap. */
   spots() { return this.cars.map((c) => ({ x: c.view.x, z: c.view.z, yaw: c.viewYaw, w: c.spec.w, l: c.spec.l, kind: c.kind, driving: c === this.driving })); }
 }
