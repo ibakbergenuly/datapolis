@@ -876,7 +876,7 @@ function showChase(r) {
 
 /* ---- Things to buy (v0.24): engine tuning, outfits, an apartment, and the trading floor ---- */
 const VENUES = [
-  { id: 'tune', name: 'Datapolis Tuning', what: 'Engine upgrades for every car you drive', x: 150, z: 2.9, car: true, color: 0xff9f43, label: '⚙' },
+  { id: 'tune', name: 'Datapolis Tuning', what: 'Engine upgrades and body repairs', x: 150, z: 2.9, car: true, color: 0xff9f43, label: '⚙' },
   { id: 'clothes', name: 'Thread & Needle', what: 'Outfits for the analyst', x: -53.8, z: -80, color: 0xcc79a7, label: '✂' },
   { id: 'home', name: 'Old Town apartment', what: 'Your own place: sleep, cool off, save', x: -293.8, z: -150, color: 0x3fd69a, label: '⌂' },
   { id: 'trade', name: 'Trading floor', what: 'Invest your cash at the Stock Exchange', x: -101, z: -122.2, color: 0xffc531, label: '$' },
@@ -922,7 +922,10 @@ function showTuning() {
     return h('tr', { class: i === cur ? 'you' : '' }, h('td', {}, s.name), h('td', {}, i ? `+${Math.round((s.k - 1) * 100)}%` : '—'), h('td', {}, base ? Math.round(base.vmax * s.k * 3.6) + ' km/h' : '–'), h('td', {}, t ? t.toFixed(1) + ' s' : '–'),
       h('td', {}, owned ? (i === cur ? 'Fitted' : 'Owned') : next ? h('button', { class: 'btn primary', type: 'button', onclick: () => { if (buyWith(s.price, `Engine ${s.name}`)) { SAVE.shop.tune = i; persist(); World.setTune(s.k); World.audio?.fanfare?.(); showTuning(); } } }, `Buy ${fmtCash(s.price)}`) : fmtCash(s.price)));
   });
-  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'DATAPOLIS TUNING'), h('h1', {}, 'Engine upgrades'),
+  // bodywork: priced by the damage, and never more than the wallet holds, so nobody is stuck with a wreck
+  wallet(); const dmg = World.damage, fix = Math.min(Math.max(0, Math.floor(SAVE.cash)), Math.max(10, Math.round(dmg * 12) * 10));
+  const body = dmg > 0.02 ? h('div', { class: 'controls' }, h('span', {}, `Bodywork: ${Math.round(dmg * 100)}% damaged`), h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', id: 'repairBtn', onclick: () => { if (fix > 0 && !buyWith(fix, 'Body repair')) return; World.repairCar(); World.audio?.fanfare?.(); showTuning(); } }, fix > 0 ? `Repair ${fmtCash(fix)}` : 'Repair (on the house)')) : '';
+  const m = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'case-no' }, 'DATAPOLIS TUNING'), h('h1', {}, 'Engine and bodywork'), body,
     h('p', { class: 'sub' }, `Each stage raises top speed and acceleration for every car you drive. Figures are for your ${World.carName || 'car'}.`),
     h('table', { class: 'race-tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Stage'), h('th', {}, 'Power'), h('th', {}, 'Top speed'), h('th', {}, '0–100 km/h'), h('th', {}, ''))), h('tbody', {}, rows)),
     note('', 'In this engine model the push fades as you near top speed: acceleration × (1 − v / top speed). So a car whose top speed is close to 100 km/h crawls through the last stretch, or never gets there, and a small rise in top speed cuts the 0–100 time a lot. Speed cameras still flag anything far above normal traffic.'),
@@ -1092,7 +1095,7 @@ function setupThrills(coarse) {
       else { lab.textContent = T.labelT > 0 ? T.lastLabel : ''; pts.textContent = Math.round(T.chain * T.mult).toLocaleString('en-GB'); mult.textContent = '×' + T.mult; tim.style.width = (T.chain ? (T.timer / 3.2) * 100 : 0) + '%';
         if (T.mult !== lastMult) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); lastMult = T.mult; } }
     }
-    if (drv) { bar.style.width = (T.nitro * 100).toFixed(0) + '%'; const c = World.drivingCar; speedo.classList.toggle('boost', !!c?.boosting);
+    if (drv) { bar.style.width = (T.nitro * 100).toFixed(0) + '%'; { const d = World.damage, b = $('#bodyBar'); if (b) { b.parentNode.hidden = d < 0.03; b.style.width = Math.round((1 - d) * 100) + '%'; b.parentNode.className = 'body' + (d > 0.65 ? ' bad' : d > 0.35 ? ' warn' : ''); if (d > 0.45 && !SAVE.repairHint) { SAVE.repairHint = true; persist(); notify({ kicker: 'Tip', title: 'Datapolis Tuning (⚙ on the map) repairs bodywork', icon: '⚙', kind: 'travel' }); } } } const c = World.drivingCar; speedo.classList.toggle('boost', !!c?.boosting);
       const v = Math.abs(World.speed), vmax = c?.spec.vmax || 20, k = c?.boosting ? 0.55 : Math.max(0, (v / vmax - 0.82) * 2.2);
       if (!World.S.reduceMotion) { lines.style.opacity = String(Math.min(0.4, k)); lines.classList.toggle('on', k > 0.05); } }
     else { lines.style.opacity = '0'; lines.classList.remove('on'); }

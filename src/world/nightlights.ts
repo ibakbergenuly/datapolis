@@ -10,7 +10,7 @@ export class NightLights {
   }
   /** Low quality has no real lights at all (switching rebuilds the shaders once). */
   enable(on: boolean) { for (const l of this.pts) l.visible = on; this.head.visible = on; }
-  update(dt: number, focus: THREE.Vector3, level: number, night: number, car: { view: THREE.Vector3; viewYaw: number; hz: number } | null) {
+  update(dt: number, focus: THREE.Vector3, level: number, night: number, car: { view: THREE.Vector3; viewYaw: number; hz: number } | null, lamps = 1) {
     this.t -= dt;
     if (this.t <= 0 && level > 0.02) {
       this.t = 0.2; const near: [number, number][] = [];
@@ -21,7 +21,7 @@ export class NightLights {
       this.at.forEach((a, k) => { if (a < 0 && this.pts[k].intensity < 1.5 && free.length) { const i = free.shift()!; this.at[k] = i; this.pts[k].position.set(this.lamps[i][0], 4.3, this.lamps[i][1]); } });
     }
     this.pts.forEach((l, k) => { const goal = this.at[k] >= 0 ? level * 34 : 0; l.intensity += (goal - l.intensity) * Math.min(1, dt * 6); });
-    this.head.intensity = car ? night * 70 : 0;
+    this.head.intensity = car ? night * 70 * lamps : 0;
     if (car) { const s = Math.sin(car.viewYaw), c = Math.cos(car.viewYaw); this.head.position.set(car.view.x + s * (car.hz + 0.1), car.view.y + 0.9, car.view.z + c * (car.hz + 0.1)); this.head.target.position.set(car.view.x + s * (car.hz + 14), car.view.y + 0.1, car.view.z + c * (car.hz + 14)); this.head.target.updateMatrixWorld(); }
   }
 }

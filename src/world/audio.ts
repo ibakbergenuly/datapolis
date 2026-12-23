@@ -89,6 +89,18 @@ export class Audio {
     this.sir = { o, lfo, g };
   }
   horn() { this.tone(392, 392, 0.4, 0.07, 'square'); this.tone(494, 494, 0.4, 0.05, 'square'); }
+  /** Another driver's horn: a two-tone chord, each car its own pitch; `side` pans it, -1 left to 1 right. */
+  carHorn(kind: 'tap' | 'angry' | 'scared', vol: number, side: number, heavy: boolean, seed: number) {
+    const c = this.ctx; if (!c || !this.enabled) return; const t = c.currentTime, f = (heavy ? 185 : 370) * (1 + ((seed * 37) % 11) / 45), out = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter();
+    pan.pan.value = side * 0.8; lp.type = 'lowpass'; lp.frequency.value = heavy ? 1300 : 2300; out.connect(lp).connect(pan).connect(this.master); out.gain.value = 0;
+    const beeps: [number, number][] = kind === 'tap' ? [[0, 0.13], [0.2, 0.16]] : kind === 'angry' ? [[0, 0.85]] : [[0, 0.45]], v = 0.13 * Math.min(1, vol);
+    for (const [a, d] of beeps) { out.gain.setValueAtTime(0, t + a); out.gain.linearRampToValueAtTime(v, t + a + 0.015); out.gain.setValueAtTime(v, t + a + d); out.gain.linearRampToValueAtTime(0, t + a + d + 0.05); }
+    const end = beeps[beeps.length - 1][0] + beeps[beeps.length - 1][1] + 0.1; for (const k of [1, 1.26]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * k; o.connect(out); o.start(t); o.stop(t + end); }
+  }
+  /** One beep of a car alarm. */
+  alarm(vol: number, hi: number) { const f = hi ? 1180 : 880; this.tone(f, f, 0.32, 0.06 * Math.min(1, vol), 'square'); }
+  /** Metal and glass, on top of the thud of bump(). */
+  crash(v: number) { const k = Math.min(1, v / 16); if (k < 0.12) return; this.burst(2600, 0.22 + 0.2 * k, 0.16 * k, 0.8); this.burst(430, 0.3, 0.22 * k, 2.2, 0.01); for (let i = 0; i < 2 + k * 5; i++) this.burst(4200 + ((i * 977) % 3000), 0.06, 0.06 * k, 6, 0.08 + i * 0.055); }
   bump(strength: number) { this.burst(160, 0.35, Math.min(0.45, 0.12 + strength * 0.02), 0.7); this.burst(900, 0.12, Math.min(0.2, strength * 0.012), 1.2); }
   /** A speed camera's flash: a shutter click and a charge whine. */
   flash() { this.burst(3800, 0.06, 0.25, 3); this.burst(1800, 0.09, 0.12, 2, 0.05); this.tone(5200, 2600, 0.25, 0.02, 'sine', 0.02); }
