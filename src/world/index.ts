@@ -4,6 +4,8 @@
 import { treeUniforms } from './trees';
 import { NightLights } from './nightlights';
 import { Skids } from './skids';
+import { Traffic, type Honk, type TrafficCar } from './traffic';
+import { severity } from './damage';
 import * as THREE from 'three';
 import { DS } from '../legacy/engine.js';
 import { DISTRICTS, ROADS_H, ROADS_V, ROAD_W, BOUNDS, BAY, RIVER_Z, SIDEWALK, CITIZEN_SPOTS, HOODS, hoodAt, type Hood } from './layout';
@@ -20,7 +22,7 @@ import { loadTexKit, type TexKit } from './kits';
 import { loadFurniture, buildOffice, buildTerraces, type FurnitureKit, type Interior } from './furniture';
 import { loadCitizens, loadCharacter, hasCharacter, MixamoPerson, CITIZEN_MODELS, PLAYER_CHOICES, type CitizenLib, type CitizenModel } from './mixamo';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib, type Ramp, type Landing } from './vehicle';
+import { type Movable, Garage, Fleet, loadVehicles, proceduralVehicles, SPECS, CAR_SPOTS, type Obstacle, type Kind, type VehicleLib, type Ramp, type Landing } from './vehicle';
 import { mergeParts, M } from './geom';
 import * as TX from './textures';
 import { FieldWork, skyPoint, skyDot, type FieldKind, type FieldEvent } from './field';
@@ -63,7 +65,7 @@ let crowdVAT: Crowd | null = null;
 let crowd: { h: Char | null; i: number; yaw: number; rd: any; s: number; side: number; v: number; len: number; dir: number; dodge: number; x: number; z: number; arc?: number }[] = [];
 let extras: Char[] = []; let queue: Char[] = [];
 /** Traffic: each vehicle drives one road, keeping left; `off` is its lateral offset from the road centre. */
-let carData: { kind: Kind; slot: number; rd: any; s: number; dir: number; v: number; vmax: number; len: number; w: number; l: number; off: number; x: number; z: number; fx: number; fz: number }[] = [];
+let traffic = new Traffic(); let carData = traffic.cars;
 /** The model the player chose, if a case citizen also wears it (that citizen then uses a standard character). */
 let takenModel = '', playerChoice = 'analyst';
 /** Furniture: the Bureau office (walk-in) and the plaza's café terraces. */
@@ -189,7 +191,7 @@ function buildCars(r: any) {
   const kinds = mix.slice(0, S.quality === 'low' ? 16 : 36);
   kinds.forEach((kind, slot) => {
     const rd = r.pick(roads), len = rd.h ? rd.r.x1 - rd.r.x0 : rd.r.z1 - rd.r.z0, sp = SPECS[kind], vmax = r.uniform(7, 10.5) * (sp.heavy ? 0.8 : 1), dir = r.pick([-1, 1]);
-    carData.push({ kind, slot, rd, s: r.uniform(0, len), dir, v: vmax, vmax, len, w: sp.w, l: sp.l, off: rd.h ? -dir * 1.6 : dir * 1.6, x: 0, z: 0, fx: 0, fz: 0 });
+    traffic.add({ kind, slot, rd, s: r.uniform(0, len), dir, vmax, len, w: sp.w, l: sp.l, h: sp.h, heavy: !!sp.heavy });
   });
   fleet = new Fleet(R.scene, vlib ?? proceduralVehicles(), [...kinds, ...CAR_SPOTS.map((c) => c.kind)]);
   garage = new Garage(R.scene, phys, fleet, kinds.length);
@@ -200,7 +202,7 @@ function buildCars(r: any) {
   flood = new Flood(R.scene, 150, 236, -134, -98);
   buildRamps();
   race = new Race({
-    scene: R.scene, place: (x, z, yaw) => garage.teleport(x, z, yaw),
+    scene: R.scene, place: (x, z, yaw) => { garage.teleport(x, z, yaw); repairCar(); }, // the pit crew puts dents right before every race
     traffic: () => carData.map((c) => ({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, w: c.w, l: c.l, v: c.v })),
     ghostSource: (kind) => { const m = fleet.meshes.find((q) => q.name === 'vehicle|' + kind); return m ? { geo: m.geometry, mat: m.material as THREE.Material } : null; },
     sfx: { click: () => audio.click(), ping: () => audio.ping(), collect: () => audio.collect(), fanfare: () => audio.fanfare() },
@@ -237,17 +239,38 @@ function roadGraph(): RoadGraph {
 }
 let skids: Skids | null = null, nightLights: NightLights | null = null;
 const C_SPARK = new THREE.Color(1, 0.62, 0.18), C_SMOKE = new THREE.Color(0.82, 0.83, 0.86), C_FLAME = new THREE.Color(0.35, 0.55, 1), C_FLAME2 = new THREE.Color(1, 0.55, 0.2);
+const C_GLASS = new THREE.Color(0.75, 0.9, 1), C_DARK = new THREE.Color(0.1, 0.1, 0.11), C_GREY = new THREE.Color(0.5, 0.5, 0.52);
+/** Sparks, broken glass and dust where two things hit each other. */
+function crashFx(x: number, z: number, v: number) {
+  if (!sparks || !smoke || S.reduceMotion || v < 4) return;
+  for (let i = 0, n = Math.min(60, Math.round(v * 3.5)); i < n; i++) { const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * (3 + v * 0.35); sparks.emit(x, 0.4 + Math.random() * 0.5, z, Math.cos(a) * sp, 1.5 + Math.random() * 4.5, Math.sin(a) * sp, 0.35 + Math.random() * 0.5, 0.08 + Math.random() * 0.06, C_SPARK, 1, -0.5, 9.8); }
+  if (v > 7) for (let i = 0; i < 22; i++) { const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 5; sparks.emit(x, 0.7 + Math.random() * 0.4, z, Math.cos(a) * sp, 1 + Math.random() * 3, Math.sin(a) * sp, 0.9 + Math.random() * 0.8, 0.05, C_GLASS, 0.7, 0, 9.8); }
+  for (let i = 0; i < 8; i++) smoke.emit(x + (Math.random() - 0.5), 0.5, z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2, 1.4, 1.0, C_SMOKE, 0.4, 2.5);
+}
+let steamT = 0;
+/** Turn this frame's hits on the driven car into dents, sparks and alarms, and let badly hurt engines smoke. */
+function damageFx(dt: number) {
+  const c = garage.driving;
+  for (const h of garage.impacts) {
+    if (c) fleet.damage.hit(c.slot, h.u, h.w, severity(h.v) / Math.sqrt(c.spec.heavy ? 2.2 : 1));
+    crashFx(h.x, h.z, h.v); if (h.v > 5) audio.crash(h.v);
+    if (h.parked) { fleet.damage.hit(h.parked.slot, h.pu!, h.pw!, severity(h.v)); alarms.set(h.parked.slot, 7); }
+  }
+  garage.impacts.length = 0;
+  steamT -= dt; if (steamT > 0 || !smoke || S.reduceMotion) return; steamT = 0.09;
+  const puff = (slot: number, x: number, z: number, yaw: number, l: number, h: number, vx: number, vz: number) => {
+    const f = fleet.damage.front(slot); if (f < 0.5 || Math.hypot(x - viewFeet.x, z - viewFeet.z) > 60) return; const bad = f > 0.85, q = (Math.random() - 0.5) * 0.7;
+    smoke!.emit(x + Math.sin(yaw) * l * 0.36 + Math.cos(yaw) * q, h * 0.68, z + Math.cos(yaw) * l * 0.36 - Math.sin(yaw) * q, vx * 0.35 + (Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 0.7, vz * 0.35 + (Math.random() - 0.5) * 0.4, 1.5 + f, 0.35 + 0.3 * f, bad ? C_DARK : C_GREY, bad ? 0.5 : 0.2 + 0.3 * (f - 0.5), 3);
+  };
+  for (const g of garage.cars) puff(g.slot, g.view.x, g.view.z, g.viewYaw, g.spec.l, g.spec.h, Math.sin(g.yaw) * g.v, Math.cos(g.yaw) * g.v);
+  for (const t of carData) puff(t.slot, t.x, t.z, t.yaw, t.l, SPECS[t.kind as Kind].h, t.fx * t.v, t.fz * t.v);
+}
 /** Particles and camera for the driving thrills: sparks on a crash, smoke from a drift, flame from nitro; screen
  *  shake on impacts and landings; the field of view widens with speed and more with nitro. */
 function thrillFx(dt: number, hit: number) {
   const c = garage.driving;
   if (sparks && smoke && c && !S.reduceMotion) {
     const fx = Math.sin(c.yaw + c.slip), fz = Math.cos(c.yaw + c.slip), rx = fz, rz = -fx, p = c.pos;
-    if (hit > 4) {
-      const n = Math.min(70, Math.round(hit * 4)), ox = p.x + Math.sin(c.yaw) * c.hz * Math.sign(c.v || 1), oz = p.z + Math.cos(c.yaw) * c.hz * Math.sign(c.v || 1);
-      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 8; sparks.emit(ox, 0.5 + Math.random() * 0.5, oz, Math.cos(a) * sp, 2 + Math.random() * 5, Math.sin(a) * sp, 0.4 + Math.random() * 0.5, 0.09 + Math.random() * 0.06, C_SPARK, 1, -0.5, 9.8); }
-      for (let i = 0; i < 8; i++) smoke.emit(ox + (Math.random() - 0.5), 0.6, oz + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2, 1.4, 1.0, C_SMOKE, 0.45, 2.5);
-    }
     if (c.drifting && Math.abs(c.v) > 6) for (const side of [-1, 1]) { const x = p.x - fx * (c.hz - 0.7) + rx * side * (c.hx - 0.25), z = p.z - fz * (c.hz - 0.7) + rz * side * (c.hx - 0.25); smoke.emit(x, 0.25, z, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, 1.3 + Math.random() * 0.5, 0.7, C_SMOKE, 0.38, 3.2); }
     if (c.boosting) for (let i = 0; i < 4; i++) { const x = p.x - fx * (c.hz + 0.1), z = p.z - fz * (c.hz + 0.1); sparks.emit(x + rx * (Math.random() - 0.5) * 0.5, 0.45, z + rz * (Math.random() - 0.5) * 0.5, -fx * (6 + Math.random() * 4), (Math.random() - 0.3), -fz * (6 + Math.random() * 4), 0.12 + Math.random() * 0.1, 0.42, i % 2 ? C_FLAME : C_FLAME2, 0.9, -0.6); }
   }
@@ -347,7 +370,8 @@ function stepDrive(dt: number) {
 /** Traffic and pedestrians near the driven car, for its collision checks. */
 function gatherObstacles() {
   obstacles.length = 0; const p = garage.driving!.pos, near = (x: number, z: number) => Math.abs(x - p.x) < 20 && Math.abs(z - p.z) < 20;
-  for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2 }); }
+  for (const c of carData) if (near(c.x, c.z)) { const e = c.l / 2 - c.w / 2, n = Math.max(1, Math.ceil(e / (c.w / 2))); const body: Movable = { vx: c.loose ? c.loose.vx : c.fx * c.v, vz: c.loose ? c.loose.vz : c.fz * c.v, mass: c.mass, struck: (x, z, dvx, dvz, closing) => { traffic.strike(c, x, z, dvx, dvz, trafficEnv); dentTraffic(c, x, z, closing); } };
+    for (let k = -n; k <= n; k++) obstacles.push({ x: c.x + c.fx * (e * k) / n, z: c.z + c.fz * (e * k) / n, r: c.w / 2, body }); }
   for (const c of crowd) if (near(c.x, c.z)) obstacles.push({ x: c.x, z: c.z, r: 0.35, soft: true });
   if (race?.active) for (const o of race.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
   if (pursuit) for (const o of pursuit.obstacles()) if (near(o.x, o.z)) obstacles.push(o);
@@ -535,35 +559,46 @@ function updateContact(night: number) {
   if (!garage.driving && !surf?.active && !(player instanceof Humanoid)) C.add(viewFeet.x, viewFeet.y, viewFeet.z, playerYaw, 0.7, 0.85, phys.grounded ? 1 : 0.35);
   C.end();
 }
+/** A traffic car's dent from a blow at (x, z). A bad one leaves it limping, and its engine smoking. */
+function dentTraffic(c: TrafficCar, x: number, z: number, closing: number) {
+  const dx = x - c.x, dz = z - c.z, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  fleet.damage.hit(c.slot, (dx * cs - dz * sn) / (c.w / 2), (dx * sn + dz * cs) / (c.l / 2), severity(closing) * (1.25 / Math.sqrt(c.mass)));
+  if (closing > 3) c.limp = Math.min(c.limp, 1 - 0.35 * fleet.damage.total(c.slot) - 1e-3);
+}
+let hornAt = -9;
+const parkedCars: { x: number; z: number; yaw: number; hx: number; hz: number }[] = [], alarms = new Map<number, number>();
+const trafficEnv = {
+  car: null as any, foot: null as any, parked: parkedCars,
+  pose: (c: TrafficCar, pitch: number, roll: number) => { const s = c.slot; fleet.brake[s] = c.braking ? 1 : 0; fleet.hazard[s] = c.dazed > 0 || c.loose ? 1 : 0; fleet.set(s, c.x, 0, c.z, c.yaw, 0, { pitch, roll, heave: 0 }); },
+  honk: (c: TrafficCar, kind: Honk) => {
+    const d = Math.hypot(c.x - viewFeet.x, c.z - viewFeet.z); if (d > 70 || S.paused || clockT - hornAt < 0.18) return; hornAt = clockT;
+    // left or right of the camera
+    const a = S.yaw, side = ((c.x - viewFeet.x) * Math.cos(a) - (c.z - viewFeet.z) * Math.sin(a)) / Math.max(6, d); audio.carHorn(kind, 1 / (1 + (d / 14) ** 2), THREE.MathUtils.clamp(side, -1, 1), !!SPECS[c.kind as Kind].heavy, c.slot);
+  },
+  crash: (c: TrafficCar, x: number, z: number, closing: number) => { dentTraffic(c, x, z, closing); const d = Math.hypot(x - viewFeet.x, z - viewFeet.z); if (d < 60) { audio.crash(closing / (1 + d / 12)); crashFx(x, z, closing); } },
+  bump: (g: { x: number; z: number; yaw: number; hx: number; hz: number }, x: number, z: number, closing: number) => {
+    const p = garage.cars.find((q) => q.view.x === g.x && q.view.z === g.z); if (!p) return;
+    const dx = x - g.x, dz = z - g.z, sn = Math.sin(g.yaw), cs = Math.cos(g.yaw); fleet.damage.hit(p.slot, (dx * cs - dz * sn) / g.hx, (dx * sn + dz * cs) / g.hz, severity(closing)); alarms.set(p.slot, 7);
+  },
+  mend: (c: TrafficCar) => fleet.damage.repair(c.slot),
+};
 function updateCars(dt: number) {
-  const p = player.root.position;
-  for (const c of carData) {
-    // traffic keeps left; the kerbside lane is left free for parked vehicles, which traffic steers round
-    const base = c.rd.h ? -c.dir * 1.6 : c.dir * 1.6, sb = Math.sign(base);
-    const fx = c.rd.h ? c.dir : 0, fz = c.rd.h ? 0 : c.dir, cx = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + c.off, cz = c.rd.h ? c.rd.r.z + c.off : c.rd.r.z0 + c.s;
-    let want = base, blocked = false;
-    const consider = (ox: number, oz: number, hw: number, hl: number, parked: boolean) => {
-      const along = (ox - cx) * fx + (oz - cz) * fz, lat = c.rd.h ? oz - c.rd.r.z : ox - c.rd.r.x;
-      if (along < -(c.l / 2 + hl) || along > c.l / 2 + hl + 9) return;
-      const need = hw + c.w / 2 + 0.3; if (Math.abs(lat - base) >= need) return;
-      if (parked && Math.sign(lat) === sb && Math.abs(lat) > Math.abs(base)) { const w2 = lat - sb * need; if (sb * w2 > -0.9) { if (sb * w2 < sb * want) want = w2; return; } }
-      if (along > 0) blocked = true;
-    };
-    if (!garage.driving) consider(p.x, p.z, 0.35, 0.35, false);
-    for (const g of garage.cars) {
-      // the vehicle's half extents across and along this road, whichever way it is facing
-      const ca = Math.abs(c.rd.h ? Math.sin(g.viewYaw) : Math.cos(g.viewYaw)), sa = Math.sqrt(1 - ca * ca);
-      consider(g.view.x, g.view.z, g.hx * ca + g.hz * sa, g.hz * ca + g.hx * sa, g !== garage.driving && ca > 0.97);
-    }
-    c.v += ((blocked ? 0 : c.vmax) - c.v) * Math.min(1, dt * (blocked ? 4 : 0.8));
-    const prev = c.off; c.off += (want - c.off) * Math.min(1, dt * 1.3); const lv = (c.off - prev) / Math.max(dt, 1e-4);
-    c.s += c.v * c.dir * dt; if (c.s > c.len) c.s -= c.len; if (c.s < 0) c.s += c.len;
-    const x = c.rd.h ? c.rd.r.x0 + c.s : c.rd.r.x + c.off, z = c.rd.h ? c.rd.r.z + c.off : c.rd.r.z0 + c.s;
-    c.x = x; c.z = z; c.fx = fx; c.fz = fz;
-    const yaw = Math.atan2(fx * Math.max(c.v, 1) + (c.rd.h ? 0 : lv), fz * Math.max(c.v, 1) + (c.rd.h ? lv : 0));
-    fleet.set(c.slot, x, 0, z, yaw);
+  const d = garage.driving, p = player.root.position;
+  trafficEnv.car = d ? { x: d.pos.x, z: d.pos.z, yaw: d.yaw, vx: Math.sin(d.yaw) * d.v - Math.cos(d.yaw) * d.side, vz: Math.cos(d.yaw) * d.v + Math.sin(d.yaw) * d.side, hx: d.hx, hz: d.hz, siren: d.siren } : null;
+  trafficEnv.foot = d || surf?.active || indoors ? null : p;
+  parkedCars.length = 0; for (const g of garage.cars) if (g !== d) parkedCars.push({ x: g.view.x, z: g.view.z, yaw: g.viewYaw, hx: g.hx, hz: g.hz });
+  // short steps keep crashes stable when a frame takes long
+  const n = Math.max(1, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) traffic.update(dt / n, trafficEnv);
+  fleet.blink = Math.floor(clockT * 2.6) % 2 === 0;
+  for (const g of garage.cars) {
+    fleet.brake[g.slot] = g === d && !S.paused && ((throttleIn < -0.05 && g.v > 0.4) || (!!S.keys.Space && Math.abs(g.v) > 0.4)) ? 1 : 0;
+    // alarms of parked cars that were hit
+    const left = (alarms.get(g.slot) ?? 0) - dt; if (left > 0 && g !== d) { alarms.set(g.slot, left); fleet.hazard[g.slot] = 1; const b = Math.floor(left / 0.5), dist = Math.hypot(g.view.x - p.x, g.view.z - p.z); if (b !== Math.floor((left + dt) / 0.5) && dist < 60 && !S.paused) audio.alarm(1 / (1 + (dist / 14) ** 2), b % 2); } else if (alarms.has(g.slot)) { alarms.delete(g.slot); fleet.hazard[g.slot] = 0; }
+    // a wreck left far behind is towed and repaired
+    if (g !== d && Math.hypot(g.view.x - p.x, g.view.z - p.z) > 150 && fleet.damage.total(g.slot) > 0) fleet.damage.repair(g.slot);
   }
 }
+function repairCar() { const c = garage?.driving; if (c) fleet.damage.repair(c.slot); }
 function updateFx(dt: number, night: number) {
   if (confetti.count) {
     let alive = 0;
@@ -613,7 +648,7 @@ function loop(now: number) {
   garage.render(acc / FIXED, R.night, clockT);
   updatePlayerVisual(dt, acc / FIXED);
   race?.update(dt, garage.driving);
-  if (!S.paused) { boostOn = thrills.update(dt, garage.driving, carData, frameHit, boostHeld()); thrillFx(dt, frameHit); }
+  if (!S.paused) { boostOn = thrills.update(dt, garage.driving, carData, frameHit, boostHeld()); damageFx(dt); thrillFx(dt, frameHit); }
   if (!S.paused) missions?.update(dt, garage.driving, player.root.position, frameHit);
   if (!S.paused) jobs?.update(dt, garage.driving, frameHit); frameHit = 0;
   for (const p of streeters) { p.h.update(dt); const k = 1 + Math.sin(clockT * 3) * 0.08; (p.m.userData.ring as THREE.Mesh).scale.set(0.45 * k, 1, 0.45 * k); }
@@ -632,7 +667,7 @@ function loop(now: number) {
   }
   const night = R.updateSky(dt, S.reduceMotion);
   city.lampsNight(blackout ? 0 : night); fleet.night(night);
-  nightLights?.update(dt, viewFeet, blackout ? 0 : night, night, garage.driving);
+  nightLights?.update(dt, viewFeet, blackout ? 0 : night, night, garage.driving, garage.driving ? ((fleet.damage.lamp(garage.driving.slot, 0) ? 1 : 0) + (fleet.damage.lamp(garage.driving.slot, 1) ? 1 : 0)) / 2 : 0);
   treeUniforms.uTime.value = S.reduceMotion ? 0 : clockT; treeUniforms.uWind.value = 1 + 2.2 * (weather?.level ?? 0);
   if (weather) {
     weather.update(dt, R.camera.position); R.storm = weather.level; R.flash = Math.max(0, R.flash - dt * 5); audio.rain(weather.level);
@@ -783,7 +818,9 @@ export const World = {
   jobChoose: (i: number) => jobs?.choose(i, garage?.driving ?? null) ?? false,
   /** Things to buy (v0.24): engine tuning, shop markers, the game clock, sleeping, outfits. */
   setTune: (k: number) => { tune = k; const c = garage?.driving; if (c) c.spec = { ...SPECS[c.kind], vmax: SPECS[c.kind].vmax * k, acc: SPECS[c.kind].acc * k }; },
-  get tune() { return tune; }, specOf: (kind: Kind) => SPECS[kind],
+  get tune() { return tune; },
+  /** Bodywork of the driven car: damage 0 to 1, and putting it right (the tuning shop). */
+  get damage() { return garage?.driving ? fleet.damage.total(garage.driving.slot) : 0; }, repairCar, get trafficCars() { return carData; }, specOf: (kind: Kind) => SPECS[kind],
   addMarker: (x: number, z: number, color: number, label: string, beam = false, y = 0.14) => { const m = marker(color, label); m.position.set(x, y, z); m.visible = true; (m.userData.beam as THREE.Mesh).visible = beam; (m.userData.ring as THREE.Mesh).scale.setScalar(0.45); m.children.forEach((o) => { if ((o as THREE.Sprite).isSprite) { o.position.y = 2.6; o.scale.setScalar(1.1); } }); R.scene.add(m); return m; },
   get gameHour() { return R.t < 0.72 ? 6 + (R.t / 0.72) * 14 : (20 + ((R.t - 0.72) / 0.28) * 10) % 24; },
   /** Sleep until a time of day (hours, between 06:00 and 20:00). */

@@ -1,3 +1,12 @@
+# Datapolis v0.31: crash damage and traffic that reacts
+
+23 Dec 2026.
+
+- **Crash damage** (`src/world/damage.ts`): all vehicles dent where they are hit. The nose, tail and flanks fold in, the paint scrapes, a broken corner loses its lamp, and a badly hurt engine smokes and loses up to 30% of its power (never enough to strand you). The bar under the speedometer shows what is left. Repair it at Datapolis Tuning; races start with a repaired car, and a wreck left 150 m behind is repaired.
+- **Crashes with momentum** (`src/world/vehicle.ts`): hitting another vehicle shares the momentum by mass, so a car is shoved aside and a bus hardly moves. Off-centre hits spin both. Parked cars dent and set off their alarm.
+- **Traffic** (`src/world/traffic.ts`, was in `index.ts`): drivers keep their distance from the car ahead (they used to drive through each other), brake, swerve and honk when you are about to hit them, pull over for your siren, and go round you if you block the lane. A car that is hit hard slides loose, can hit others, waits with its hazard lights on and drives off again.
+- **Lights and sound:** brake lights by day and night, hazard lights, other drivers' horns (from their side, fading with distance), glass and metal in a crash, car alarms.
+
 # Datapolis v0.30: city polish 1 (trees, night, wheels, handling)
 
 22 Dec 2026. No new missions: the things you look at and touch all the time are better.

@@ -142,6 +142,8 @@ body:has(#chaseHud:not([hidden])) #notify, body:has(#jobHud:not([hidden])) #noti
 .choices { display: grid; gap: 8px; margin-top: 10px; } .choices > .btn { text-align: left; justify-content: flex-start; }
 /* driving thrills (v0.26) */
 #speedo .nitro { grid-column: 1 / -1; width: 100%; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 5px; }
+#speedo .body { grid-column: 1 / -1; width: 100%; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 4px; } #speedo .body[hidden] { display: none; }
+#speedo .body i { display: block; height: 100%; width: 100%; background: #3fd69a; transition: width .2s; } #speedo .body.warn i { background: #ff9f43; } #speedo .body.bad i { background: #ff5b4d; }
 #speedo .nitro i { display: block; height: 100%; width: 50%; background: linear-gradient(90deg, #2b6cff, #62d3ff); transition: width .15s; } #speedo.boost .nitro i { background: linear-gradient(90deg, #62d3ff, #fff); }
 #combo { left: 50%; top: 21vh; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; pointer-events: none; text-shadow: 0 3px 14px rgba(0,0,0,.55); }
 #combo .clabel { font: 800 15px/1 var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: #ffc531; min-height: 15px; }
@@ -427,7 +429,7 @@ a { color: var(--info); }
   <div id="surfBtns" class="hud" hidden><button class="btn" type="button" id="surfCp">Checkpoint</button><button class="btn" type="button" id="surfOut">Leave</button></div>
   <div id="fade" aria-hidden="true"></div>
   <div id="radioTag" class="hud sign" hidden aria-live="polite"><span class="rk">Radio</span><b id="radioName"></b><span id="radioSub"></span></div>
-  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span><span class="nitro" title="Nitro: hold Shift"><i id="nitroBar"></i></span></div>
+  <div id="speedo" class="hud sign" hidden aria-live="off"><span class="num" id="speedNum">0</span><span class="unit">km/h</span><span class="sub" id="speedHint">F get out · Space handbrake · H horn</span><span class="nitro" title="Nitro: hold Shift"><i id="nitroBar"></i></span><span class="body" title="Bodywork: repair at Datapolis Tuning" hidden><i id="bodyBar"></i></span></div>
   <div id="missionHud" class="hud sign" hidden aria-live="off"><span class="rk" id="misK">Mission</span><span class="jt" id="misT"></span><span class="mbar" hidden><i id="misBar"></i></span><span class="js" id="misS"></span></div>
   <div id="dialog" class="hud" hidden aria-live="polite"><span class="who" id="dlgWho"></span><span class="text" id="dlgText"></span><span class="more">Click, E or Space ▸</span></div>
   <div id="combo" class="hud" hidden aria-live="off"><span class="clabel" id="comboLabel"></span><span class="cpts"><b id="comboPts">0</b><em id="comboMult">×1</em></span><span class="ctimer"><i id="comboTimer"></i></span></div>
